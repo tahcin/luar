@@ -3,10 +3,13 @@ import AppKit
 // Search in the tour: the line, the rows and the foot of ⌘K (PaletteField, PaletteList, PaletteFoot) over the made-up day.
 // Its letters are matched as the real one's are. What it finds is a session, a project or a command of the small window.
 
-@MainActor final class TourFind: NSView, NSTextFieldDelegate, MGrounded, MCoveringView {
+@MainActor final class TourFind: NSView, NSTextFieldDelegate, MGrounded, MCoveringView, MShut {
     enum Does: Equatable { case session(UUID), project(String), command(Commands.ID) }
     var ground: Ground? { .paper }
-    private(set) var isCovering = true
+    private(set) var isCovering = false
+    /// Made ahead: it lies in its place, transparent, and takes neither clicks nor keys.
+    var isShut = false { didSet { alphaValue = isShut ? 0.001 : 1; setAccessibilityHidden(isShut); isCovering = !isShut; OverlayHover.track(self); if isShut != oldValue { cursorsAgain() } } }
+    override func hitTest(_ point: NSPoint) -> NSView? { isShut ? nil : super.hitTest(point) }
     private let day: TourDay, does: (Does) -> Void
     var onClose: (() -> Void)?
     private let back = PaperBack(lift: .floating, radius: DT.Radius.sheet), clip = TourClip(DT.Radius.sheet)
@@ -63,6 +66,8 @@ import AppKit
             put("Commands", .command(c), "c" + c.rawValue, name, "", Commands.key(c) ?? "", .icon(c == .sidebarStyle ? inbox ? "folder" : "inbox" : Commands[c].icon), [Commands[c].words], hot: true)
         }
     }
+    /// Made a while ago: the day may stand differently now.
+    func renew() { all = []; gather(); typed(field.stringValue) }
     private func typed(_ t: String) {
         query = PaletteQuery(t)
         found = [:]; items = []

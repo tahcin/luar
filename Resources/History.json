@@ -2,6 +2,29 @@
   "about": "Every version, newest first: the one source of the page What's new in Settings, of CHANGELOG.md and of the release notes. After a change: scripts/history.py --write. No version is installed or released without its entry (scripts/history.py --check). 'at' is its day; scripts/history.py --stamp writes it, and 'lines', for the newest. Plain words for whoever uses the app: no file names, nothing private.",
   "versions": [
     {
+      "version": "0.0.3",
+      "build": 3,
+      "at": "2026-12-27",
+      "lines": 148271,
+      "name": "The keyboard goes where you click",
+      "line": "A bad fault mended, a calmer sidebar, and one name everywhere.",
+      "added": ["New session is lit in the sidebar while you are on Home"],
+      "changed": [
+        "A project keeps its place in the sidebar when you close everything in it",
+        "The accounts move and shrink with the sidebar as it folds, like everything above them",
+        "On the folded sidebar, Activity and Settings stand above the accounts",
+        "Closing a shell asks if anything still runs in it, also inside a script or over ssh",
+        "Settings, the tour and the first steps move without stutters",
+        "Wide buttons shrink a little less when you press them"
+      ],
+      "fixed": [
+        "A click in a session gives it the keyboard again after you clicked in a file or searched",
+        "Rows in the sidebar slide to their places when the pointer leaves it, instead of jumping",
+        "Luar notices that Claude has ended in a shell for people whose shell isn’t zsh",
+        "Shells open properly with strict options in your zsh settings"
+      ]
+    },
+    {
       "version": "0.0.2",
       "build": 2,
       "at": "2026-12-26",
@@ -74,7 +97,7 @@
       ],
       "fixed": [
         "Create project did nothing when the project had no name",
-        "New shell on a project’s page opened in another project",
+        "New shell on a project’s page opened in the home folder",
         "Files made in a session couldn’t be read by other people on the Mac",
         "Removing a worktree or discarding changes could lose work",
         "Opening the app twice could end running sessions",

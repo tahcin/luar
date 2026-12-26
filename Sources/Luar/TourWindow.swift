@@ -12,6 +12,8 @@ import AppKit
     var hangs: Bool { get }
     /// It is at this stop now. `animated`: the person walked here and the piece was here already.
     func stand(at s: TourStop, animated: Bool)
+    /// The person will go to this stop next: what it shows is made now.
+    func prepare(for s: TourStop)
     /// The person has arrived, and it is in its place.
     func arrived()
     /// A command's key was pressed. false: nothing here has it.
@@ -31,6 +33,7 @@ import AppKit
 }
 extension TourPiece {
     var hangs: Bool { true }
+    func prepare(for s: TourStop) {}
     func arrived() {}
     func run(_ c: Commands.ID) -> Bool { false }
     func typed(_ c: String) -> Bool { false }
@@ -55,7 +58,7 @@ extension TourPiece {
     /// What it shows has a stop of its own.
     var onGo: ((TourStop) -> Void)?
     private let back = PaperBack(lift: .floating, fill: .desk, radius: TourWindow.corner), clip = TourClip(TourWindow.corner)
-    let bar = AkariSidebar(frame: .zero)
+    let bar = SideColumn(frame: .zero)
     private let work = MPaper(lift: .sheet, fill: .sheet), sheet = TourClip(DT.Radius.sheet)
     private var panes: [UUID: TourPane] = [:], lines: [MLayerView] = []
     private let side = MPaper(lift: .sheet, fill: .sheet), sideClip = TourClip(DT.Radius.sheet)
@@ -208,12 +211,23 @@ extension TourPiece {
 
     private func syncPanel(_ to: Places, animated: Bool) {
         guard to.panel != nil, panel == nil else { panel?.follow(); return }
-        let p = TourPanel(day)
-        p.onClose = { [weak self] in self?.wide = false; self?.day.panel = false }
-        p.onWide = { [weak self] on in self?.wide = on; self?.show(animated: true) }
+        let p = sparePanel ?? makePanel()
+        sparePanel = nil
         sideClip.addSubview(p)
         panel = p
         side.isHidden = false
+    }
+    private func makePanel() -> TourPanel {
+        let p = TourPanel(day)
+        p.onClose = { [weak self] in self?.wide = false; self?.day.panel = false }
+        p.onWide = { [weak self] on in self?.wide = on; self?.show(animated: true) }
+        return p
+    }
+    /// Made while the stop before is read.
+    private var spareFind: TourFind?, sparePanel: TourPanel?
+    func prepare(for s: TourStop) {
+        if s == .find, find == nil, spareFind == nil { let f = makeFind(); f.isShut = true; addSubview(f); place(f); spareFind = f }
+        if s == .see, panel == nil, sparePanel == nil { sparePanel = makePanel() }
     }
 
     // MARK: Search
@@ -222,8 +236,9 @@ extension TourPiece {
     func search(_ on: Bool, typed: String = "", animated: Bool = true) {
         guard on != (find != nil) else { if on { find?.focus() }; return }
         if on {
-            let f = TourFind(day) { [weak self] row in self?.chose(row) }
-            f.onClose = { [weak self] in self?.search(false) }
+            let f = spareFind ?? makeFind()
+            if spareFind != nil { f.renew(); spareFind = nil }
+            f.isShut = false
             find = f
             addSubview(f)
             layoutFind()
@@ -243,8 +258,13 @@ extension TourPiece {
             onChange?()
         }
     }
-    private func layoutFind() {
-        guard let find else { return }
+    private func makeFind() -> TourFind {
+        let f = TourFind(day) { [weak self] row in self?.chose(row) }
+        f.onClose = { [weak self] in self?.search(false) }
+        return f
+    }
+    private func layoutFind() { if let find { place(find) } }
+    private func place(_ find: TourFind) {
         let w = min(560, bounds.width - 32), h = min(440, bounds.height - 40)
         find.frame = NSRect(x: ((bounds.width - w) / 2).rounded(), y: ((bounds.height - h) * 0.36).rounded(), width: w, height: h)
     }
@@ -326,11 +346,11 @@ extension TourPiece {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let v = super.hitTest(point)
         if let t = NSApp.currentEvent?.type, t == .rightMouseDown || t == .rightMouseUp { return v == nil ? nil : self }
-        return v is AkariTopRow ? self : v
+        return v is SideTopRow ? self : v
     }
     override func mouseDown(with event: NSEvent) {}
     override func rightMouseDown(with event: NSEvent) {}
-    override func layout() { super.layout(); layoutFind() }
+    override func layout() { super.layout(); layoutFind(); if let spareFind { place(spareFind) } }
 }
 
 /// Over the window while search is open; a click on it closes search.

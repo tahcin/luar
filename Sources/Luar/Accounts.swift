@@ -12,7 +12,7 @@ struct Account: Identifiable, Hashable {
     var tier = ""
 
     var id: String { dir.path }
-    /// The name Mochi shows: a display name set on the Accounts page, else the folder name. The folder
+    /// The name Luar shows: a display name set on the Accounts page, else the folder name. The folder
     /// itself is never renamed (Claude Code ties the login to its path).
     var displayName: String { AccountPrefs.displayName(for: self) }
     var palette: Palette { Palette.all[(index - 1) % Palette.all.count] }
@@ -28,7 +28,7 @@ enum Paths {
     static let support: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         // Only the installed app writes to the person's folder (QA decision 13; AppCopy). Every other copy has its own:
-        // MOCHI_SUPPORT_DIR, or a scratch folder named after the control socket (stable across relaunches), or for
+        // LUAR_SUPPORT_DIR, or a scratch folder named after the control socket (stable across relaunches), or for
         // the preview `Application Support/Luar Preview`.
         let env = ProcessInfo.processInfo.environment
         if let dir = testSupportDir(env) {
@@ -37,29 +37,22 @@ enum Paths {
             // Start from a copy of the token cache so the instance doesn't re-read every transcript.
             let cache = url.appendingPathComponent("tokens-v1.json")
             if !FileManager.default.fileExists(atPath: cache.path) {
-                try? FileManager.default.copyItem(at: base.appendingPathComponent(OldNames.mochiFolder + "/tokens-v1.json"), to: cache)
+                try? FileManager.default.copyItem(at: base.appendingPathComponent(AppIdentity.luar.folder + "/tokens-v1.json"), to: cache)
             }
             return url
         }
         if AppCopy.current == .preview { return previewSupport(base) }
         let url = base.appendingPathComponent(AppIdentity.current.folder)
-        if AppIdentity.current == .luar {
-            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            return url
-        }
-        // The app used to be called Claudes: bring its token cache along.
-        let old = base.appendingPathComponent(OldNames.claudesFolder)
-        if !FileManager.default.fileExists(atPath: url.path) { try? FileManager.default.moveItem(at: old, to: url) }
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return url
     }()
 
     private static func testSupportDir(_ env: [String: String]) -> String? {
-        if let d = env["MOCHI_SUPPORT_DIR"], !d.isEmpty { return d }
+        if let d = env["LUAR_SUPPORT_DIR"], !d.isEmpty { return d }
         guard AppCopy.current == .test else { return nil }
-        let name = env["MOCHI_CONTROL_SOCK"].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+        let name = env["LUAR_CONTROL_SOCK"].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
             ?? (CommandLine.arguments.contains("--debug-control") ? String(getpid()) : "dev")
-        return (NSTemporaryDirectory() as NSString).appendingPathComponent("mochi-test-\(name)")
+        return (NSTemporaryDirectory() as NSString).appendingPathComponent("luar-test-\(name)")
     }
 
     /// The preview's folder. It starts from the installed app's token cache, so it doesn't read every transcript
@@ -67,7 +60,7 @@ enum Paths {
     /// installed app's database (even reading one that is in use writes beside it).
     private static func previewSupport(_ base: URL) -> URL {
         let fm = FileManager.default
-        let url = base.appendingPathComponent(OldNames.previewFolder), real = base.appendingPathComponent(OldNames.mochiFolder)
+        let url = base.appendingPathComponent(OldNames.previewFolder), real = base.appendingPathComponent(AppIdentity.luar.folder)
         try? fm.createDirectory(at: url, withIntermediateDirectories: true)
         let tokens = url.appendingPathComponent("tokens-v1.json")
         if !fm.fileExists(atPath: tokens.path) { try? fm.copyItem(at: real.appendingPathComponent("tokens-v1.json"), to: tokens) }
@@ -80,7 +73,7 @@ enum Paths {
         return url
     }
 
-    /// Caches/Luar (or Mochi), for the installed app. Every other copy keeps its caches in its own support folder.
+    /// Caches/Luar, for the installed app. Every other copy keeps its caches in its own support folder.
     static let caches: URL = AppCopy.isInstalled
         ? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(AppIdentity.current.folder, isDirectory: true)
         : support.appendingPathComponent("caches", isDirectory: true)

@@ -11,7 +11,7 @@ import AppKit
 /// `subtitle` (inline, muted) or the tooltip. Record lists inside cards (Activity and Accounts sessions,
 /// Claude Code config items) may use `.double`: 48 pt, subtitle under the title. Nothing else.
 class MRow: MInteractiveView {
-    /// Akari: 28, `tall` 36 (a line on a page), 48 with two lines.
+    /// On paper: 28, `tall` 36 (a line on a page), 48 with two lines.
     enum Style { case single, tall, double }
     var style: Style = .single { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
 
@@ -21,7 +21,7 @@ class MRow: MInteractiveView {
         case status(MStatus)
         case avatar(Account)
         case view(NSView)
-        /// Akari: painted with the row's words, into the slot. For a long list whose rows are used again and again: such a
+        /// On paper: painted with the row's words, into the slot. For a long list whose rows are used again and again: such a
         /// row is one view.
         case paint((NSRect) -> Void)
     }
@@ -35,7 +35,7 @@ class MRow: MInteractiveView {
             }
             // Painted before, painted now: there is no view to put anywhere.
             if case .paint = oldValue, case .paint = leading { needsDisplay = true; return }
-            if Look.akari, case .status = oldValue, case .status(let s) = leading, MMark.show(s, on: leadingView, animated: leadingAnimates) { return }
+            if Look.paper, case .status = oldValue, case .status(let s) = leading, MMark.show(s, on: leadingView, animated: leadingAnimates) { return }
             rebuildLeading()
         }
     }
@@ -49,7 +49,7 @@ class MRow: MInteractiveView {
         leadingAnimates = true
     }
     var title: String { didSet { needsDisplay = true; accessibilityText = title } }
-    /// Akari: grey words right before the title, a file's folder ("src/uploads/"). The name keeps its room; the folder
+    /// On paper: grey words right before the title, a file's folder ("src/uploads/"). The name keeps its room; the folder
     /// gives way, from the front.
     var prefix: String? { didSet { if prefix != oldValue { needsDisplay = true } } }
     /// Muted text right after the title ("claudes", "~/Desktop/…").
@@ -58,7 +58,7 @@ class MRow: MInteractiveView {
     var detail: String? { didSet { needsDisplay = true } }
     /// Tree depth: 16 pt per level, before the leading slot.
     var indent = 0 { didSet { if indent != oldValue { needsLayout = true; needsDisplay = true; layoutAccessories() } } }
-    /// Greyed (sessions outside Mochi): text in muted.
+    /// Greyed (sessions outside Luar): text in muted.
     var isDimmed = false { didSet { needsDisplay = true } }
     /// Views on the right (MIconButton .row, MCounter, MKeyCap, MChip). Laid out right to left.
     var accessories: [NSView] = [] { didSet { oldValue.forEach { v in accessories.contains { $0 === v } ? v.removeFromSuperview() : letGo(v) }; accessories.forEach(addSubview); layoutAccessories() } }
@@ -72,28 +72,28 @@ class MRow: MInteractiveView {
     var hoverUsesSelection = false
     var titleWeight: NSFont.Weight = .regular { didSet { needsDisplay = true } }
     var titleColor: NSColor? { didSet { needsDisplay = true } }
-    /// Akari: grey until you point at it (a suggestion).
+    /// On paper: grey until you point at it (a suggestion).
     var isQuiet = false { didSet { needsDisplay = true } }
-    /// Akari: it stands on Home or a project's page, where every grey is a step darker (`.mw-doc`).
+    /// On paper: it stands on Home or a project's page, where every grey is a step darker (`.mw-doc`).
     var onPage = false { didSet { needsDisplay = true } }
-    /// Akari: what lies under the selected row is the list's, one piece that goes from row to row (Settings).
+    /// On paper: what lies under the selected row is the list's, one piece that goes from row to row (Settings).
     var isOnMark = false
-    /// Akari: its menu is open, or one of a button in it, so it stays lit while the pointer is in the menu.
+    /// On paper: its menu is open, or one of a button in it, so it stays lit while the pointer is in the menu.
     var holdsHover: Bool { menuIsOpen }
     override var litForParts: Bool { true }
     override var slack: CGFloat { 0 }
-    /// Akari: the letters of the title, or of the grey words after it, that were searched for: they stand out and the rest
+    /// On paper: the letters of the title, or of the grey words after it, that were searched for: they stand out and the rest
     /// of the title steps back (⌘K).
     var titleHits: [NSRange] = [] { didSet { if titleHits != oldValue { needsDisplay = true } } }
     var subtitleHits: [NSRange] = [] { didSet { if subtitleHits != oldValue { needsDisplay = true } } }
-    /// Akari: the grey words after the title are short and say most (a session's project): the title gives way first.
+    /// On paper: the grey words after the title are short and say most (a session's project): the title gives way first.
     var keepsSubtitle = false { didSet { if keepsSubtitle != oldValue { needsDisplay = true } } }
-    /// Akari: how a title that is too long ends.
+    /// On paper: how a title that is too long ends.
     var overflow = MDraw.Overflow.fade { didSet { needsDisplay = true } }
-    /// Akari: words at the end of a row in the accent, for the one thing in the list that wants you.
+    /// On paper: words at the end of a row in the accent, for the one thing in the list that wants you.
     var detailWants = false { didSet { needsDisplay = true } }
 
-    /// Akari: the second line in the accent (an account that runs out early).
+    /// On paper: the second line in the accent (an account that runs out early).
     var subtitleWants = false { didSet { if subtitleWants != oldValue { needsDisplay = true } } }
 
     private var leadingView: NSView?
@@ -121,17 +121,17 @@ class MRow: MInteractiveView {
     override var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: style == .single ? DT.Size.row : style == .tall ? DT.Size.rowTall : Self.doubleHeight)
     }
-    /// The slot at the front: 20 in Akari, 16 in a menu.
+    /// The slot at the front: 20 on paper, 16 in a menu.
     var leadingSlot: CGFloat { wideSlot ? DT.Size.leadingSlot + DT.Space.s8 : DT.Size.leadingSlot }
     /// Its words line up with rows that carry a lantern of 28 (the side panel's Tasks).
     var wideSlot = false { didSet { if wideSlot != oldValue { needsLayout = true; needsDisplay = true } } }
-    /// Keeps the slot free when there is nothing in it, so that the words of a menu line up (Akari).
+    /// Keeps the slot free when there is nothing in it, so that the words of a menu line up (on paper).
     var hasSlot = false { didSet { needsDisplay = true } }
 
-    /// Akari: more room before the slot, and after it (the sidebar hangs its lanterns on a string there).
+    /// On paper: more room before the slot, and after it (the sidebar hangs its lanterns on a string there).
     var slotInset: CGFloat = 0 { didSet { if slotInset != oldValue { needsLayout = true; needsDisplay = true } } }
     var slotGap: CGFloat = DT.Space.s8 { didSet { if slotGap != oldValue { needsDisplay = true } } }
-    /// Akari: accessories this far from the top instead of in the middle (beside the first of two lines).
+    /// On paper: accessories this far from the top instead of in the middle (beside the first of two lines).
     var accessoryTop: CGFloat?
 
     private var leadingX: CGFloat { DT.Space.s8 + CGFloat(indent) * DT.Space.s16 + slotInset }
@@ -140,7 +140,7 @@ class MRow: MInteractiveView {
         leadingView?.removeFromSuperview()
         leadingView = nil
         switch leading {
-        case .status(let s): leadingView = Look.akari ? MMark.make(s) : MStatusDot(s)
+        case .status(let s): leadingView = Look.paper ? MMark.make(s) : MStatusDot(s)
         case .avatar(let a): leadingView = MAvatar(a, size: DT.look(DT.Size.avatarSmall, DT.Size.avatar))
         case .view(let v): leadingView = v
         case .none, .symbol, .paint: break
@@ -163,13 +163,13 @@ class MRow: MInteractiveView {
     }
 
     override func hoverChanged() {
-        // Akari: the wash is a layer and the words keep their ink, so pointing at a row draws nothing.
-        if !Look.akari || isQuiet || !washIsLayer { super.hoverChanged() }
+        // On paper: the wash is a layer and the words keep their ink, so pointing at a row draws nothing.
+        if !Look.paper || isQuiet || !washIsLayer { super.hoverChanged() }
         layoutAccessories()
     }
     override func selectionChanged() {
         layoutAccessories()
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         syncSlip()
         // the slip is part of the row's drawing; on paper the wash is a layer and fades by itself
         if onDesk { MMotion.crossfade(self, duration: DT.Motion.fast) }
@@ -186,7 +186,7 @@ class MRow: MInteractiveView {
         addSubview(g, positioned: .below, relativeTo: nil)
         slipEdge = g
     }
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if Look.akari, window != nil, isSelected { syncSlip(); updateWash(animated: false) } }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if Look.paper, window != nil, isSelected { syncSlip(); updateWash(animated: false) } }
     override var focusRadius: CGFloat? { nil }
 
     private var accessoriesVisible: Bool { !accessoriesOnHover || isHovered || isSelected || menuIsOpen || isEnabled && isPointedAt }
@@ -224,9 +224,9 @@ class MRow: MInteractiveView {
 
     private var accessoriesWidth: CGFloat {
         guard accessoriesVisible, !accessories.isEmpty else { return 0 }
-        return accessories.reduce(accessoryInset) { $0 + $1.intrinsicContentSize.width + DT.Space.s4 } + (Look.akari ? max(0, accessoryAir - DT.Space.s4) : 0)
+        return accessories.reduce(accessoryInset) { $0 + $1.intrinsicContentSize.width + DT.Space.s4 } + (Look.paper ? max(0, accessoryAir - DT.Space.s4) : 0)
     }
-    /// Akari: a name ends this far before what stands at the row's end, never under it, and fades over
+    /// On paper: a name ends this far before what stands at the row's end, never under it, and fades over
     /// `nameTail`: longer while there are buttons, so that it doesn't seem to run into them.
     var accessoryAir: CGFloat { DT.Space.s8 }
     var nameTail: CGFloat { accessoriesOnHover && accessoriesVisible && !accessories.isEmpty ? DT.Space.s16 : DT.Space.s12 }
@@ -234,7 +234,7 @@ class MRow: MInteractiveView {
     var nameEnds: CGFloat { bounds.width - (accessoriesWidth > 0 ? accessoriesWidth : DT.Space.s8) }
 
     override func stateWash() -> DT.Wash? {
-        if Look.akari {
+        if Look.paper {
             if isSelected { return onSlip || isOnMark ? nil : .selected }
             if isPressed { return .pressed }
             if isHovered || holdsHover, onClick != nil || hoverUsesSelection || holdsHover { return hoverUsesSelection ? .selected : .hover }
@@ -245,7 +245,7 @@ class MRow: MInteractiveView {
         return nil
     }
 
-    // MARK: Akari
+    // MARK: On paper
 
     /// Everything about a row in one drawing, once per change.
     private func paintPaper() {
@@ -315,7 +315,7 @@ class MRow: MInteractiveView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { paintPaper(); return }
+        if Look.paper { paintPaper(); return }
         let r = bounds, radius = DT.Radius.control
         if isEnabled {
             if isSelected { MDraw.shape(r, radius: radius, fill: DT.sel) }
@@ -379,11 +379,11 @@ final class MSectionHeader: NSView {
     /// ends where the text and bars below end (review r3 P3-3).
     var accessoryInset: CGFloat = DT.Space.s4 { didSet { if accessoryInset != oldValue { needsLayout = true; needsDisplay = true } } }
 
-    /// Akari: a darker grey where it stands on a painting.
+    /// On paper: a darker grey where it stands on a painting.
     var tone = DT.ink3 { didSet { needsDisplay = true } }
-    /// Akari: how many there are, after the words.
+    /// On paper: how many there are, after the words.
     var count: Int? { didSet { if count != oldValue { needsDisplay = true } } }
-    /// Akari: a small drawing after the words, in their ink.
+    /// On paper: a small drawing after the words, in their ink.
     var mark: String? { didSet { if mark != oldValue { needsDisplay = true } } }
 
     init(_ title: String, accessory: NSView? = nil) {
@@ -407,7 +407,7 @@ final class MSectionHeader: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let right = accessory.map { bounds.width - $0.intrinsicContentSize.width - accessoryInset - DT.Space.s4 } ?? bounds.width - DT.Space.s8
-        if Look.akari {
+        if Look.paper {
             let w = MDraw.words(title, in: NSRect(x: DT.Space.s8, y: 0, width: right - DT.Space.s8, height: bounds.height), font: DT.font(.caption, .medium), color: tone)
             if let count, count > 0 {
                 MDraw.words("\(count)", in: NSRect(x: DT.Space.s8 + ceil(w) + DT.Space.s6, y: 0, width: 40, height: bounds.height), font: DT.tabular(.footnote), color: tone)
@@ -433,8 +433,8 @@ final class MSectionHeader: NSView {
 final class MFormRow: NSView {
     /// The hairline between two rows in a card: full-bleed to the card's borders, like every other card
     /// divider (Accounts footer, launcher, Resume). One rule everywhere (review r3, r2 P3-27).
-    /// Akari: rows on paper are set apart by space alone, so the line isn't drawn.
-    static func separator() -> MDivider { let d = MDivider(); d.isBlank = Look.akari; return d }
+    /// Rows on paper are set apart by space alone, so the line isn't drawn.
+    static func separator() -> MDivider { let d = MDivider(); d.isBlank = Look.paper; return d }
 
     private var column = NSStackView()
     private var texts: [NSView] = []

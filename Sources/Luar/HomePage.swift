@@ -15,7 +15,7 @@ enum Pages {
     }
     /// Once, at launch, in the new look: from then on Home and a project have a page.
     static func install() {
-        guard Look.akari, StagePages.make == nil else { return }
+        guard Look.paper, StagePages.make == nil else { return }
         StagePages.make = { place in
             guard let wc = MainWindowController.existing else { return nil }
             return kept(place, world(wc))
@@ -41,8 +41,8 @@ enum Pages {
     }
     /// While the window is quiet: what the first ⌘N and the first project would otherwise wait for.
     static func prepare(_ wc: MainWindowController, project p: String?) {
-        guard Look.akari, StagePages.make != nil, OnbHome.current == nil else { return }
-        let size = wc.akari?.frame.work.bounds.size ?? .zero
+        guard Look.paper, StagePages.make != nil, OnbHome.current == nil else { return }
+        let size = wc.desk?.frame.work.bounds.size ?? .zero
         guard size.width > 0 else { return }
         if home == nil { let h = HomePage(.home(project: nil), world: world(wc)); h.view.frame = NSRect(origin: .zero, size: size); h.view.layoutSubtreeIfNeeded(); home = h; return }
         if project == nil, let p { let h = ProjectPage(.project(p), world: world(wc)); h.view.frame = NSRect(origin: .zero, size: size); h.view.layoutSubtreeIfNeeded(); project = h }

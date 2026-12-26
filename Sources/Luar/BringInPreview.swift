@@ -3,18 +3,18 @@ import AppKit
 // "Bring in your sessions" as pictures, in every state the prototype has, and what a picture can't show as checks. Off
 // screen and made up; the reading is checked on a folder of transcripts written for it.
 //
-//   MOCHI_LOOK=akari Luar --component-png bring <file.png|folder> --debug-control [--show many,one,…] [--size 1280x800] [--light] [--scale 2]
+//   LUAR_LOOK=paper Luar --component-png bring <file.png|folder> --debug-control [--show many,one,…] [--size 1280x800] [--light] [--scale 2]
 //       states: BringSample.states, and empty, home, page, earlier, earlier-find, earlier-hidden, earlier-rename, earlier-end
-//   MOCHI_LOOK=akari Luar --component-png bring check --debug-control
-//   MOCHI_LOOK=akari Luar --component-png bring measure --debug-control      reads this Mac's own, says how many and what it took
-//   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --component-png bring live --debug-control      (BringInLive.swift)
+//   LUAR_LOOK=paper Luar --component-png bring check --debug-control
+//   LUAR_LOOK=paper Luar --component-png bring measure --debug-control      reads this Mac's own, says how many and what it took
+//   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --component-png bring live --debug-control      (BringInLive.swift)
 #if DEBUG
 @MainActor enum BringPreview {
     static func wait(_ s: Double, _ done: () -> Bool = { false }) { OnboardingPreview.wait(s, done) }
     static func value(_ f: String, _ args: [String]) -> String? { args.firstIndex(of: f).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 
     static func run(to path: String, _ args: [String]) -> Never {
-        guard Look.akari, MainWindowController.isTestInstance else { print("needs MOCHI_LOOK=akari and --debug-control"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance else { print("needs LUAR_LOOK=paper and --debug-control"); exit(2) }
         let app = NSApplication.shared, dark = !args.contains("--light")
         app.setActivationPolicy(.accessory)
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -25,7 +25,7 @@ import AppKit
         if path == "live" { BringLive.run(args) }
         MMotion.enabled = false
         MOverlayPaint.forceDraw = true
-        let z = AkariSidePreview.size(NSSize(width: 1280, height: 800)), names = (value("--show", args) ?? "many").split(separator: ",").map(String.init), many = names.count > 1
+        let z = SidePreview.size(NSSize(width: 1280, height: 800)), names = (value("--show", args) ?? "many").split(separator: ",").map(String.init), many = names.count > 1
         for n in names {
             let file = many ? "\(path)/bring-\(n)-\(dark ? "dark" : "light")-\(Int(z.width))x\(Int(z.height)).png" : path
             if !picture(n, z, dark, file, value("--scale", args)) { print("FAILED \(file)"); exit(1) }

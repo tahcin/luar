@@ -3,7 +3,7 @@ import AppKit
 
 /// `--component-png parts <folder> --check`: what a picture can't show. The parts as layers, in a window off every screen:
 /// what a row is made of, that a press, a hover, a selection and the tooltip move and then stop, that Movement and
-/// Reduce Motion keep them still, and what drawing one costs. With MOCHI_LOOK=mochi only the cost, to compare.
+/// Reduce Motion keep them still, and what drawing one costs. With LUAR_LOOK=old only the cost, to compare.
 @MainActor enum PartsChecks {
     private static var failed = 0
     private static func check(_ ok: Bool, _ what: String) { print((ok ? "ok    " : "FAILED ") + what); if !ok { failed += 1 } }
@@ -31,7 +31,7 @@ import AppKit
         // a window nobody can see soon stops hearing that animations ended; ordering it in again wakes it
         func settle(_ s: Double = 0.4) { wait(s); w.orderOut(nil); wait(0.05); w.orderFrontRegardless(); wait(0.2) }
         cost(root)
-        guard Look.akari else { exit(0) }
+        guard Look.paper else { exit(0) }
 
         // a row on the desk
         let desk = MDesk(frame: NSRect(x: 0, y: 0, width: 280, height: 200))
@@ -89,7 +89,7 @@ import AppKit
         check(abs(at.x - go.frame.midX) < 0.6, "about its middle")
         go.isPressed = false
         wait(0.05); go.isPressed = true
-        check(go.layer!.animation(forKey: "mochi.press") != nil, "let go and pressed again: carries on from where it is")
+        check(go.layer!.animation(forKey: "luar.press") != nil, "let go and pressed again: carries on from where it is")
         go.isPressed = false
         settle()
         check(go.layer!.presentation()?.transform.m11 ?? 0 == 1 && moving(go.layer!) == 0, "back, and still")
@@ -172,7 +172,7 @@ import AppKit
         // still
         Calm.pretend = .reduced
         go.isPressed = true
-        check(go.layer!.animation(forKey: "mochi.press") == nil, "Movement reduced: a press doesn't shrink")
+        check(go.layer!.animation(forKey: "luar.press") == nil, "Movement reduced: a press doesn't shrink")
         go.isPressed = false
         tabs.selectedID = "p"
         check(!MMotion.isMoving(tabs.subviews.first { $0 is MGround }!), "and a tab's ground doesn't slide")

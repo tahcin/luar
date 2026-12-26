@@ -11,14 +11,14 @@ import WebKit
 // (I1; the same view shows rendered Claude answers, see RenderedAnswers.swift). It is loaded once; each document (and each live reload) is handed to it with
 // callAsyncJavaScript and rendered in place, so a reload keeps the scroll position.
 //
-// Relative images and links resolve against a <base> of `mochi-doc://<the file's folder>/`, which a
+// Relative images and links resolve against a <base> of `luar-doc://<the file's folder>/`, which a
 // WKURLSchemeHandler serves straight from disk. That keeps the page's own read access to the bundle's
 // Resources folder (renderer and CSS) and still lets a document in any folder show its images.
 // Links never navigate the web view: web links go to the external browser, file links to the panel.
 //
 // Web images (badges, mostly) stay unloaded: the page shows a placeholder with the alt text and the site, and
 // "Load images" in Preview's header (`loadWebImages`) loads them for the document on screen, until another one is
-// shown. The page's own policy still has no network: allowed images come through `mochi-img:`, which WebImages
+// shown. The page's own policy still has no network: allowed images come through `luar-img:`, which WebImages
 // (below) fetches, https only, without cookies, referrer or a disk cache.
 
 @MainActor
@@ -49,7 +49,7 @@ final class MarkdownView: NSView {
         var restores = false
         /// Text Claude wrote (a rendered answer), not a file.
         var fromClaude = false
-        var hasNotes: Bool { Look.akari && markdown.contains("[!") }
+        var hasNotes: Bool { Look.paper && markdown.contains("[!") }
     }
 
     /// The reader's "Load images" for one document. A file's covers whatever https images it has, live reloads
@@ -81,7 +81,7 @@ final class MarkdownView: NSView {
         blockedImages = []
     }
 
-    /// What mochi-img: may fetch right now.
+    /// What luar-img: may fetch right now.
     static func mayLoadWebImage(_ url: String) -> Bool {
         guard let grant, let shown, grant.file == shown.file else { return false }
         return grant.only?.contains(url) ?? true
@@ -233,7 +233,7 @@ final class MarkdownView: NSView {
     /// 0 re-runs the search in place (typing, or after a live reload); ±1 moves. An empty query clears.
     func find(_ query: String, direction: Int, scrolls: Bool = true, _ done: @escaping (Int, Int) -> Void) {
         guard let web = Self.web, Self.pageLoaded else { done(0, -1); return }
-        web.callAsyncJavaScript("return mochi.find(q, d, cap, stay);", arguments: ["q": query, "d": direction, "cap": PreviewFind.cap, "stay": !scrolls],
+        web.callAsyncJavaScript("return luar.find(q, d, cap, stay);", arguments: ["q": query, "d": direction, "cap": PreviewFind.cap, "stay": !scrolls],
                                 in: nil, in: .page) { result in
             MainActor.assumeIsolated {
                 let a = (try? result.get()) as? [NSNumber]
@@ -245,7 +245,7 @@ final class MarkdownView: NSView {
     /// The document's h1–h4 headings, in order.
     func outline(_ done: @escaping ([Heading]) -> Void) {
         guard let web = Self.web, Self.pageLoaded else { done([]); return }
-        web.callAsyncJavaScript("return mochi.outline();", arguments: [:], in: nil, in: .page) { result in
+        web.callAsyncJavaScript("return luar.outline();", arguments: [:], in: nil, in: .page) { result in
             MainActor.assumeIsolated {
                 let rows = (try? result.get()) as? [[Any]] ?? []
                 done(rows.compactMap { r in
@@ -258,7 +258,7 @@ final class MarkdownView: NSView {
 
     /// Scrolls a heading to the top.
     func jump(to id: String) {
-        Self.web?.callAsyncJavaScript("mochi.jump(id);", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+        Self.web?.callAsyncJavaScript("luar.jump(id);", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -272,7 +272,7 @@ final class MarkdownView: NSView {
         Self.inflight += 1
         if web.alphaValue == 1 { Self.themeHold = true }
         web.alphaValue = 0
-        web.callAsyncJavaScript("mochi.setTheme(theme, vars);", arguments: ["theme": Self.themeName(effectiveAppearance),
+        web.callAsyncJavaScript("luar.setTheme(theme, vars);", arguments: ["theme": Self.themeName(effectiveAppearance),
                                                                             "vars": Self.themeVars(effectiveAppearance, notes: Self.shown?.hasNotes == true)],
                                 in: nil, in: .page) { _ in
             MainActor.assumeIsolated { Self.landed(web) }
@@ -326,13 +326,13 @@ final class MarkdownView: NSView {
                 "on-accent": DT.knob, "selection": ansi.selection,
                 "k": ansi.ansi[5], "s": ansi.ansi[2], "n": ansi.ansi[3], "c": DT.muted, "f": ansi.ansi[4], "t": ansi.ansi[6], "a": ansi.ansi[1],
             ]
-            if Look.akari { colours.merge(PreviewInk.colours(dark: DT.isDark(a))) { $1 } }
+            if Look.paper { colours.merge(PreviewInk.colours(dark: DT.isDark(a))) { $1 } }
             for (k, c) in colours { vars["--" + k] = css(c) }
         }
         let sizes: [String: DT.TextStyle] = ["caption": .caption, "footnote": .footnote, "body": .body, "headline": .headline,
                                              "title": .title, "mono": .mono, "mono-caption": .monoCaption]
         for (k, style) in sizes { vars["--fs-" + k] = "\(Int(DT.font(style).pointSize.rounded()))px" }
-        if Look.akari {
+        if Look.paper {
             vars.merge(PreviewInk.sizes) { $1 }
             if notes { vars["--paper-note"] = PreviewInk.notePaper(dark: DT.isDark(a)) }
         }
@@ -374,9 +374,9 @@ final class MarkdownView: NSView {
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.preferences.isElementFullscreenEnabled = false
         config.suppressesIncrementalRendering = true
-        if Look.akari {
-            // Before the page reads its own files: akari.css and render.js go by it.
-            config.userContentController.addUserScript(WKUserScript(source: "document.documentElement.setAttribute('data-look', 'akari')",
+        if Look.paper {
+            // Before the page reads its own files: paper.css and render.js go by it.
+            config.userContentController.addUserScript(WKUserScript(source: "document.documentElement.setAttribute('data-look', 'paper')",
                                                                     injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         let w = WKWebView(frame: .zero, configuration: config)
@@ -385,7 +385,7 @@ final class MarkdownView: NSView {
         w.allowsMagnification = false
         w.underPageBackgroundColor = underPageColor(appearance)
         // The new look: the paper shows through whatever the page hasn't painted yet, instead of WebKit's own white or grey.
-        if Look.akari, w.responds(to: Selector(("_setDrawsBackground:"))) { w.setValue(false, forKey: "drawsBackground") }
+        if Look.paper, w.responds(to: Selector(("_setDrawsBackground:"))) { w.setValue(false, forKey: "drawsBackground") }
         w.alphaValue = 0                                      // until the first render, no white flash
         let page = res.appendingPathComponent("Markdown/index.html")
         co.pageURL = page
@@ -426,7 +426,7 @@ final class MarkdownView: NSView {
         }
         let appearance = host?.effectiveAppearance ?? NSApp.effectiveAppearance
         inflight += 1
-        web.callAsyncJavaScript("mochi.setTheme(theme, vars); return mochi.render(src, base, keep, y, images);",
+        web.callAsyncJavaScript("luar.setTheme(theme, vars); return luar.render(src, base, keep, y, images);",
                                 arguments: ["theme": themeName(appearance), "vars": themeVars(appearance, notes: r.hasNotes), "src": r.markdown,
                                             "base": MarkdownCoordinator.docURL(forFolder: r.file.deletingLastPathComponent()),
                                             "keep": r.keepScroll, "y": restoreY, "images": images],
@@ -441,21 +441,21 @@ final class MarkdownView: NSView {
     }
 }
 
-/// Navigation policy (no in-app navigation ever) and the `mochi-doc:` scheme for relative resources.
+/// Navigation policy (no in-app navigation ever) and the `luar-doc:` scheme for relative resources.
 @MainActor
 final class MarkdownCoordinator: NSObject, WKNavigationDelegate, WKURLSchemeHandler {
-    static let scheme = "mochi-doc"
+    static let scheme = "luar-doc"
     let webImages = WebImages()
     var pageURL: URL?
     var currentFile: URL?
 
-    /// `mochi-doc:///abs/folder/` for a folder.
+    /// `luar-doc:///abs/folder/` for a folder.
     static func docURL(forFolder folder: URL) -> String {
         let s = URL(fileURLWithPath: folder.path, isDirectory: true).absoluteString   // file:///abs/folder/
         return scheme + s.dropFirst("file".count)
     }
 
-    /// The local file a `mochi-doc:` (or `file:`) URL points at.
+    /// The local file a `luar-doc:` (or `file:`) URL points at.
     static func fileURL(for url: URL) -> URL? {
         guard url.scheme == scheme || url.isFileURL else { return nil }
         let path = url.path
@@ -467,7 +467,7 @@ final class MarkdownCoordinator: NSObject, WKNavigationDelegate, WKURLSchemeHand
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
-        // Only Mochi's own page ever loads in the web view.
+        // Only Luar's own page ever loads in the web view.
         if let pageURL, url.isFileURL, url.standardizedFileURL.path == pageURL.standardizedFileURL.path {
             decisionHandler(.allow)
             return
@@ -521,12 +521,12 @@ final class MarkdownCoordinator: NSObject, WKNavigationDelegate, WKURLSchemeHand
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
-/// Serves `mochi-img://web/?u=<https URL>` to the Markdown page: the only way anything from the web reaches it, and
+/// Serves `luar-img://web/?u=<https URL>` to the Markdown page: the only way anything from the web reaches it, and
 /// only for images the reader asked for (`MarkdownView.mayLoadWebImage`, asked again for every request). A plain GET:
 /// https all the way through redirects, no cookies, credentials, referrer or disk cache, and only image data back.
 @MainActor
 final class WebImages: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
-    nonisolated static let scheme = "mochi-img"
+    nonisolated static let scheme = "luar-img"
     private static let maxBytes = 32 << 20
     private static let timeout: TimeInterval = 20
 
@@ -602,7 +602,7 @@ final class WebImages: NSObject, WKURLSchemeHandler, URLSessionDataDelegate {
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
                                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        // The site proves who it is; Mochi never signs in to it.
+        // The site proves who it is; Luar never signs in to it.
         let serverTrust = challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust
         completionHandler(serverTrust ? .performDefaultHandling : .rejectProtectionSpace, nil)
     }

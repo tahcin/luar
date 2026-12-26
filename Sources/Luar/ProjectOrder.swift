@@ -4,7 +4,7 @@ import Foundation
 // their own group above the rest. The sidebar, Home and ⌘K use the same one.
 //
 // "Worked on" is something that happened, never output streaming by, so two busy projects don't swap back and forth.
-// Costs nothing at rest: a small dictionary in Mochi's settings, written a couple of seconds after an event.
+// Costs nothing at rest: a small dictionary in Luar's settings, written a couple of seconds after an event.
 
 struct ProjectOrder: Equatable {
     enum Sort: String { case recent, own }
@@ -145,10 +145,10 @@ struct HeldList<Key: Hashable>: Equatable {
 
 // MARK: - Kept
 
-/// The order there is, in Mochi's settings.
+/// The order there is, in Luar's settings.
 @MainActor
 final class ProjectOrderBook {
-    static let didChange = Notification.Name("MochiProjectOrderChanged")
+    static let didChange = Notification.Name("LuarProjectOrderChanged")
     private static let stampsKey = "projects.recency"
     /// The sidebar's own key, so today's drag order carries over.
     private static let ownKey = "sidebarProjectOrder"
@@ -159,7 +159,7 @@ final class ProjectOrderBook {
 
     init(store: UserDefaults = .standard) {
         self.store = store
-        order = ProjectOrder(sort: MochiSettings.projectSort(store), stamps: store.dictionary(forKey: Self.stampsKey) as? [String: Double] ?? [:],
+        order = ProjectOrder(sort: LuarSettings.projectSort(store), stamps: store.dictionary(forKey: Self.stampsKey) as? [String: Double] ?? [:],
                              own: store.stringArray(forKey: Self.ownKey) ?? [])
     }
 
@@ -206,7 +206,7 @@ final class ProjectOrderBook {
         body(&order)
         guard order != before else { return }
         if order.own != before.own { store.set(order.own, forKey: Self.ownKey) }
-        if order.sort != before.sort { MochiSettings.setProjectSort(order.sort, store) }
+        if order.sort != before.sort { LuarSettings.setProjectSort(order.sort, store) }
         post()
     }
 
@@ -216,7 +216,7 @@ final class ProjectOrderBook {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in MainActor.assumeIsolated { self?.save() } }
     }
 
-    /// Also when Mochi quits.
+    /// Also when Luar quits.
     func save() {
         guard saving else { return }
         saving = false

@@ -8,7 +8,7 @@ extension MainWindowController {
         followRenderedAnswers()
         guard pane.panelOnScreen, isOpen else { return }
         // on its way out it keeps what it says
-        if Look.akari, tabs.selected == nil { return }
+        if Look.paper, tabs.selected == nil { return }
         pane.sidePanel.setContext(sidePanelContext())
     }
     /// It is out of sight and there is no session: nothing is kept alive for it.
@@ -42,7 +42,7 @@ extension MainWindowController {
         // The side panel's width is remembered per session; it asks for it back when the session changes.
         panel.onWantsWidth = { [weak pane] w in pane?.setSidePanelWidth(w) }
         pane.stage.willAttach = { [weak self] in self?.applyBeforeAttach() }
-        if Look.akari { registerAkariPages() } else { registerPages() }
+        if Look.paper { registerPanelPages() } else { registerPages() }
         OpenRouter.showFile = { [weak self] url, line in self?.showInPanel(url, line: line) }
         // G2: the Ship chip in every header (the title bar's and each split pane's) opens the Ship sheet for
         // the session showing that folder.
@@ -52,7 +52,7 @@ extension MainWindowController {
     }
 
     /// Commands.pages has the same order: whoever changes one changes both (CommandChecks looks).
-    private func registerAkariPages() {
+    private func registerPanelPages() {
         let panel = pane.sidePanel
         panel.onClose = { [weak self] in self?.setPanelOpen(false) }
         panel.register(PanelPages.all())
@@ -99,7 +99,7 @@ extension MainWindowController {
 
     /// Before a page is chosen in a panel that isn't there: it learns which session it is about now. Otherwise it hears that
     /// only while it opens, takes it for a change of session, and shows the page that session had last instead of this one.
-    func aimPanel() { if Look.akari, !panelOpen, tabs.selected != nil { pane.sidePanel.setContext(sidePanelContext()) } }
+    func aimPanel() { if Look.paper, !panelOpen, tabs.selected != nil { pane.sidePanel.setContext(sidePanelContext()) } }
 
     /// Shows a side panel page, opening the panel if needed. Never closes it (unlike the icons' toggle).
     func openPanelPage(_ id: String) {

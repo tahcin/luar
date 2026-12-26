@@ -1,4 +1,4 @@
-#if DEBUG && !MOCHI_LEAN
+#if DEBUG && !LUAR_LEAN
 import AppKit
 
 /// The side panel at every width, used the way a person does: part of `--component-png panel … --check`, or alone with
@@ -264,7 +264,7 @@ import AppKit
         let back = all(page.view, PreviewCodeView.self).first?.scrollY ?? 0
         check("this one still has its file, where it was", page.file?.lastPathComponent == "long.ts" && abs(back - 2400) < 2, [page.file?.lastPathComponent ?? "-", "\(back)"])
         PreviewMemories.save()
-        let kept = (UserDefaults.standard.dictionary(forKey: "akari.preview.sessions") ?? [:]).compactMapValues { PreviewMemory($0 as? [String: Any]) }
+        let kept = (UserDefaults.standard.dictionary(forKey: "luar.preview.sessions") ?? [:]).compactMapValues { PreviewMemory($0 as? [String: Any]) }
         check("written down for after a restart", kept[mine.tabId!.uuidString]?.open?.hasSuffix("/src/long.ts") == true && kept[other.tabId!.uuidString]?.open?.hasSuffix("/harbor/README.md") == true, kept)
         bar.close.onClick?(); wait(0.3)
     }

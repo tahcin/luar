@@ -1,7 +1,7 @@
 import AppKit
 import CoreText
 
-// Akari's paper: how text is placed, the slip under what is selected, and raised surfaces
+// Luar's paper: how text is placed, the slip under what is selected, and raised surfaces
 // (docs/redesign/prototype/ui.css; tokens in DesignTokensPaper.swift).
 //
 //   MGround(.slip(14))        the white slip under a selected tab; sliding it draws nothing
@@ -134,7 +134,7 @@ extension MDraw {
 
     /// Increase Contrast: an outline around a surface that is otherwise only a shade. Draws nothing without it.
     static func outline(_ rect: NSRect, radius: CGFloat) {
-        guard Look.akari, HighContrast.on else { return }
+        guard Look.paper, HighContrast.on else { return }
         shape(rect, radius: radius, fill: nil, stroke: DT.outline)
     }
 }

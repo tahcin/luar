@@ -1,6 +1,6 @@
 import AppKit
 
-// Akari's icons by name (the drawings are ComponentsArt's). Components take an icon as a string, as they always
+// Luar's icons by name (the drawings are ComponentsArt's). Components take an icon as a string, as they always
 // have: today an SF Symbol's name, in the new look one of `Art`'s ("branch", "chevron-down"). While screens are being
 // rebuilt an old name still works: it is looked up here and the drawing for the same thing is used. A name with no
 // drawing keeps its SF Symbol, and `MIcon.missing` remembers it, so the catalogue can print what is left.
@@ -11,7 +11,7 @@ enum MIcon {
 
     /// The drawing for a name, in the new look; nil: use the SF Symbol.
     static func drawn(_ name: String) -> Drawn? {
-        guard Look.akari else { return nil }
+        guard Look.paper else { return nil }
         if let d = known[name] { return d }
         let d = map[name] ?? (Art.has(name) ? Drawn(name: name) : nil)
         if d == nil { missing.insert(name) }

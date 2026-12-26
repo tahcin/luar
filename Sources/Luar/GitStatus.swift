@@ -233,7 +233,7 @@ final class GitStatusCenter {
     /// A session coming on screen re-reads its repo if the last read is older than this (edits outside
     /// Claude don't touch the git dir).
     static let showRefreshAge: TimeInterval = 10
-    private let debug = ProcessInfo.processInfo.environment["MOCHI_GIT_DEBUG"] == "1"
+    private let debug = ProcessInfo.processInfo.environment["LUAR_GIT_DEBUG"] == "1"
 
     private final class RepoState {
         let repo: Git.Repo
@@ -409,7 +409,7 @@ final class GitStatusCenter {
         if r.prStale, let b = r.head?.branch { r.prStale = false; requestPR(root: root, branch: b) }
     }
 
-    #if !MOCHI_LEAN
+    #if !LUAR_LEAN
     func lookForChecks(_ cwd: String) { resolve(cwd) }
     #endif
     private var asksTrust = false
@@ -541,7 +541,7 @@ final class GitStatusCenter {
             self.prs[k] = c
             if self.debug { FileHandle.standardError.write(Data("G1 pr \(branch) \(result) next=\(Int(c.nextAllowed.timeIntervalSinceNow))s\n".utf8)) }
             if before != c.pr { self.notify() }
-            // G2/G3: a check finishing or a review arriving on a pull request Mochi is watching notifies.
+            // G2/G3: a check finishing or a review arriving on a pull request Luar is watching notifies.
             if case .pr(let pr) = result { PRWatch.shared.saw(pr, root: root, branch: branch) }
             if again { self.requestPR(root: root, branch: branch) }
         }
@@ -606,7 +606,7 @@ final class GitChips: NSView {
         setContentCompressionResistancePriority(.defaultLow - 3, for: .horizontal)
         GitStatusCenter.shared.observe(self) { [weak self] in self?.refresh(animated: true) }
         // A text-size change resizes the chips: measure again.
-        NotificationCenter.default.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.invalidateIntrinsicContentSize(); self?.onResize?() }
         }
     }

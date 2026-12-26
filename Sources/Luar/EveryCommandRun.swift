@@ -47,7 +47,7 @@ extension EveryCommand {
                 }
             }
         }
-        guard !names.isEmpty, Look.akari else { print("needs MOCHI_LOOK=akari and one of: \(all.joined(separator: " "))"); exit(2) }
+        guard !names.isEmpty, Look.paper else { print("needs LUAR_LOOK=paper and one of: \(all.joined(separator: " "))"); exit(2) }
         let missing = Commands.ID.allCases.filter { proofs[$0] == nil }.map(\.rawValue)
         var bad = 0
         if !missing.isEmpty { bad += 1; print("FAIL no proof for \(missing.joined(separator: ", ")): say in EveryCommand.proofs how its effect is seen") }
@@ -88,8 +88,8 @@ extension EveryCommand {
         p.executableURL = Bundle.main.executableURL
         p.arguments = ["--every-command", part, "--debug-control", "--no-menu-bar"] + args.filter { ["--say", "--keep"].contains($0) }
             + (args.firstIndex(of: "--only").map { Array(args[$0...].prefix(2)) } ?? []) + (args.firstIndex(of: "--shots").map { Array(args[$0...].prefix(2)) } ?? [])
-        p.environment = [EveryWorld.homeKey: home, "HOME": home, "CFFIXED_USER_HOME": home, "MOCHI_LOOK": "akari", "MOCHI_SUPPORT_DIR": home + "/support", "MOCHI_CONTROL_SOCK": home + "/c.sock",
-                         "PATH": home + "/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": home + "/tmp/", "LANG": "en_US.UTF-8", "USER": NSUserName(), "GIT_CONFIG_NOSYSTEM": "1", "MOCHI_SHIP_MODEL": "stand-in", "MOCHI_PTYD": "0"]
+        p.environment = [EveryWorld.homeKey: home, "HOME": home, "CFFIXED_USER_HOME": home, "LUAR_LOOK": "paper", "LUAR_SUPPORT_DIR": home + "/support", "LUAR_CONTROL_SOCK": home + "/c.sock",
+                         "PATH": home + "/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": home + "/tmp/", "LANG": "en_US.UTF-8", "USER": NSUserName(), "GIT_CONFIG_NOSYSTEM": "1", "LUAR_SHIP_MODEL": "stand-in", "LUAR_PTYD": "0"]
         p.standardOutput = out; p.standardError = FileHandle(forWritingAtPath: home + "/stderr") ?? { FileManager.default.createFile(atPath: home + "/stderr", contents: nil); return FileHandle(forWritingAtPath: home + "/stderr") }()
         guard (try? p.run()) != nil else { return ("could not start\n", 99) }
         let late = DispatchWorkItem { if p.isRunning { p.terminate() } }
@@ -113,7 +113,7 @@ extension EveryCommand {
         if part != "settings-after" { UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName) }
         PublicHome.staged = "example/luar"   // where "Report a problem" goes; empty until there is a public address
         // The window is made here, so that it is off every screen before it is ever shown.
-        let w = MainWindowController.shared.window as! MochiWindow
+        let w = MainWindowController.shared.window as! LuarWindow
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -6000, y: -4000, width: 1440, height: 900), display: false)
@@ -196,10 +196,10 @@ extension EveryCommand {
         Toasts.settleAll()
         for p in wc.stage.panes { p.chrome.closeFind(focus: false) }
         if PinnedProjects.isPinned(EveryWorld.gone) { PinnedProjects.unpin(EveryWorld.gone) }
-        if MochiSettings.theme != .light { MochiSettings.theme = .light }
-        if MochiSettings.sidebarIsInbox { MochiSettings.sidebarIsInbox = false }
-        if MochiSettings.sort != .recent { MochiSettings.sort = .recent }
-        if DT.terminalFontSize != 13 { MochiSettings.terminalFontSize = 13 }
+        if LuarSettings.theme != .light { LuarSettings.theme = .light }
+        if LuarSettings.sidebarIsInbox { LuarSettings.sidebarIsInbox = false }
+        if LuarSettings.sort != .recent { LuarSettings.sort = .recent }
+        if DT.terminalFontSize != 13 { LuarSettings.terminalFontSize = 13 }
         if !wc.sidebarOpen { wc.setSidebarOpen(true) }
         if wc.panelWide { wc.setPanelWide(false) }
         EveryHands.shared.board.clearContents()
@@ -225,7 +225,7 @@ extension EveryCommand {
         if let a, state(a) != "idle", part != .working, part != .asking { tell(a, "idle"); wait(3) { state(a) == "idle" } }
         for f in ["readme.md"] { try? "# Harbor\n\nChanged \(Int.random(in: 0..<9999)).\n".write(toFile: EveryWorld.harbor + "/" + f, atomically: true, encoding: .utf8) }
         guard part != .nothing else {
-            if wc.akari?.page?.place != .home(project: nil) { wc.akari?.show(.home(project: nil), remembers: false) }
+            if wc.desk?.page?.place != .home(project: nil) { wc.desk?.show(.home(project: nil), remembers: false) }
             wait(0.1); return
         }
         onePane(a)
@@ -272,8 +272,8 @@ extension EveryCommand {
         case .clear where part == .panes || part == .rows: if let shell { wc.tabs.tab(shell)?.core.send("for i in $(seq 1 120); do echo Line $i; done\r"); wait(1.5) { wc.tabs.tab(shell)?.core.visibleText().contains("Line 120") ?? false }; wait(0.2) }
         case .back where part != .nothing && part != .closed && part != .sheet: Commands.hooks.home?(nil); wait(0.05)
         case .locate: PinnedProjects.pin(EveryWorld.gone); PinnedProjects.refreshExistence(); wait(2) { PinnedProjects.isMissing(EveryWorld.gone) }
-        case .removeProject: EarlierBook.shared.change { k in if !k.projects.contains(where: { $0.path == EveryWorld.ledger }) { k.projects.append(.init(path: EveryWorld.ledger)) } }; wc.akari?.refresh(mine: true); wait(0.1)
-        case .actualSize: MochiSettings.terminalFontSize = 15; wait(0.05)
+        case .removeProject: EarlierBook.shared.change { k in if !k.projects.contains(where: { $0.path == EveryWorld.ledger }) { k.projects.append(.init(path: EveryWorld.ledger)) } }; wc.desk?.refresh(mine: true); wait(0.1)
+        case .actualSize: LuarSettings.terminalFontSize = 15; wait(0.05)
         case .push where part == .one:
             // one commit that isn't pushed; it only asks, because main is where it would go
             if GitStatusCenter.shared.state(forCwd: EveryWorld.harbor)?.head.ahead ?? 0 == 0 { EveryWorld.git(EveryWorld.home, EveryWorld.harbor, "commit", "-q", "--allow-empty", "-m", "more") }
@@ -459,8 +459,8 @@ extension EveryCommand {
                 }
             }
         }
-        menu("a session's row", { Commands.forSession(a!) }, { wc.akari?.sidebar.list.rows[SideList.session(a!)] })
-        menu("a project's row", { Commands.forProject(EveryWorld.harbor) }, { wc.akari?.sidebar.list.rows[SideList.project(EveryWorld.harbor)] })
+        menu("a session's row", { Commands.forSession(a!) }, { wc.desk?.sidebar.list.rows[SideList.session(a!)] })
+        menu("a project's row", { Commands.forProject(EveryWorld.harbor) }, { wc.desk?.sidebar.list.rows[SideList.project(EveryWorld.harbor)] })
         menu("a session's header", { Commands.forSession(a!, inPane: true) }, { wc.stage.panes.first { $0.tabID == a }?.chrome.head })
         menu("the terminal", { Commands.forTerminal(shell!) }, { wc.stage.panes.first { $0.tabID == shell }?.view })
     }

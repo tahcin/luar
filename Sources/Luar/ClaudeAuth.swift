@@ -10,7 +10,7 @@ import Foundation
 enum ClaudeAuth {
     static let oldest = "2.1.325"
     /// Also UsageLook's: never two of these at once.
-    static let queue = DispatchQueue(label: "mochi.claude-auth", qos: .utility)
+    static let queue = DispatchQueue(label: "luar.claude-auth", qos: .utility)
     /// Claude Code as last found, and when: it updates itself. Only used on `queue`.
     nonisolated(unsafe) private static var known: (claude: ClaudeCode?, at: Date)?
 

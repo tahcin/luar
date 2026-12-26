@@ -136,7 +136,7 @@ class ResizeEdge: NSView, MTipSide, MHoverAware {
         let was = MMotion.current(l, "opacity")
         isLit = on
         mark.alphaValue = on ? 1 : 0
-        if MMotion.canAnimate(self) { MMotion.run(l, "opacity", from: was, to: Float(on ? 1 : 0), duration: DT.Motion.fast, key: "mochi.opacity") }
+        if MMotion.canAnimate(self) { MMotion.run(l, "opacity", from: was, to: Float(on ? 1 : 0), duration: DT.Motion.fast, key: "luar.opacity") }
     }
     private func dark(_ on: Bool) { MMotion.crossfade(mark, duration: DT.Motion.fast); mark.fill = on ? DT.ink2 : DT.ink4 }
 

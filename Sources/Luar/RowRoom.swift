@@ -3,7 +3,7 @@ import AppKit
 
 // Whether a row's words end before what comes up at its end when it is pointed at, measured in its picture: with a long name
 // and without one, nothing may be different under a button, nor in the last points before it. Asked in the sidebar
-// (`--component-png akari-side check`) and of every row on every page (`--every-command rows`), so nobody has to list them.
+// (`--component-png side check`) and of every row on every page (`--every-command rows`), so nobody has to list them.
 @MainActor
 enum RowRoom {
     static let long = "Move every invoice and every single receipt of the last nine years over to the new rules without touching old ones"

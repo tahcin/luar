@@ -1,17 +1,17 @@
 #!/bin/zsh
-# Akari's app icon, in two steps.
+# The app icon, in two steps.
 #
-#   scripts/export-appicon.sh --icns <file.icns>        puts the pictures in Resources/Art/AppIcon-Akari together as an .icns
-#                                                       (scripts/preview-app.sh does this; build.sh will at the rename)
+#   scripts/export-appicon.sh --icns <file.icns>        puts the pictures in Resources/Art/AppIcon together as an .icns
+#                                                       (every script that builds the app does this)
 #   scripts/export-appicon.sh <agent-browser session>   draws those pictures again from the prototype, at every size macOS
 #                                                       wants. The session must already be bound to a tab of your own
 #                                                       (~/.claude/skills/chrome-browser/SKILL.md)
 cd "${0:A:h}/.." || exit 1
-DIR=Resources/Art/AppIcon-Akari
+DIR=Resources/Art/AppIcon
 
 if [[ "$1" == "--icns" ]]; then
   OUT=${2:?where to write the .icns}
-  T=$(mktemp -d -t akari-icon); trap 'rm -rf "$T"' EXIT
+  T=$(mktemp -d -t luar-icon); trap 'rm -rf "$T"' EXIT
   mkdir "$T/AppIcon.iconset"
   for s in 16 32 128 256 512; do
     for f in icon_${s}x${s}.png icon_${s}x${s}@2x.png; do

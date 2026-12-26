@@ -16,7 +16,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
          #endif
      }
 +
-+    // MARK: Mochi patch (kitty-file-transfer)
++    // MARK: Luar patch (kitty-file-transfer)
 +
 +    /// The one reply for every refused `t=f` file, so the reply can't tell a
 +    /// program whether a path exists, is a directory, is too big or isn't an image.
@@ -104,7 +104,7 @@ diff -ruN a/Sources/SwiftTerm/TerminalOptions.swift b/Sources/SwiftTerm/Terminal
      ///
      /// Temporary-file transmission is rejected when this value is `nil`.
      public var trustedTemporaryDirectory: TerminalTemporaryDirectory?
-+    /// Mochi patch (kitty-file-transfer): when greater than zero, `t=f` accepts
++    /// Luar patch (kitty-file-transfer): when greater than zero, `t=f` accepts
 +    /// only a regular PNG or JPEG file (checked by its leading bytes, `f=100`,
 +    /// uncompressed) of at most this many bytes. Every refused file gets the
 +    /// same `EBADF` reply, so a program can't tell a missing file from a
@@ -138,7 +138,7 @@ diff -ruN a/Tests/SwiftTermTests/KittyImageFileTests.swift b/Tests/SwiftTermTest
 +//
 +//  KittyImageFileTests.swift
 +//
-+//  Mochi patch (kitty-file-transfer): `t=f` with
++//  Luar patch (kitty-file-transfer): `t=f` with
 +//  `KittyGraphicsConfiguration.regularFileImageLimitBytes` set accepts only a
 +//  regular PNG or JPEG file within the limit, and refuses everything else with
 +//  one reply.

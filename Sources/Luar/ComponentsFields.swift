@@ -7,7 +7,7 @@ import AppKit
 /// A single-line input: 28 pt, 8 pt corners, bg-000 fill, hairline border; focused, the border becomes
 /// the focus ring. The real NSTextField sits inside, borderless.
 ///
-/// Akari (ui.css `ui-field`): 32 high on a quiet ground, a hairline under the pointer, 1.5 pt of ink while you write.
+/// On paper (ui.css `ui-field`): 32 high on a quiet ground, a hairline under the pointer, 1.5 pt of ink while you write.
 class MTextField: NSView, NSTextFieldDelegate, MHoverAware {
     let field = FocusField()
     var onChange: ((String) -> Void)?
@@ -16,9 +16,9 @@ class MTextField: NSView, NSTextFieldDelegate, MHoverAware {
     var onCancel: (() -> Bool)?
     /// The arrow down (1) and up (-1), for a list that belongs to the field. Return true if handled.
     var onMove: ((Int) -> Bool)?
-    /// Akari: what it stands on when that is itself the quiet ground (Settings' list).
+    /// On paper: what it stands on when that is itself the quiet ground (Settings' list).
     var ground = DT.sheet2 { didSet { needsDisplay = true } }
-    var isEnabled = true { didSet { field.isEnabled = isEnabled; if Look.akari { field.alphaValue = isEnabled ? 1 : 0.5 }; needsDisplay = true } }
+    var isEnabled = true { didSet { field.isEnabled = isEnabled; if Look.paper { field.alphaValue = isEnabled ? 1 : 0.5 }; needsDisplay = true } }
     var forceFocusRing = false { didSet { needsDisplay = true } }
     /// The filled style (search fields): a quiet wash, no outline at rest; the editing hairline only while
     /// it has keyboard focus (DESIGN.md §3b). The outlined style is for form inputs.
@@ -62,10 +62,10 @@ class MTextField: NSView, NSTextFieldDelegate, MHoverAware {
     var leadingInset: CGFloat { DT.look(DT.Space.s8, DT.Space.s12 - 2) }
     var trailingInset: CGFloat { DT.look(DT.Space.s8, DT.Space.s8 - 2) }
 
-    /// Akari: the pointer is over it (forced by the catalogue).
+    /// On paper: the pointer is over it (forced by the catalogue).
     var isHovered = false { didSet { if isHovered != oldValue { needsDisplay = true } } }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); Hover.join(self) }
-    func pointerIs(at p: NSPoint?) { if Look.akari { isHovered = p != nil && isEnabled } }
+    func pointerIs(at p: NSPoint?) { if Look.paper { isHovered = p != nil && isEnabled } }
 
     /// The ground and edge of anything you type into.
     static func paintPaper(_ r: NSRect, focused: Bool, hovered: Bool, enabled: Bool, on ground: NSColor = DT.sheet2) {
@@ -89,7 +89,7 @@ class MTextField: NSView, NSTextFieldDelegate, MHoverAware {
     func textChanged() {}
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { Self.paintPaper(bounds, focused: isFocused || forceFocusRing, hovered: isHovered, enabled: isEnabled, on: ground); return }
+        if Look.paper { Self.paintPaper(bounds, focused: isFocused || forceFocusRing, hovered: isHovered, enabled: isEnabled, on: ground); return }
         let r = bounds, radius = DT.Radius.control
         // Editing: the hairline darkens to a quiet neutral (the caret says the rest; the person found blue rings
         // ugly). The 2 pt focus ring only while navigating by keyboard (DESIGN.md §3).
@@ -140,6 +140,7 @@ class MTextField: NSView, NSTextFieldDelegate, MHoverAware {
             default: return false
             }
         }
+        override func resetCursorRects() { if !isShutAway { super.resetCursorRects() } }
         override func becomeFirstResponder() -> Bool {
             let ok = super.becomeFirstResponder()
             if ok { owner?.isFocused = true; Self.ink(currentEditor()) }
@@ -147,7 +148,7 @@ class MTextField: NSView, NSTextFieldDelegate, MHoverAware {
         }
         /// Caret and selection in ink, as in the boxes one writes to Claude in: the system's are in its accent colour.
         static func ink(_ editor: NSText?) {
-            guard Look.akari, let e = editor as? NSTextView else { return }
+            guard Look.paper, let e = editor as? NSTextView else { return }
             e.insertionPointColor = DT.ink
             e.selectedTextAttributes = [.backgroundColor: DT.press]
         }
@@ -202,7 +203,7 @@ final class MSearchField: MTextField {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        if Look.akari {
+        if Look.paper {
             MDraw.icon("search", size: 16, color: isEnabled ? DT.ink3 : DT.ink3.withAlphaComponent(0.5), in: NSRect(x: iconInset, y: 0, width: 16, height: bounds.height))
             return
         }

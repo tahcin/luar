@@ -8,8 +8,8 @@ import AppKit
 //   e.look(at: minute)                                                  a line at that minute; nil takes it away
 //   e.minute(at: x)   UsageEvening.level(account, at: minute)           what the sentence over the line needs
 
-struct EveningAccount: Equatable {
-    enum Fate: Equatable {
+struct EveningAccount: Hashable, Sendable {
+    enum Fate: Hashable, Sendable {
         case lasts
         /// Runs out this many minutes from now, before its reset.
         case runsOut(CGFloat)
@@ -48,6 +48,13 @@ struct EveningAccount: Equatable {
     override func still(scale: CGFloat, appearance: NSAppearance) -> CGImage? {
         ArtCanvas.image(artSize, scale: scale) { Self.paint(accounts, low: low, nextHour: nextHour, clock: clock, dark: appearance.isDarkArt, $0) }
     }
+    private struct Key: Hashable { let accounts: [EveningAccount], low: Bool, hours: [CGFloat: String] }
+    override func large(dark: Bool) -> Large? {
+        let a = accounts, l = low, n = nextHour, said = Dictionary(uniqueKeysWithValues: Self.hours(n).map { ($0, clock($0)) })
+        return Large(key: Key(accounts: a, low: l, hours: said)) { Self.paint(a, low: l, nextHour: n, clock: { said[$0] ?? "" }, dark: dark, $0) }
+    }
+    /// Until its own picture is there it shows that of the one it takes the place of.
+    func takeOver(_ e: UsageEvening) { art.contents = e.art.contents }
     func show(_ a: [EveningAccount], low l: Bool? = nil, nextHour n: CGFloat? = nil) {
         guard a != accounts || l ?? low != low || n ?? nextHour != nextHour else { return }
         accounts = a; low = l ?? low; nextHour = n ?? nextHour
@@ -81,25 +88,25 @@ struct EveningAccount: Equatable {
         case .lasts: return max(0.06, a.left - (1 - a.left) / max(30, 300 - a.reset) * m)
         }
     }
-    static func x(_ m: CGFloat) -> CGFloat { from + min(max(0, m), span * 1.12) / span * (to - from) }
+    nonisolated static func x(_ m: CGFloat) -> CGFloat { from + min(max(0, m), span * 1.12) / span * (to - from) }
 
-    private static func measures(_ n: Int, low: Bool) -> (lane: CGFloat, top: CGFloat, floor: CGFloat, many: Bool) {
+    private nonisolated static func measures(_ n: Int, low: Bool) -> (lane: CGFloat, top: CGFloat, floor: CGFloat, many: Bool) {
         let many = n > 4
         return (many ? low ? 21 : 23 : low ? 30 : 36, low ? 32 : 40, low ? 56 : many ? 62 : 84, many)
     }
-    static func height(_ n: Int, low: Bool) -> CGFloat { let m = measures(n, low: low); return m.top + CGFloat(n) * m.lane + m.floor }
+    nonisolated static func height(_ n: Int, low: Bool) -> CGFloat { let m = measures(n, low: low); return m.top + CGFloat(n) * m.lane + m.floor }
 
     private struct Still { let ridges: [CGPath], flame, smoke: CGPath }
-    private static func parts() -> Still? {
+    private nonisolated static func parts() -> Still? {
         let j = Art.json("evening.json")
         guard let r = (j["ridges"] as? [String])?.compactMap({ Art.path($0) }), r.count == 2, let f = (j["flame"] as? String).flatMap(Art.path), let s = (j["smoke"] as? String).flatMap(Art.path) else { return nil }
         return Still(ridges: r, flame: f, smoke: s)
     }
 
     /// Whole hours far enough from "Now" to have room beside it, up to the last that still fits.
-    static func hours(_ next: CGFloat) -> [CGFloat] { stride(from: next < 40 ? next + 60 : next, through: span, by: 60).map { $0 } }
+    nonisolated static func hours(_ next: CGFloat) -> [CGFloat] { stride(from: next < 40 ? next + 60 : next, through: span, by: 60).map { $0 } }
 
-    static func paint(_ A: [EveningAccount], low: Bool, nextHour: CGFloat = 5, clock: (CGFloat) -> String, dark: Bool, _ c: CGContext) {
+    nonisolated static func paint(_ A: [EveningAccount], low: Bool, nextHour: CGFloat = 5, clock: (CGFloat) -> String, dark: Bool, _ c: CGContext) {
         guard let still = parts() else { return }
         let p = ArtColours.of(dark: dark), k = measures(A.count, low: low), H = height(A.count, low: low), g = H - k.floor, all = CGRect(x: 0, y: 0, width: width, height: H)
         // the evening darkens to the right, and towards the ground
@@ -201,7 +208,7 @@ struct EveningAccount: Equatable {
         text("Now", x(0), H - 16, 12, p.ink)
         for m in hours(nextHour) { text(clock(m), x(m), H - 16, 12, p.ink, m > span - 20 ? 1 : 0.5) }
     }
-    private static func mix(_ a: CGColor, _ b: CGColor, _ t: CGFloat) -> CGColor {
+    private nonisolated static func mix(_ a: CGColor, _ b: CGColor, _ t: CGFloat) -> CGColor {
         let u = a.components ?? [0, 0, 0, 1], v = b.components ?? [0, 0, 0, 1]
         return CGColor(srgbRed: u[0] + (v[0] - u[0]) * t, green: u[1] + (v[1] - u[1]) * t, blue: u[2] + (v[2] - u[2]) * t, alpha: 1)
     }

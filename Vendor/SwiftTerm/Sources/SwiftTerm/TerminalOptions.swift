@@ -120,7 +120,7 @@ public struct KittyGraphicsConfiguration: Sendable, Equatable {
     ///
     /// Temporary-file transmission is rejected when this value is `nil`.
     public var trustedTemporaryDirectory: TerminalTemporaryDirectory?
-    /// Mochi patch (kitty-file-transfer): when greater than zero, `t=f` accepts
+    /// Luar patch (kitty-file-transfer): when greater than zero, `t=f` accepts
     /// only a regular PNG or JPEG file (checked by its leading bytes, `f=100`,
     /// uncompressed) of at most this many bytes. Every refused file gets the
     /// same `EBADF` reply, so a program can't tell a missing file from a
@@ -129,7 +129,7 @@ public struct KittyGraphicsConfiguration: Sendable, Equatable {
     /// Any program that can write to the terminal can still make it show an
     /// image file the user can read, the same as kitty.
     public var regularFileImageLimitBytes: Int = 0
-    /// Mochi patch (kitty-image-memory): when set, decoded pixels of images
+    /// Luar patch (kitty-image-memory): when set, decoded pixels of images
     /// that can be decoded again (a `t=f` file that is unchanged, or the PNG
     /// or JPEG bytes of a direct transmission, kept within a budget) are
     /// released when off screen and decoded again, off the terminal's
@@ -161,7 +161,7 @@ public struct KittyGraphicsConfiguration: Sendable, Equatable {
     }
 }
 
-/// Mochi patch (kitty-image-memory): how a terminal keeps Kitty image memory
+/// Luar patch (kitty-image-memory): how a terminal keeps Kitty image memory
 /// small. See ``KittyGraphicsConfiguration/imageMemory``.
 public struct KittyImageMemoryPolicy: Sendable, Equatable {
     /// How long an image may stay decoded while nothing shows it.

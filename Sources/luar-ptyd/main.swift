@@ -3,24 +3,24 @@ import Dispatch
 import Foundation
 import PtydProto
 
-// mochi-ptyd: owns Mochi's terminals so they outlive Mochi (spec 7.1 "M6 detail", docs/M6-design.md).
+// luar-ptyd: owns Luar's terminals so they outlive Luar (spec 7.1 "M6 detail", docs/M6-design.md).
 //
-//   mochi-ptyd --socket <path> [--log <path>] [--detach] [--parent <pid>] [--nofile <n>]
+//   luar-ptyd --socket <path> [--log <path>] [--detach] [--parent <pid>] [--nofile <n>]
 //
-// Mochi starts it on demand with --detach: that copy starts the real one in a new session and exits at
-// once, so the helper is reparented to launchd, not under Mochi (and survives it). It takes a lock next to
+// Luar starts it on demand with --detach: that copy starts the real one in a new session and exits at
+// once, so the helper is reparented to launchd, not under Luar (and survives it). It takes a lock next to
 // the socket (a second copy exits) and serves until it has neither sessions nor connections. No AppKit,
 // no timers: dispatch sources only.
 //
-// --parent: a test instance's helper (Mochi passes its own pid when it is a `--debug-control` instance or
+// --parent: a test instance's helper (Luar passes its own pid when it is a `--debug-control` instance or
 // uses a socket other than the app's): when that process exits, the helper ends its sessions and quits,
 // so no test shell outlives its instance. The app's own helper gets no --parent and keeps its sessions.
 //
-// --nofile: the soft open-file limit sessions get. Mochi raises its own (FileLimit), the helper inherits
+// --nofile: the soft open-file limit sessions get. Luar raises its own (FileLimit), the helper inherits
 // that, and shells must still start with the limit macOS gives an app's children.
 //
 // Logout does not end the helper: it is no app and no launchd job of the login session, so nothing signals
-// it, and it lives on in a session whose keychain and window server are gone. Mochi notices (LoginSession)
+// it, and it lives on in a session whose keychain and window server are gone. Luar notices (LoginSession)
 // and starts new sessions in another helper; this one serves what it has and exits after the last one.
 
 // Whoever started us may have had signals blocked (a dispatch worker thread): take a clean mask, so
@@ -44,17 +44,17 @@ while let a = args.next() {
     case "--detach": detach = true
     case "--parent": parentPid = args.next().flatMap { pid_t($0) } ?? 0
     case "--nofile": Spawner.fileLimit = args.next().flatMap { rlim_t($0) }
-    case "--version": print("mochi-ptyd proto \(PtydProto.version) build \(PtydProto.helperBuild)"); exit(0)
+    case "--version": print("luar-ptyd proto \(PtydProto.version) build \(PtydProto.helperBuild)"); exit(0)
     default: break
     }
 }
 guard let socketPath, PtydSocket.address(socketPath) != nil else {
-    FileHandle.standardError.write("mochi-ptyd: --socket <path> (under 104 bytes) is required\n".data(using: .utf8)!)
+    FileHandle.standardError.write("luar-ptyd: --socket <path> (under 104 bytes) is required\n".data(using: .utf8)!)
     exit(64)
 }
 
 if detach {
-    // Start the real helper in its own session and return at once (Mochi reaps this copy).
+    // Start the real helper in its own session and return at once (Luar reaps this copy).
     var buf = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
     guard proc_pidpath(getpid(), &buf, UInt32(buf.count)) > 0 else { exit(71) }
     let exe = String(cString: buf)
@@ -91,13 +91,13 @@ do {
 }
 if devnull > 2 { close(devnull) }
 
-// Mochi may have been in the background band (App Nap) when it started us; shells inherit our band, and
+// Luar may have been in the background band (App Nap) when it started us; shells inherit our band, and
 // new sessions must start at full speed (spec 9b.6). SessionPriority lowers hidden tabs itself.
 setpriority(PRIO_DARWIN_PROCESS, 0, 0)
 signal(SIGPIPE, SIG_IGN)
 
 let appSupport = NSHomeDirectory() + "/Library/Application Support/"
-Probe.isTest = !["Mochi/", "Luar/"].contains { socketPath.hasPrefix(appSupport + $0) }
+Probe.isTest = !socketPath.hasPrefix(appSupport + "Luar/")
 
 // One helper per socket.
 let lockFd = open(socketPath + ".lock", O_RDWR | O_CREAT, 0o600)

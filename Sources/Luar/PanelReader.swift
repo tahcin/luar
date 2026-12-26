@@ -7,7 +7,7 @@ import AppKit
 @MainActor final class PanelReader {
     static let shared = PanelReader()
     /// The plan, the subagents or the token counts of the session shown moved.
-    static let didChange = Notification.Name("MochiPanelReaderChanged")
+    static let didChange = Notification.Name("LuarPanelReaderChanged")
 
     private(set) var session: LiveSession?
     private var active: TranscriptFeed?

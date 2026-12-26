@@ -1,7 +1,7 @@
 //
 //  KittyPlaceholderResizeTests.swift
 //
-//  Mochi patch (kitty-placeholder-resize): reflow never re-wraps or joins rows
+//  Luar patch (kitty-placeholder-resize): reflow never re-wraps or joins rows
 //  of Kitty placeholder cells (a split row restarts its columns and draws
 //  duplicate slices); they are cut at the right edge instead. Direct
 //  placements follow their line through a resize. A full-screen erase (ED 2)

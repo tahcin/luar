@@ -238,7 +238,7 @@ public final class BufferLine: CustomDebugStringConvertible {
         }
     }
 
-    /// Mochi patch (metal-shared-renderer): all the cells, for comparing rows.
+    /// Luar patch (metal-shared-renderer): all the cells, for comparing rows.
     func packedCells() -> [PackedCell] { storage.packedCells() }
 
     /// The 64-bit cell path used inside SwiftTerm. Public clients continue to

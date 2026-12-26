@@ -2,7 +2,7 @@ import AppKit
 import PtydProto
 
 // Sessions that need the person's say to go on: ones macOS cut off at logout (Ptyd.OtherHelper), ones whose
-// helper went away, and restored ones in a folder macOS blocks. Mochi says so, once and quietly, and does
+// helper went away, and restored ones in a folder macOS blocks. Luar says so, once and quietly, and does
 // nothing to a session until the person clicks (spec 9b.5).
 
 extension MainWindowController {
@@ -56,7 +56,7 @@ extension MainWindowController {
                 switch b {
                 case .claudeWorking: "“\(t.shownTitle)” (Claude is working)"
                 case .claudeAsking: "“\(t.shownTitle)” (Claude is waiting for your answer)"
-                case .command(let c): "“\(t.shownTitle)” (\(c))"
+                case .command(let c): "“\(t.shownTitle)” (\(c == CloseCheck.unnamed ? "a command" : c))"
                 }
             }.joined(separator: ", ") + (busy.count > 5 ? " and \(busy.count - 5) more" : "") + ". Restarting interrupts that."
         }

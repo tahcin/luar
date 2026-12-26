@@ -54,13 +54,10 @@ import AppKit
         if was != now { change() }
     }
     private func change() {
-        let from = art.contents
+        fades = art.contents != nil && ArtView.mayMove(self)
         updateLayer()
-        guard from != nil, ArtView.mayMove(self) else { return }
-        let f = CABasicAnimation(keyPath: "contents")
-        f.fromValue = from; f.duration = 0.24; f.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
-        art.add(f, forKey: ArtFrames.key)
     }
+    private var fades = false, atOnce = false
     private var full: String {
         switch name {
         case "sessions": return "sessions-\(min(6, max(1, now.states.count)))"
@@ -74,105 +71,130 @@ import AppKit
     override func layout() { super.layout(); if art.frame != bounds { needsDisplay = true } }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); needsLayout = true }
     override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); needsDisplay = true }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); atOnce = shown != nil; needsDisplay = true }   // the whole window turns in one step
     override func updateLayer() {
+        let scale = window?.backingScaleFactor ?? 2
         art.frame = bounds
-        art.contentsScale = window?.backingScaleFactor ?? 2
-        art.contents = image(art.contentsScale)
+        art.contentsScale = scale
+        let want = look(bounds.size, scale, dark: effectiveAppearance.isDarkArt)
+        guard want != shown else { asked = nil; fades = false; return }
+        if let r = ready, r.0 == want { ready = nil; return put(r.1, want) }
+        guard bounds.width > 1, bounds.height > 1 else { return }
+        // Seen, and it may still be on its way here: the paper is painted beside, and is there a frame or two later. Unseen
+        // (a picture, a check) it is there at once.
+        guard !atOnce, MMotion.canAnimate(self) else { atOnce = false; return put(want.paint(&drawing), want) }
+        if asked?.look != want { ask(want) { [weak self] s in self?.put(s, want) } }
+    }
+    private func put(_ s: IOSurface?, _ look: Look) {
+        let from = art.contents
+        shown = look; asked = nil
+        art.contents = s
+        guard fades, from != nil else { return }
+        fades = false
+        let f = CABasicAnimation(keyPath: "contents")
+        f.fromValue = from; f.duration = 0.24; f.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        art.add(f, forKey: ArtFrames.key)
     }
 
-    private var ready: (paper: String, size: CGSize, scale: CGFloat, dark: Bool, image: CGImage)?
-    private func takePaper(_ scale: CGFloat, _ dark: Bool) -> CGImage? {
-        defer { ready = nil }
-        return ready.flatMap { $0.paper == paper && $0.size == bounds.size && $0.scale == scale && $0.dark == dark ? $0.image : nil }
+    /// Everything the picture depends on, and all that is needed to paint it on any thread.
+    private struct Look: Equatable, Sendable {
+        let file: String, paper: String?, now: ArtMoment, size: CGSize, scale: CGFloat, share: CGFloat, dark, loud: Bool
+
+        func paint(_ drawing: inout (String, Strip)?) -> IOSurface? {
+            if drawing?.0 != file { drawing = Strip.named(file).map { (file, $0) } }
+            let s = drawing?.1
+            guard s != nil || paper != nil else { return nil }
+            return ArtCanvas.surface(size, scale: scale, opaque: paper != nil) { draw(s, $0) }
+        }
+        func draw(_ s: Strip?, _ c: CGContext) {
+            let all = CGRect(origin: .zero, size: size)
+            if let paper { Strip.paintPaper(paper, in: all, dark: dark, c) }
+            s?.paint(in: share == 1 ? all : CGRect(x: size.width - 704 * share, y: size.height - 160 * share, width: 704 * share, height: 160 * share), now, dark: dark, c)
+        }
     }
-    /// What takes longest, painting the paper and reading the drawing, on another thread before it is shown.
-    func prepare(_ size: CGSize, scale: CGFloat, dark: Bool, _ done: @escaping @MainActor () -> Void) {
-        let name = full, paper = paper
+    private func look(_ size: CGSize, _ scale: CGFloat, dark: Bool) -> Look { Look(file: full, paper: paper, now: now, size: size, scale: scale, share: share, dark: dark, loud: HighContrast.on) }
+    private var shown: Look?, ready: (Look, IOSurface?)?
+    /// What is being painted beside. Another wish, or none any more, and it isn't begun.
+    private final class Asked: @unchecked Sendable {
+        let look: Look
+        private let lock = NSLock()
+        private var off = false
+        init(_ l: Look) { look = l }
+        var isOff: Bool { get { lock.withLock { off } } set { lock.withLock { off = newValue } } }
+    }
+    private var asked: Asked? { didSet { if asked !== oldValue { oldValue?.isOff = true } } }
+    private func ask(_ l: Look, _ then: @escaping @MainActor (IOSurface?) -> Void) {
+        let a = Asked(l), had = drawing
+        asked = a
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let read = Strip.read(name)
-            let image = paper.flatMap { p in ArtCanvas.image(size, scale: scale, opaque: true) { Strip.paintPaper(p, in: CGRect(origin: .zero, size: size), dark: dark, $0) } }
-            DispatchQueue.main.async {
-                if let self {
-                    if let paper, let image { self.ready = (paper, size, scale, dark, image) }
-                    if self.drawing?.0 != name, let read { self.drawing = (name, Strip(read)) }
-                }
-                done()
+            guard !a.isOff else { return }
+            var d = had
+            let s = l.paint(&d)
+            DispatchQueue.main.async { [d] in
+                MainActor.assumeIsolated { if let self, self.asked === a { self.drawing = d; self.asked = nil; then(s) } }
             }
         }
     }
-    private func image(_ scale: CGFloat) -> CGImage? {
-        guard bounds.width > 1, bounds.height > 1 else { return nil }
-        if drawing?.0 != full { drawing = Strip.named(full).map { (full, $0) } }
-        guard drawing != nil || paper != nil else { return nil }
-        let s = drawing?.1
-        let dark = effectiveAppearance.isDarkArt
-        return ArtCanvas.image(bounds.size, scale: scale, opaque: paper != nil) { c in
-            if let paper {
-                if let made = takePaper(scale, dark) { c.interpolationQuality = .none; made.drawFlipped(in: CGRect(origin: .zero, size: bounds.size), c); c.interpolationQuality = .default }
-                else { Strip.paintPaper(paper, in: CGRect(origin: .zero, size: bounds.size), dark: dark, c) }
-            }
-            let r = CGRect(x: bounds.width - 704 * share, y: bounds.height - 160 * share, width: 704 * share, height: 160 * share)
-            s?.paint(in: share == 1 ? CGRect(origin: .zero, size: bounds.size) : r, now, dark: dark, c)
-        }
+    /// All of it on another thread before it is shown: for a page made ahead of the click.
+    func prepare(_ size: CGSize, scale: CGFloat, dark: Bool, _ done: @escaping @MainActor () -> Void) {
+        let l = look(size, scale, dark: dark)
+        guard l != shown, ready?.0 != l else { return done() }
+        ask(l) { [weak self] s in self?.ready = (l, s); done() }
     }
     /// Only for `cacheDisplay`.
     override func draw(_ dirtyRect: NSRect) {
-        image(window?.backingScaleFactor ?? 2)?.drawForPreview(in: bounds)
+        guard bounds.width > 1, bounds.height > 1 else { return }
+        if drawing?.0 != full { drawing = Strip.named(full).map { (full, $0) } }
+        let s = window?.backingScaleFactor ?? 2, l = look(bounds.size, s, dark: effectiveAppearance.isDarkArt), d = drawing?.1
+        guard d != nil || paper != nil else { return }
+        ArtCanvas.image(bounds.size, scale: s, opaque: paper != nil) { l.draw(d, $0) }?.drawForPreview(in: bounds)
     }
 }
 
 /// One of the drawings, with its colours by day and by night.
-@MainActor struct Strip {
+struct Strip {
     let picture: ArtPicture, night: Bool, fit: String
     /// Colours and two strengths ("glow", "day", "night") by name; strips.json has the same names as art.js.
     typealias Palette = (colours: [String: CGColor], strengths: [String: CGFloat])
 
-    private static var palettes: (day: Palette, night: Palette)?
-    /// A drawing as it is in the file, and the colours of all of them: for any thread.
-    struct Read { let picture: ArtPicture, night: Bool, fit: String, day: Palette, dark: Palette }
-    nonisolated static func read(_ name: String) -> Read? {
+    private let day: Palette, dark: Palette
+    /// A drawing as it is in the file, and the colours of all of them. For any thread, like all of it.
+    static func named(_ name: String) -> Strip? {
         let all = Art.json("strips.json"), c = all["colours"] as? [String: [String: Any]] ?? [:]
         guard var s = all[name] as? [String: Any] else { return nil }
         // one of a family: its beginning and end are written with the first of them
         if let like = (s["like"] as? String).flatMap({ all[$0] as? [String: Any] })?["ops"] as? [[String: Any]], let ops = s["ops"] as? [[String: Any]] {
             s["ops"] = Array(like.prefix(s["head"] as? Int ?? 0)) + ops + Array(like.suffix(s["tail"] as? Int ?? 0))
         }
-        return Read(picture: ArtPicture(s), night: s["night"] != nil, fit: s["fit"] as? String ?? "xMaxYMax slice", day: palette(c["day"] ?? [:]), dark: palette(c["night"] ?? [:]))
+        return Strip(picture: ArtPicture(s), night: s["night"] != nil, fit: s["fit"] as? String ?? "xMaxYMax slice", day: palette(c["day"] ?? [:]), dark: palette(c["night"] ?? [:]))
     }
-    static func named(_ name: String) -> Strip? { read(name).map(Strip.init) }
-    init(_ r: Read) {
-        if Self.palettes == nil { Self.palettes = (r.day, r.dark) }
-        self.init(picture: r.picture, night: r.night, fit: r.fit)
-    }
-    private init(picture: ArtPicture, night: Bool, fit: String) { self.picture = picture; self.night = night; self.fit = fit }
-    private nonisolated static func palette(_ d: [String: Any]) -> Palette {
+    private init(picture: ArtPicture, night: Bool, fit: String, day: Palette, dark: Palette) { self.picture = picture; self.night = night; self.fit = fit; self.day = day; self.dark = dark }
+    private static func palette(_ d: [String: Any]) -> Palette {
         var out: Palette = ([:], [:])
         for (k, v) in d { if let s = v as? String { out.colours[k] = colour(s) } else if let n = v as? NSNumber { out.strengths[k] = CGFloat(n.doubleValue) } }
         // paper behind which no light is on
         if let a = out.colours["solid"], let b = out.colours["paper"] { out.colours["dim"] = OnbSky.mix(a, b, 0.3) }
         return out
     }
-    nonisolated static func colour(_ hex: String) -> CGColor {
+    static func colour(_ hex: String) -> CGColor {
         let v = UInt32(hex.dropFirst(), radix: 16) ?? 0
         return CGColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
     }
 
     /// Where a drawing of `size` goes in `r`: SVG's preserveAspectRatio.
-    nonisolated static func place(_ size: CGSize, _ fit: String, in r: CGRect) -> CGRect {
+    static func place(_ size: CGSize, _ fit: String, in r: CGRect) -> CGRect {
         let k = fit.hasSuffix("meet") ? min(r.width / size.width, r.height / size.height) : max(r.width / size.width, r.height / size.height)
         let w = size.width * k, h = size.height * k
         return CGRect(x: fit.hasPrefix("xMax") ? r.maxX - w : r.midX - w / 2, y: fit.contains("YMax") ? r.maxY - h : fit.contains("YMin") ? r.minY : r.midY - h / 2, width: w, height: h)
     }
 
     /// Only some of its pieces: the drawings of the first run move in parts.
-    func only(_ keep: (Int, ArtOp) -> Bool) -> Strip { Strip(picture: picture.with(picture.ops.enumerated().filter { keep($0.offset, $0.element) }.map(\.element)), night: night, fit: fit) }
+    func only(_ keep: (Int, ArtOp) -> Bool) -> Strip { Strip(picture: picture.with(picture.ops.enumerated().filter { keep($0.offset, $0.element) }.map(\.element)), night: night, fit: fit, day: day, dark: self.dark) }
     /// The room its pieces take on the grid they were drawn on.
     var reach: CGRect { picture.ops.reduce(.null) { $0.union($1.reach) } }
 
     func paint(in r: CGRect, _ now: ArtMoment, dark: Bool, _ c: CGContext) {
-        guard let all = Self.palettes else { return }
-        let p = ArtColours.of(dark: dark), here = dark || night ? all.night : all.day, there = dark || night ? all.day : all.night
+        let p = ArtColours.of(dark: dark), here = dark || night ? self.dark : day, there = dark || night ? day : self.dark
         // the evening on both sides of the Appearance drawing: the far half has the other theme's colours
         func ways(_ q: Palette, day: Bool) -> ArtOp.Ways {
             ArtOp.Ways(colour: { $0.hasPrefix("#") ? Self.colour($0) : q.colours[$0] ?? ($0 == "ink" ? (day ? ArtColours.black : p.ink) : ArtPicture.ways(p).colour($0)) }, needs: p.needs, glow: p.needsSoft, shows: { when, halo in
@@ -203,9 +225,10 @@ import AppKit
     // MARK: The painted paper
 
     /// Whether a drawing has a painted paper of its own name.
-    static func hasPaper(_ name: String) -> Bool { !backdrops.contains(name) && Art.json("papers.json")[name] != nil }
+    static func hasPaper(_ name: String) -> Bool { papers.contains(name) }
+    private static let papers = Set(Art.json("papers.json").keys).subtracting(backdrops)
     static let backdrops = ["dawn", "moss", "dusk"]
-    nonisolated static func paintPaper(_ name: String, in r: CGRect, dark: Bool, _ c: CGContext) {
+    static func paintPaper(_ name: String, in r: CGRect, dark: Bool, _ c: CGContext) {
         guard let both = Art.json("papers.json")[name] as? [String: Any], let day = both["light"] as? [String: Any], let q = (dark ? both["dark"] as? [String: Any] : day),
               let sky = (q["sky"] as? [String])?.map(colour), sky.count >= 2 else { return }
         func num(_ v: Any?) -> CGFloat { (v as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0 }

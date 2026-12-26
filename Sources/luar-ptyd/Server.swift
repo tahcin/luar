@@ -6,7 +6,7 @@ import PtydProto
 /// The helper's state: sessions and connections, all on one serial queue (no locks). Dispatch sources
 /// only: nothing runs while no pty prints and no client talks.
 final class Server {
-    let queue = DispatchQueue(label: "mochi.ptyd", qos: .userInteractive)
+    let queue = DispatchQueue(label: "luar.ptyd", qos: .userInteractive)
     private(set) var sessions: [String: Session] = [:]
     private var conns: [ObjectIdentifier: Conn] = [:]
     private var listenSource: DispatchSourceRead?
@@ -14,8 +14,8 @@ final class Server {
     private var ringTotal = 0
 
     /// Ring caps (docs/M6-design.md): output kept per session, the memory it may take there, and the memory of all
-    /// rings together. MOCHI_PTYD_RING_KB overrides the first (tests).
-    let outputCap: Int = ProcessInfo.processInfo.environment["MOCHI_PTYD_RING_KB"].flatMap(Int.init).map { $0 * 1024 } ?? 4 << 20
+    /// rings together. LUAR_PTYD_RING_KB overrides the first (tests).
+    let outputCap: Int = ProcessInfo.processInfo.environment["LUAR_PTYD_RING_KB"].flatMap(Int.init).map { $0 * 1024 } ?? 4 << 20
     let storedCap = 2 << 20
     let ringTotalCap = 24 << 20
     let ringCapUnderPressure = 256 << 10
@@ -51,11 +51,11 @@ final class Server {
             if s.client === c {
                 s.client = nil
                 s.resumeReading()
-                // An ended session whose end this client has seen (a tab Mochi closed, or Mochi gone):
+                // An ended session whose end this client has seen (a tab Luar closed, or Luar gone):
                 // nothing left to show anyone.
                 if !s.alive { drop(s); continue }
             }
-            // A spare is Mochi's idle shell, not a user session: it ends with the Mochi that made it.
+            // A spare is Luar's idle shell, not a user session: it ends with the Luar that made it.
             if s.role == "spare", s.owner == key {
                 if s.alive { s.terminate(grace: 1) } else { drop(s) }
             }
@@ -79,13 +79,13 @@ final class Server {
     }
 
     /// How long a helper with no sessions and no connections stays (a client that reconnects at once, as
-    /// Mochi does between a `list` and a `spawn`, finds it still there), and how long a new one waits for
+    /// Luar does between a `list` and a `spawn`, finds it still there), and how long a new one waits for
     /// its first client.
     static let idleGrace = 2.0
     static let startGrace = 10.0
     private var idleCheckPending = false
 
-    /// No sessions and nobody connected (still so after the grace): nothing to keep. Mochi starts a new
+    /// No sessions and nobody connected (still so after the grace): nothing to keep. Luar starts a new
     /// helper on demand.
     func exitIfIdle(after grace: Double = Server.idleGrace) {
         guard sessions.isEmpty, conns.isEmpty, !idleCheckPending else { return }
@@ -157,7 +157,7 @@ final class Server {
             c.reply(Reply(ok: true))
         case "list":
             var r = Reply(ok: true)
-            // One being closed is over for everyone: a Mochi that restarts now must not bring it back.
+            // One being closed is over for everyone: a Luar that restarts now must not bring it back.
             r.sessions = sessions.values.filter { !$0.closing }.sorted { $0.startedAt < $1.startedAt }.map(\.info)
             r.pid = getpid()
             r.build = PtydProto.helperBuild

@@ -16,7 +16,9 @@ Luar is a native Mac app for running many coding agents side by side, and seeing
 
 Today it knows one agent through and through: [Claude Code](https://code.claude.com/docs). For its sessions Luar shows what they are doing, what they changed, how much of your plan is used and what you did before. Any other command line tool runs in Luar's shells as in any terminal, without all that. Codex and others are planned; they aren't there yet.
 
-I made Luar for my own work and share it in case it is useful to you. It is early (0.0.2) and few people have used it. If something breaks, [tell me](https://github.com/tahcin/luar/issues).
+It is small: 10 MB to download, 22 MB on disk, and next to nothing for the processor while your agents are quiet. After a working day it took about 130 MB of memory here. The agents' own processes come on top. [How that was measured](#how-it-is-built).
+
+I made Luar for my own work and share it in case it is useful to you. It is early (0.0.3) and few people have used it. If something breaks, [tell me](https://github.com/tahcin/luar/issues).
 
 ## Several accounts
 
@@ -76,13 +78,13 @@ Every Claude Code session has a small lantern:
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/parts-dark.png">
-  <img alt="How the parts fit: Luar talks over a local socket to mochi-ptyd, which holds the terminals; in each runs a real program, an agent or a shell. The agents write session files, and Luar only reads them, told by file events. For git it uses your git and your gh." src="docs/pictures/parts-light.png">
+  <img alt="How the parts fit: Luar talks over a local socket to luar-ptyd, which holds the terminals; in each runs a real program, an agent or a shell. The agents write session files, and Luar only reads them, told by file events. For git it uses your git and your gh." src="docs/pictures/parts-light.png">
 </picture>
 </p>
 
-- **Native.** Swift and AppKit, about 145,000 lines, a sixth of them checks. No Electron. A web view only draws Markdown in Preview.
+- **Native.** Swift and AppKit, about 148,000 lines, a sixth of them checks. No Electron. A web view only draws Markdown in Preview.
 - **Real programs in real terminals.** Each session is the agent's own program in a pseudo-terminal of its own, drawn by [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) with its Metal renderer. It isn't a chat window over an API, so what works in your terminal works here.
-- **Sessions outlive the app.** A helper of half a megabyte, `mochi-ptyd`, holds the terminals and talks to Luar over a local socket that only you can open. Quit, crash or update Luar: the same processes go on.
+- **Sessions outlive the app.** A helper of half a megabyte, `luar-ptyd`, holds the terminals and talks to Luar over a local socket that only you can open. Quit, crash or update Luar: the same processes go on.
 - **Status from the source.** What a session is doing comes from the signals Claude Code prints into its terminal (OSC 7501) and from the files it keeps about its sessions. Luar follows them with file events and never changes them.
 - **Usage without your token.** Claude Code tells its own status line how much of the plan is used, and Luar reads it there. About once an hour it also asks `claude` for `/usage`. Luar itself never calls Anthropic's API.
 - **Your git.** Commits, pushes and pull requests go through the `git` and [`gh`](https://cli.github.com) you have, with your logins.
@@ -93,10 +95,12 @@ Every Claude Code session has a small lantern:
 | Start to first window, six sessions open | 156 ms |
 | From one session to another | 6 ms |
 | Memory with six sessions, just started | 54 MB, and 3 MB for the helper |
+| Memory after almost seven hours of real work | 132 MB, and 4 MB for the helper |
+| Processor over those hours | 1.5 % of one core on average |
 | Processor, six quiet sessions, window behind others | about 0.1 % of one core |
 | Download | 10 MB |
 
-Medians of several runs of the optimised 0.0.1 with made-up sessions, on a MacBook Air M1 with 8 GB, 26 December 2026. The agents' own processes come on top, and Luar's memory grows while you work.
+Medians of several runs of the optimised 0.0.1 with made-up sessions; the two lines about real work are one day with 0.0.2, with one or two sessions open. All on a MacBook Air M1 with 8 GB, 26 December 2026. The agents' own processes come on top, and Luar's memory grows while you work.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) says where everything is.
 
@@ -145,7 +149,7 @@ This is what the projects' own pages said on 26 December 2026; I didn't try them
 
 You need a Mac with Apple silicon and macOS 14 or later (I made and tried it on 27; nobody has run it on 14 to 26 yet). For Claude Code sessions you also need an account it can use; if Claude Code itself is missing, Luar can start Anthropic's installer for you.
 
-1. Download `Luar-0.0.2.dmg` from the [releases](https://github.com/tahcin/luar/releases), open it and drag Luar into Applications.
+1. Download `Luar-0.0.3.dmg` from the [releases](https://github.com/tahcin/luar/releases), open it and drag Luar into Applications.
 2. Open Luar. **macOS will refuse the first time**, because Apple hasn't checked this app: that takes a paid developer account, which I don't have. macOS can't tell you whether the app is safe.
 3. If you want to open it anyway, close the message, open System Settings, Privacy & Security, scroll down to Security and choose **Open Anyway**. The button is there for about an hour.
 

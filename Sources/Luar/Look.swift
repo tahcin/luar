@@ -1,20 +1,19 @@
 import Foundation
 
-/// Which look the app wears (docs/redesign/BUILD-PLAN.md §2). Read once at launch: one run never mixes the two, and a
-/// static value costs nothing to ask. Off unless set: `MOCHI_LOOK=akari` in the environment (`mochi` forces the old
-/// look), or `defaults write <bundle id> look akari`. Luar has it on, and Luar Preview, the person's test copy.
+/// Which look the app wears. `paper` is Luar's: sheets of paper on a desk, lanterns, drawn icons (docs/redesign). The other
+/// one is from before it. Nothing in the app leads there any more, only `LUAR_LOOK=old` in the environment or
+/// `defaults write <bundle id> look old`, for the checks that still need it; it will go. Read once at launch: one run never
+/// mixes the two, and a static value costs nothing to ask.
 enum Look {
-    static let akari: Bool = {
-        if let v = ProcessInfo.processInfo.environment["MOCHI_LOOK"], !v.isEmpty { return v == "akari" }
-        if let v = UserDefaults.standard.string(forKey: "look") { return v == "akari" }
-        return AppCopy.isPreviewBundle || AppIdentity.current == .luar
+    static let paper: Bool = {
+        if let v = ProcessInfo.processInfo.environment["LUAR_LOOK"], !v.isEmpty { return v != "old" }
+        return UserDefaults.standard.string(forKey: "look") != "old"
     }()
 }
 
-/// The app's name wherever a person reads it. What only programs read keeps its name (bundle ids, the folders on disk,
-/// sockets, MOCHI_* variables, TERM_PROGRAM, log prefixes, the settings domain).
+/// The app's name wherever a person reads it.
 enum AppName {
-    static let shown = Look.akari ? "Luar" : "Mochi"
+    static let shown = "Luar"
 }
 
 /// Which copy of the app this process is. There is one Mac, one set of accounts and one installed app with live
@@ -22,7 +21,7 @@ enum AppName {
 /// the installed app's own files is done by the installed app only. What is used of a plan every copy shows: its own
 /// sessions tell it (StatusLine.swift), nobody is asked.
 enum AppCopy {
-    /// Luar wherever it stands (SelfPlacement.swift), or Mochi.app in an Applications folder, started normally.
+    /// Luar wherever it stands (SelfPlacement.swift), started normally.
     case installed
     /// Luar Preview (scripts/preview-app.sh): for the person to use like the real app, next to it.
     case preview
@@ -36,7 +35,6 @@ enum AppCopy {
         if isPreviewBundle { return .preview }
         switch Bundle.main.bundleIdentifier {
         case AppIdentity.luarId, AppIdentity.rehearsalId: return .installed
-        case OldNames.mochiId where OldNames.exist: return Bundle.main.bundleURL.deletingLastPathComponent().lastPathComponent == "Applications" ? .installed : .test
         default: return .test
         }
     }()

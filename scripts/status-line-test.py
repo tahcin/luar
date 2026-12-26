@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# scripts/status-line-test.py <path to mochi-status>: the helper with made-up status line input, and status lines of several kinds. Everything in a temporary folder.
+# scripts/status-line-test.py <path to luar-status>: the helper with made-up status line input, and status lines of several kinds. Everything in a temporary folder.
 import json, os, subprocess, sys, tempfile, time, shutil, signal, stat
 H = sys.argv[1]
 T = os.path.realpath(tempfile.mkdtemp(prefix="status-"))

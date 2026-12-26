@@ -147,7 +147,7 @@ enum ServedList {
                 while let p = parent(root), p > 1, p != i.task.shellPid { root = p }
                 out.append(make(i, id: "\(i.task.tabId)|front", kind: .server, command: front.command, label: nil, ports: ports, at: front.at, by: .shell, root: root, rootStart: start(root) ?? 0))
             } else if let holder = ports.min(by: { $0.port < $1.port }) {
-                // `npm run dev &`, or a shell without Mochi's integration.
+                // `npm run dev &`, or a shell without Luar's integration.
                 let c = command(holder.pid) ?? holder.process
                 out.append(make(i, id: "\(i.task.tabId)|p\(holder.pid)", kind: .server, command: c, label: nil, ports: ports, at: Date(timeIntervalSince1970: start(holder.pid) ?? 0), by: .shell, root: holder.pid, rootStart: start(holder.pid) ?? 0))
             }
@@ -178,7 +178,7 @@ enum ServedList {
 
     /// How something that is no longer there went.
     struct Ending: Equatable {
-        /// Mochi's own Stop.
+        /// Luar's own Stop.
         var asked = false
         /// Its tab was closed, or the Claude that started it has ended.
         var tabGone = false

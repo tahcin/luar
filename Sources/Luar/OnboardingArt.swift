@@ -28,8 +28,8 @@ import AppKit
     }
     func stop(_ name: String) { runs[name] = nil; if runs.isEmpty { rest() } }
     func stopAll() { runs = [:]; rest() }
-    /// `MOCHI_SLOW=8`: to watch the movements.
-    static let slow = ProcessInfo.processInfo.environment["MOCHI_SLOW"].flatMap(Double.init) ?? 1
+    /// `LUAR_SLOW=8`: to watch the movements.
+    static let slow = ProcessInfo.processInfo.environment["LUAR_SLOW"].flatMap(Double.init) ?? 1
 
     private func start() {
         guard link == nil, timer == nil, let view else { return }
@@ -126,7 +126,7 @@ import AppKit
             c.drawLinearGradient(made, start: CGPoint(x: b.minX + g.startPoint.x * b.width, y: b.minY + g.startPoint.y * b.height), end: CGPoint(x: b.minX + g.endPoint.x * b.width, y: b.minY + g.endPoint.y * b.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
             c.restoreGState()
         }
-        if let i = l.contents, CFGetTypeID(i as CFTypeRef) == CGImage.typeID { (i as! CGImage).drawForPreview(in: b) }
+        if let i = ArtCanvas.image(on: l) { i.drawForPreview(in: b) }
         if let s = l as? CAShapeLayer, let p = s.path {
             if let f = s.fillColor { c.addPath(p); c.setFillColor(f); c.fillPath() }
             if let k = s.strokeColor { c.addPath(p); c.setStrokeColor(k); c.setLineWidth(s.lineWidth); c.setLineCap(s.lineCap == .round ? .round : .butt); c.strokePath() }
@@ -145,7 +145,10 @@ import AppKit
     private(set) var state: LanternState
     /// Between two states, while it changes.
     private(set) var numbers: LanternNumbers
-    private var drawn: (numbers: LanternNumbers, size: CGFloat, dark: Bool, scale: CGFloat)?
+    private struct Look: Equatable, Sendable { let numbers: LanternNumbers, size: CGFloat, dark: Bool, scale: CGFloat }
+    /// What it shows, or will in a moment (`wish`).
+    private var drawn: Look?, wish: Look?
+    private var isPainting = false, turn = 0
     private(set) var size: CGFloat = 0
     /// How brightly its light shows, 0 to 1.
     private var lit: CGFloat
@@ -167,14 +170,39 @@ import AppKit
     }
 
     /// It is about to grow to `z`: drawn for that once, instead of a little larger at every step.
-    func prepare(for z: CGFloat, dark: Bool, scale: CGFloat) {
+    func prepare(for z: CGFloat, dark: Bool, scale: CGFloat, seen: Bool) {
         guard z > drawn?.size ?? 0 else { return }
-        art.contents = Self.image(numbers, size: z, dark: dark, scale: scale)
-        drawn = (numbers, z, dark, scale)
+        draw(z, dark: dark, scale: scale, seen: seen)
+    }
+    /// A large one takes most of a frame to draw. While it is seen that is done on another thread, always for how it stands
+    /// by then: it shows what it had until the next picture is there, a frame later.
+    private func draw(_ z: CGFloat, dark: Bool, scale: CGFloat, seen: Bool) {
+        let l = Look(numbers: numbers, size: z, dark: dark, scale: scale)
+        drawn = l
+        guard seen, z >= Self.large, art.contents != nil else { wish = nil; turn += 1; art.contents = Self.picture(l); return }
+        wish = l
+        if !isPainting { paintNext() }
+    }
+    private static let large: CGFloat = 100, beside = DispatchQueue(label: "lantern", qos: .userInteractive)
+    private func paintNext() {
+        guard let l = wish else { isPainting = false; return }
+        wish = nil; isPainting = true
+        let mine = turn
+        Self.beside.async { [weak self] in
+            let s = Self.picture(l)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if self.turn == mine { CATransaction.begin(); CATransaction.setDisableActions(true); self.art.contents = s; CATransaction.commit() }
+                    self.paintNext()
+                }
+            }
+        }
     }
     /// Draws it for its size when that, its state or the look is another than before. `resting` false: it is on its way,
     /// and what was drawn does, as long as it isn't made much larger.
-    func paint(dark: Bool, scale: CGFloat, resting: Bool = true) {
+    /// `seen`: it is on a screen now.
+    func paint(dark: Bool, scale: CGFloat, resting: Bool = true, seen: Bool = false) {
         let p = ArtColours.of(dark: dark)
         for l in [near, far] { l.backgroundColor = dark ? p.ink.copy(alpha: 0.04) : nil; l.opacity = Float(lit) }
         if paper.contents == nil, !dark { paper.contents = Self.oval(p.sheet) }
@@ -182,19 +210,17 @@ import AppKit
         paper.opacity = Float(lit)
         if let d = drawn, d.numbers == numbers, d.dark == dark, d.scale == scale, d.size == size || !resting && d.size >= size { return }
         guard size > 1 else { return }
-        let target = resting ? size : max(size, drawn?.size ?? 0)
-        art.contents = Self.image(numbers, size: target, dark: dark, scale: scale)
-        drawn = (numbers, target, dark, scale)
+        draw(resting ? size : max(size, drawn?.size ?? 0), dark: dark, scale: scale, seen: seen)
     }
     private static func oval(_ c: CGColor) -> CGImage? { ArtCanvas.image(CGSize(width: 120, height: 92), scale: 2) { $0.setFillColor(c); $0.fillEllipse(in: CGRect(x: 0, y: 0, width: 120, height: 92)) } }
 
     /// The outset is the one of a lantern of 200, scaled: the frame above is worked out from it too.
-    private static func image(_ n: LanternNumbers, size: CGFloat, dark: Bool, scale: CGFloat) -> CGImage? {
-        let c = ArtColours.of(dark: dark), o = Lantern.outset(200), k = size / 200
-        return ArtCanvas.image(CGSize(width: (200 + o.left + o.right) * k, height: (200 + o.top + o.bottom) * k), scale: scale) { g in
+    private nonisolated static func picture(_ l: Look) -> IOSurface? {
+        let c = ArtColours.of(dark: l.dark), o = Lantern.outset(200), k = l.size / 200
+        return ArtCanvas.surface(CGSize(width: (200 + o.left + o.right) * k, height: (200 + o.top + o.bottom) * k), scale: l.scale) { g in
             g.translateBy(x: o.left * k, y: o.top * k)
-            g.scaleBy(x: size / 16, y: size / 16)
-            Lantern.paint(n, .xl, Lantern.Paint(ink: c.ink, needs: c.needs, halo: c.needsSoft, hung: true), g)
+            g.scaleBy(x: l.size / 16, y: l.size / 16)
+            Lantern.paint(l.numbers, .xl, Lantern.Paint(ink: c.ink, needs: c.needs, halo: c.needsSoft, hung: true), g)
         }
     }
 
@@ -288,7 +314,7 @@ import AppKit
             Hills.paint(dark: now, sun: false) { [weak self] i in self?.got(i, now) }
         } else { got(Hills.image(dark: now, sun: false), now) }
     }
-    private func got(_ i: CGImage?, _ d: Bool) { guard wanted == d else { return }; painted = d; wanted = nil; quietly { ridges.contents = i } }
+    private func got(_ i: Any?, _ d: Bool) { guard wanted == d else { return }; painted = d; wanted = nil; quietly { ridges.contents = i } }
     /// `color-mix(in srgb, a k, b)`.
     nonisolated static func mix(_ a: CGColor, _ b: CGColor, _ k: CGFloat) -> CGColor {
         let x = a.converted(to: ArtCanvas.space, intent: .defaultIntent, options: nil)?.components ?? [0, 0, 0, 1], y = b.converted(to: ArtCanvas.space, intent: .defaultIntent, options: nil)?.components ?? [0, 0, 0, 1]
@@ -300,10 +326,13 @@ import AppKit
 
 /// One long row of houses along the window's foot. Their windows go on one after another.
 @MainActor final class OnbStreet: LayerCanvas {
-    static let size = CGSize(width: 2600, height: 190)
+    nonisolated static let size = CGSize(width: 2600, height: 190)
     private let street = CALayer(), houses = CALayer()
     private var lamps: [CALayer] = []
-    private var drawn: (CGFloat, Bool, CGFloat)?
+    private struct Look: Equatable, Sendable { let high: CGFloat, dark: Bool, scale: CGFloat }
+    private struct Painted: @unchecked Sendable { let ground: IOSurface?, houses: [(frame: CGRect, light: IOSurface?)] }
+    /// What it is to show, and what it shows.
+    private var drawn: Look?, shown: Look?
     /// How far it has been walked along, and down out of sight.
     var along: CGPoint = .zero { didSet { put() } }
     var high: CGFloat = 190 { didSet { if high != oldValue { needsDisplay = true; put() } } }
@@ -323,21 +352,52 @@ import AppKit
     override func layout() { super.layout(); quietly(put) }
     override func dress() {
         put()
-        guard drawn.map({ $0 != (high, dark, scale) }) ?? true, let s = Strip.named("onb-street") else { return }
-        drawn = (high, dark, scale)
-        let z = CGSize(width: Self.size.width * k, height: high)
-        street.contents = ArtCanvas.image(z, scale: scale) { c in s.only { _, o in !o.when.contains("house") }.paint(in: CGRect(origin: .zero, size: z), ArtMoment(), dark: dark, c) }
-        lamps.forEach { $0.removeFromSuperlayer() }
+        let l = Look(high: high, dark: dark, scale: scale), had = drawn
+        guard l != had else { return }
+        drawn = l
+        // it is five windows long: painted beside when somebody waits for the page (light and dark change in one step)
+        guard MMotion.canAnimate(self), had == nil || had?.dark == l.dark else { shown = l; got(Self.paint(l), first: false); return }
+        if !isPainting { paintBeside(l) }
+    }
+    private var isPainting = false
+    /// One at a time: while a window is pulled larger only the last height counts.
+    private func paintBeside(_ l: Look) {
+        isPainting = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let p = Self.paint(l)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.isPainting = false
+                    guard let now = self.drawn, now != self.shown else { return }   // light or dark meanwhile: that is there already
+                    if now == l { self.shown = l; self.quietly { self.got(p, first: self.street.contents == nil) } } else { self.paintBeside(now) }
+                }
+            }
+        }
+    }
+    private nonisolated static func paint(_ l: Look) -> Painted {
+        guard let s = Strip.named("onb-street") else { return Painted(ground: nil, houses: []) }
+        let k = l.high / size.height, z = CGSize(width: size.width * k, height: l.high)
+        let ground = ArtCanvas.surface(z, scale: l.scale) { c in s.only { _, o in !o.when.contains("house") }.paint(in: CGRect(origin: .zero, size: z), ArtMoment(), dark: l.dark, c) }
         let n = (s.picture.ops.compactMap { $0.when.contains("house") ? $0.at : nil }.max() ?? -1) + 1
-        lamps = (0..<n).map { i in
-            let mine = s.only { _, o in o.when.contains("house") && o.at == i }, r = mine.reach.insetBy(dx: -3, dy: -3), l = CALayer()
+        return Painted(ground: ground, houses: (0..<n).map { i in
+            let mine = s.only { _, o in o.when.contains("house") && o.at == i }, r = mine.reach.insetBy(dx: -3, dy: -3)
             let f = CGRect(x: r.minX * k, y: r.minY * k, width: r.width * k, height: r.height * k).integral
-            l.frame = f
-            l.contents = ArtCanvas.image(f.size, scale: scale) { c in c.translateBy(x: -f.minX, y: -f.minY); mine.paint(in: CGRect(origin: .zero, size: z), ArtMoment(), dark: dark, c) }
+            return (f, ArtCanvas.surface(f.size, scale: l.scale) { c in c.translateBy(x: -f.minX, y: -f.minY); mine.paint(in: CGRect(origin: .zero, size: z), ArtMoment(), dark: l.dark, c) })
+        })
+    }
+    private func got(_ p: Painted, first: Bool) {
+        street.contents = p.ground
+        lamps.forEach { $0.removeFromSuperlayer() }
+        lamps = p.houses.enumerated().map { i, h in
+            let l = CALayer()
+            l.frame = h.frame
+            l.contents = h.light
             l.opacity = lit.contains(i) ? 1 : 0
             houses.addSublayer(l)
             return l
         }
+        if first { MMotion.run(street, "opacity", from: 0, to: 1, duration: DT.Motion.slow, key: "street.comes") }
     }
     /// `part` of the houses have their light on, 0 to 1.
     func light(_ part: CGFloat, animated: Bool) {
@@ -355,7 +415,15 @@ import AppKit
             l.add(a, forKey: "house")
         }
         lit = now
+        guard moves else { return }
+        // Core Animation takes a finished one away only when something else changes; at rest nothing is left here
+        lights += 1
+        let mine = lights
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4 * 0.07 + DT.Motion.slide + 0.05) { [weak self] in
+            MainActor.assumeIsolated { if let self, self.lights == mine { self.lamps.forEach { $0.removeAnimation(forKey: "house") } } }
+        }
     }
+    private var lights = 0
 }
 
 // MARK: - The door
@@ -388,8 +456,8 @@ import AppKit
         let first = s.picture.ops.firstIndex { $0.when.contains("slide") } ?? 0, last = s.picture.ops.lastIndex { $0.when.contains("slide") } ?? 0
         var now = ArtMoment(); now.lit = isOpen; now.crest = crest
         let wide = CGRect(x: -26 * k, y: 0, width: (900 + 26) * k, height: Self.size.height * k).integral
-        func picture(_ piece: Strip, _ f: CGRect) -> CGImage? {
-            ArtCanvas.image(f.size, scale: scale) { c in c.translateBy(x: -f.minX, y: -f.minY); piece.paint(in: CGRect(origin: .zero, size: CGSize(width: Self.size.width * k, height: Self.size.height * k)), now, dark: dark, c) }
+        func picture(_ piece: Strip, _ f: CGRect) -> IOSurface? {
+            ArtCanvas.surface(f.size, scale: scale) { c in c.translateBy(x: -f.minX, y: -f.minY); piece.paint(in: CGRect(origin: .zero, size: CGSize(width: Self.size.width * k, height: Self.size.height * k)), now, dark: dark, c) }
         }
         before.frame = wide; before.contents = picture(s.only { i, _ in i < first }, wide)
         after.frame = wide; after.contents = picture(s.only { i, _ in i > last }, wide)
@@ -423,6 +491,6 @@ import AppKit
         guard bounds.width > 1, drawn.map({ $0 != (bounds.size, dark, scale) }) ?? true, let s = Strip.named(name) else { return }
         drawn = (bounds.size, dark, scale)
         art.frame = bounds
-        art.contents = ArtCanvas.image(bounds.size, scale: scale) { s.paint(in: CGRect(origin: .zero, size: bounds.size), ArtMoment(), dark: dark, $0) }
+        art.contents = ArtCanvas.surface(bounds.size, scale: scale) { s.paint(in: CGRect(origin: .zero, size: bounds.size), ArtMoment(), dark: dark, $0) }
     }
 }

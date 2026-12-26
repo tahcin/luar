@@ -1,6 +1,6 @@
 import AppKit
 
-// The New project sheet: name a project, and Mochi makes its folder and starts Claude in it.
+// The New project sheet: name a project, and Luar makes its folder and starts Claude in it.
 //
 // Before this, every way to start a session (⌘K, a project's +, the menu bar) needed a folder that already
 // existed. Opened from the + beside "Projects" in the sidebar, "New project…" in ⌘K (a query carries over as the
@@ -468,13 +468,13 @@ extension NewProjectContent {
 
 // MARK: - Self-test (part of `--component-png launcher <path> --selftest`)
 
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 extension NewProject {
     @MainActor
     static func selfTest(_ check: (Bool, String) -> Void) {
         func expect(_ c: Bool, _ what: String) { check(c, "new project: " + what) }
         let fm = FileManager.default
-        let root = NSTemporaryDirectory() + "mochi-newproject-" + UUID().uuidString
+        let root = NSTemporaryDirectory() + "luar-newproject-" + UUID().uuidString
         defer { try? fm.removeItem(atPath: root) }
         try? fm.createDirectory(atPath: root, withIntermediateDirectories: true)
 

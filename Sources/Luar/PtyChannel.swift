@@ -2,25 +2,25 @@ import Foundation
 import os
 import SwiftTerm
 
-/// Where a terminal's bytes come from and go to (M6, docs/M6-design.md): a pty Mochi forked itself
-/// (`LocalPtyChannel`, SwiftTerm's LocalProcess) or a session that lives in mochi-ptyd and outlives Mochi
-/// (`HelperPtyChannel`, PtydClient.swift). MochiTerminalView feeds SwiftTerm from either the same way.
+/// Where a terminal's bytes come from and go to (M6, docs/M6-design.md): a pty Luar forked itself
+/// (`LocalPtyChannel`, SwiftTerm's LocalProcess) or a session that lives in luar-ptyd and outlives Luar
+/// (`HelperPtyChannel`, PtydClient.swift). LuarTerminalView feeds SwiftTerm from either the same way.
 /// Thread-safe.
 protocol PtyChannel: AnyObject, Sendable {
     /// The pty's first process (the login shell), 0 before it exists.
     var shellPid: pid_t { get }
-    /// A pty master Mochi may write to and ask termios about (its own, or its copy of the helper's); -1
+    /// A pty master Luar may write to and ask termios about (its own, or its copy of the helper's); -1
     /// when there is none. Never read from it: output arrives through the sink.
     var masterFd: Int32 { get }
     var running: Bool { get }
-    /// The mochi-ptyd session id, nil for a local pty.
+    /// The luar-ptyd session id, nil for a local pty.
     var helperSessionId: String? { get }
     func send(_ bytes: ArraySlice<UInt8>)
     /// TIOCSWINSZ when the size differs from the pty's. True when it changed.
     @discardableResult func setWindowSize(_ ws: winsize) -> Bool
     /// The pty's size as the kernel has it.
     func windowSize() -> winsize?
-    /// The user closed the tab (or Mochi discards its own spare shell): end the process tree. Never called
+    /// The user closed the tab (or Luar discards its own spare shell): end the process tree. Never called
     /// to save memory or on quit (spec 9b.5).
     func terminate()
 }
@@ -35,8 +35,8 @@ protocol PtyChannelSink: AnyObject {
     @MainActor func ptyReplayDone(bytes: Int)
 }
 
-/// A pty forked by Mochi through SwiftTerm's LocalProcess: what every session was before M6, and the
-/// fallback when the helper is off or can't be reached. Ends with Mochi.
+/// A pty forked by Luar through SwiftTerm's LocalProcess: what every session was before M6, and the
+/// fallback when the helper is off or can't be reached. Ends with Luar.
 final class LocalPtyChannel: PtyChannel, LocalProcessDelegate, @unchecked Sendable {
     private var process: LocalProcess!
     private weak var sink: PtyChannelSink?

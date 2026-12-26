@@ -2,20 +2,20 @@ import AppKit
 import Combine
 import Darwin
 
-// The Mochi Terminal sidebar (spec 4, 9b V1/V2, 9b.2; components: docs/DESIGN.md).
+// The Luar Terminal sidebar (spec 4, 9b V1/V2, 9b.2; components: docs/DESIGN.md).
 //
 // Top to bottom: the title-bar row (empty here: the traffic lights and the window's sidebar toggle sit on
 // it); one quiet "New session ⌘K" row, the sidebar's only one (R5: right above the projects, person's ask);
 // the "Projects" section header with the grouping toggle, which the filter field covers while you type (so
 // nothing below moves); the session tree (projects or accounts → sessions → subagents, then "Outside
-// Mochi"); and one account menu at the bottom (V2): avatars with usage rings, opening upward into usage
-// bars, Usage / Accounts / Activity / Settings, Keep awake and Mochi's own footprint.
+// Luar"); and one account menu at the bottom (V2): avatars with usage rings, opening upward into usage
+// bars, Usage / Accounts / Activity / Settings, Keep awake and Luar's own footprint.
 //
 // Everything is an M* component: rows are MRow (32 pt), headers MSectionHeader, status MStatusDot,
 // avatars MAvatar, counts MCounter, the menu sits on MPopover. The old All / Waiting / Working filter
 // chips are gone: status dots, unread dots and type-to-filter cover them with less on screen.
 //
-// Sidebar UX (9b.2): double-click a session to rename it (Mochi-side name, SidebarNames), right-click
+// Sidebar UX (9b.2): double-click a session to rename it (Luar-side name, SidebarNames), right-click
 // for Rename / Reveal / Archive, click a project to collapse it (remembered), drag projects to reorder
 // them (remembered), unread dots on sessions that finished while you were elsewhere, and full keyboard
 // navigation while the list has focus (↑ ↓ move, Return opens, ← → collapse and expand, typing filters,
@@ -25,7 +25,7 @@ import Darwin
 //
 // Worktrees (G4, GitWorktree.swift): a session in a git worktree sits under its repository's project, with
 // the branch as a quiet subtitle ("merged · " in front once it is); right-click › "Remove worktree and branch…" offers
-// the clean-up for a merged Mochi worktree (it asks first, and refuses with uncommitted changes).
+// the clean-up for a merged Luar worktree (it asks first, and refuses with uncommitted changes).
 //
 // Pinned projects (T5, spec 9c.5, PinnedProjects.swift): right-click a project › "Pin project" (also the pin in its
 // home sheet and ⌘P in ⌘K). Pinned projects are listed first, in drag order, with or without sessions; one with
@@ -67,12 +67,12 @@ final class SidebarController: NSViewController {
     var onRevealInFinder: ((_ path: String) -> Void)?
     var onResume: ((_ projectPath: String) -> Void)?
     var onNewShell: ((_ projectPath: String) -> Void)?
-    /// A row in "Outside Mochi" was clicked (read-only details).
-    /// Resumes an ended outside session in a new Mochi tab (its account, its folder).
+    /// A row in "Outside Luar" was clicked (read-only details).
+    /// Resumes an ended outside session in a new Luar tab (its account, its folder).
     var onResumeOutside: ((OutsideSession) -> Void)?
-    /// A background session row was clicked (spec 9c.2 point 3): open it in a Mochi tab with `claude attach`.
+    /// A background session row was clicked (spec 9c.2 point 3): open it in a Luar tab with `claude attach`.
     var onAttachBackground: ((OutsideSession) -> Void)?
-    /// QA B-3: whether a background session (by job id) is already open in a Mochi tab; its row says so.
+    /// QA B-3: whether a background session (by job id) is already open in a Luar tab; its row says so.
     var isBackgroundOpen: ((String) -> Bool)?
     /// Keep awake in the account menu. When nil the sidebar toggles store.awake itself.
     var onToggleAwake: (() -> Void)?
@@ -334,7 +334,7 @@ final class SidebarController: NSViewController {
         keyObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.reload()
-                // A pinned folder may have been moved or restored while Mochi was in the background.
+                // A pinned folder may have been moved or restored while Luar was in the background.
                 if self?.persists == true { PinnedProjects.refreshExistence() }
             }
         }
@@ -391,7 +391,7 @@ final class SidebarController: NSViewController {
         let showAvatars = data.accounts.count > 1
         // By project, every row of a group whose sessions show an account avatar keeps that column: rows without one
         // (shells, subagents) hold an empty avatar-sized slot, so ages and details line up. A group with no avatar
-        // at all, and "Outside Mochi" (never an avatar), skip it and end 4 from the row edge (SW-2).
+        // at all, and "Outside Luar" (never an avatar), skip it and end 4 from the row edge (SW-2).
         let reserveSlot = showAvatars && grouping == .project
 
         func match(_ s: LiveSession) -> Bool {
@@ -492,7 +492,7 @@ final class SidebarController: NSViewController {
 
         let matching = snap.outside.filter { q.isEmpty || $0.name.lowercased().contains(q) || $0.projectName.lowercased().contains(q) }
         // Background sessions (`claude --bg`, agent view) get their own section: a click opens one fully
-        // interactive in a Mochi tab through `claude attach` (spec 9c.2 point 3).
+        // interactive in a Luar tab through `claude attach` (spec 9c.2 point 3).
         let background = onAttachBackground == nil ? [] : matching.filter(\.isBackground)
         if !background.isEmpty {
             entries.append(Entry(key: "bh", gap: DT.Space.s8, kind: .header("Background")))
@@ -517,7 +517,7 @@ final class SidebarController: NSViewController {
                 // Age like every other row; the source (Claude app, Terminal…) is in the tooltip, not repeated
                 // on every line (review r2 P3-14).
                 // Click does one honest thing: a running session brings its app to the front, an ended one
-                // resumes in Mochi. A running session whose app can't be told stays static (no hover).
+                // resumes in Luar. A running session whose app can't be told stays static (no hover).
                 let lead: MStatus = o.ended ? .exited : (o.status == .working ? .working : .idle)
                 let action = o.ended ? "Click to resume in \(AppName.shown)" : o.hostAppPid != nil ? "Click to switch to \(o.app ?? "its app")" : nil
                 let tip = [o.ended ? "Ended · \(sub)" : sub, action].compactMap { $0 }.joined(separator: "\n")
@@ -613,7 +613,7 @@ final class SidebarController: NSViewController {
         // G4: the branch of a session in a worktree, quietly after its name (G1's live reading when it has one).
         if let wt = s.worktree {
             let branch = GitStatusCenter.shared.state(forCwd: s.cwd)?.head.branch ?? wt.branch
-            let merged = wt.mochi && GitWorktree.isMerged(wt, cwd: s.cwd)
+            let merged = wt.ours && GitWorktree.isMerged(wt, cwd: s.cwd)
             // Until Claude names the session it is called after the worktree's folder, which is the branch with
             // "/" → "-": show the branch itself as the title then, rather than both side by side.
             if displayName(s) == (s.cwd as NSString).lastPathComponent {
@@ -840,7 +840,7 @@ final class SidebarController: NSViewController {
                 .row(MMenuRow("Reveal in Finder", symbol: "folder") { [weak self] in self?.reveal(s.cwd) }),
             ]
             let claudeLike = (s.isClaude || s.kind == .claude) && s.status != .exited
-            // G4: a merged Mochi worktree can go (the dialog asks first and refuses uncommitted changes).
+            // G4: a merged Luar worktree can go (the dialog asks first and refuses uncommitted changes).
             if let wt = GitWorktree.cleanupCandidate(cwd: s.cwd) {
                 let name = displayName(s)
                 let close: (() -> Void)? = s.status == .exited && onClose == nil ? nil : { [weak self] in

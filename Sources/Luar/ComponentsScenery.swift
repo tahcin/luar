@@ -129,10 +129,10 @@ enum ProjectLanternState: String, CaseIterable {
 // MARK: - The painted hills
 
 @MainActor enum Hills {
-    static let size = CGSize(width: 1600, height: 1000)
+    nonisolated static let size = CGSize(width: 1600, height: 1000)
 
     private struct Land: Sendable { let ridges: [CGPath]; let sun: CGRect; let ember: [CGFloat]; let grain: CGImage? }
-    private static func land() -> Land? {
+    private nonisolated static func land() -> Land? {
         let j = Art.json("hills.json")
         guard let r = j["ridges"] as? [String], let s = (j["sun"] as? [NSNumber])?.map({ CGFloat($0.doubleValue) }), s.count == 3 else { return nil }
         return Land(ridges: r.compactMap(Art.path), sun: CGRect(x: s[0] - s[2], y: s[1] - s[2], width: s[2] * 2, height: s[2] * 2),
@@ -141,44 +141,45 @@ enum ProjectLanternState: String, CaseIterable {
 
     /// Painted on a background queue (about as long as a frame), so that Home never waits for it.
     /// `sun` false: the hills by themselves, for the first run, where the sun rises behind them.
-    static func paint(dark: Bool, sun: Bool = true, _ done: @escaping @MainActor (CGImage?) -> Void) {
-        guard let land = land() else { done(nil); return }
+    static func paint(dark: Bool, sun: Bool = true, _ done: @escaping @MainActor (IOSurface?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let img = paint(land, .of(dark: dark), sun: sun)
-            DispatchQueue.main.async { done(img) }
+            let p = ArtColours.of(dark: dark), s = land().flatMap { l in ArtCanvas.surface(size, scale: 1, opaque: !isBare(p, sun)) { draw(l, p, sun: sun, $0) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(s) } }
         }
     }
-    static func image(dark: Bool, sun: Bool = true) -> CGImage? { land().flatMap { paint($0, .of(dark: dark), sun: sun) } }
+    static func image(dark: Bool, sun: Bool = true) -> CGImage? {
+        let p = ArtColours.of(dark: dark)
+        return land().flatMap { l in ArtCanvas.image(size, scale: 1, opaque: !isBare(p, sun)) { draw(l, p, sun: sun, $0) } }
+    }
+    /// Only the ridges, on nothing.
+    private nonisolated static func isBare(_ p: ArtColours, _ sun: Bool) -> Bool { !sun && p.hillEmber == nil }
     static let sun: CGRect = land()?.sun ?? .zero
 
-    private nonisolated static func paint(_ land: Land, _ p: ArtColours, sun: Bool) -> CGImage? {
+    private nonisolated static func draw(_ land: Land, _ p: ArtColours, sun: Bool, _ c: CGContext) {
         let w = Int(size.width), h = Int(size.height), all = CGRect(origin: .zero, size: size)
-        let bare = !sun && p.hillEmber == nil
-        return ArtCanvas.image(size, scale: 1, opaque: !bare) { c in
-            if !bare { c.setFillColor(p.hillSky); c.fill(all) }
-            if let ember = p.hillEmber {
-                // night: no sun and no sky of its own, only the last glow along the horizon
-                if land.ember.count == 5, let g = CGGradient(colorsSpace: ArtCanvas.space, colors: [0.62, 0.24, 0].map { ember.copy(alpha: $0)! } as CFArray, locations: [0, 0.45, 1]) {
-                    let e = land.ember
-                    c.saveGState()
-                    c.clip(to: CGRect(x: 0, y: 300, width: 1600, height: 460))
-                    c.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: e[3], tx: 0, ty: e[4]))
-                    c.drawRadialGradient(g, startCenter: CGPoint(x: e[0], y: e[1]), startRadius: 0, endCenter: CGPoint(x: e[0], y: e[1]), endRadius: e[2], options: [])
-                    c.restoreGState()
-                }
-            } else if sun { c.setFillColor(p.hillSun); c.fillEllipse(in: land.sun) }
-            for (path, colour) in zip(land.ridges, [p.hill1, p.hill2, p.hill3]) {
-                guard let edge = softened(path, w, h) else { continue }
-                stamp(edge, in: all, c) { c.setFillColor(colour); c.fill(all) }
+        if !isBare(p, sun) { c.setFillColor(p.hillSky); c.fill(all) }
+        if let ember = p.hillEmber {
+            // night: no sun and no sky of its own, only the last glow along the horizon
+            if land.ember.count == 5, let g = CGGradient(colorsSpace: ArtCanvas.space, colors: [0.62, 0.24, 0].map { ember.copy(alpha: $0)! } as CFArray, locations: [0, 0.45, 1]) {
+                let e = land.ember
+                c.saveGState()
+                c.clip(to: CGRect(x: 0, y: 300, width: 1600, height: 460))
+                c.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: e[3], tx: 0, ty: e[4]))
+                c.drawRadialGradient(g, startCenter: CGPoint(x: e[0], y: e[1]), startRadius: 0, endCenter: CGPoint(x: e[0], y: e[1]), endRadius: e[2], options: [])
+                c.restoreGState()
             }
-            if let g = land.grain {
-                // the tile holds the grain three times as strong as it is painted
-                c.setFillColor(ArtColours.white.copy(alpha: p.hillGrain / 3)!)
-                for x in 0...(w / g.width) { for y in 0...(h / g.height) {
-                    let r = CGRect(x: x * g.width, y: y * g.height, width: g.width, height: g.height)
-                    stamp(g, in: r, c) { c.fill(r) }
-                } }
-            }
+        } else if sun { c.setFillColor(p.hillSun); c.fillEllipse(in: land.sun) }
+        for (path, colour) in zip(land.ridges, [p.hill1, p.hill2, p.hill3]) {
+            guard let edge = softened(path, w, h) else { continue }
+            stamp(edge, in: all, c) { c.setFillColor(colour); c.fill(all) }
+        }
+        if let g = land.grain {
+            // the tile holds the grain three times as strong as it is painted
+            c.setFillColor(ArtColours.white.copy(alpha: p.hillGrain / 3)!)
+            for x in 0...(w / g.width) { for y in 0...(h / g.height) {
+                let r = CGRect(x: x * g.width, y: y * g.height, width: g.width, height: g.height)
+                stamp(g, in: r, c) { c.fill(r) }
+            } }
         }
     }
     /// Draws through a grey picture used as a mask. Masks are laid with y going up.

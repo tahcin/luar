@@ -1,18 +1,18 @@
 import Foundation
 import Darwin
 
-/// zsh shell integration for the shells Mochi starts (spec 4: Warp-style command blocks).
+/// zsh shell integration for the shells Luar starts (spec 4: Warp-style command blocks).
 ///
-/// PtyHost points `ZDOTDIR` at a Mochi-owned folder holding a single `.zshenv`. That file puts the
+/// PtyHost points `ZDOTDIR` at a Luar-owned folder holding a single `.zshenv`. That file puts the
 /// user's setup straight back (unsets ZDOTDIR, sources `~/.zshenv`), so zsh then reads the user's own
 /// `.zprofile`, `.zshrc` and `.zlogin` exactly as in any other terminal, with the real ZDOTDIR (or
-/// $HOME) in force throughout. Interactive shells also source `mochi-integration.zsh`, which only
+/// $HOME) in force throughout. Interactive shells also source `luar-integration.zsh`, which only
 /// defines functions and a one-shot precmd; the real hooks are installed at the first prompt, after
 /// every startup file (oh-my-zsh, p10k, starship) has run.
 ///
 /// Why one bootstrap file instead of four wrappers: macOS's /etc/zshrc sets
-/// `HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history`, so with ZDOTDIR still pointing at Mochi's folder during
-/// /etc/zshrc the history would silently move into Mochi's folder. Restoring ZDOTDIR in `.zshenv`
+/// `HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history`, so with ZDOTDIR still pointing at Luar's folder during
+/// /etc/zshrc the history would silently move into Luar's folder. Restoring ZDOTDIR in `.zshenv`
 /// avoids that and any other `${ZDOTDIR:-$HOME}` lookups in system files and frameworks. This is the
 /// scheme Ghostty and Kitty use.
 ///
@@ -26,7 +26,7 @@ import Darwin
 ///   preexec (last):   OSC 133;C + OSC 6973;C;<key>;<command, percent-encoded>
 ///
 /// OSC 133 is the standard FinalTerm protocol (SwiftTerm uses it for its own prompt marks and clears
-/// stale OSC 7501 program status on A). OSC 6973 is Mochi's private twin: SwiftTermCore handles it
+/// stale OSC 7501 program status on A). OSC 6973 is Luar's private twin: SwiftTermCore handles it
 /// synchronously in the parser, where the exact buffer row of the cursor is known (spec: blocks). Each mark carries
 /// `key`, which only the hooks know: anything printed can hold an escape sequence, and "Run again" types what a mark says.
 enum ShellIntegration {
@@ -34,19 +34,25 @@ enum ShellIntegration {
     /// picked up by the rewrite-on-change below).
     static let oscCode = 6973
 
+    /// For every zsh Luar starts, whatever the person's login shell is: without the hooks theirs would be the same zsh, only
+    /// one that doesn't say what runs in it. (Until 0.0.2 people with another login shell got it without them.) Somebody who never
+    /// set zsh up loses nothing: no file of theirs is written, and the hooks need none.
+    ///
     /// Turned off with `defaults write <bundle id> shellIntegration -bool NO` or
-    /// MOCHI_NO_SHELL_INTEGRATION=1 in Mochi's environment.
+    /// LUAR_NO_SHELL_INTEGRATION=1 in Luar's environment.
     static var enabled: Bool {
-        if ProcessInfo.processInfo.environment["MOCHI_NO_SHELL_INTEGRATION"] != nil { return false }
+        if ProcessInfo.processInfo.environment["LUAR_NO_SHELL_INTEGRATION"] != nil { return false }
         if let v = UserDefaults.standard.object(forKey: "shellIntegration") as? Bool, !v { return false }
-        return userShellIsZsh
+        return true
     }
 
-    /// The user's login shell from the directory service. Mochi always starts /bin/zsh, but if the
-    /// user chose another shell they get it without Mochi's hooks.
-    static var userShellIsZsh: Bool {
-        guard let pw = getpwuid(getuid()), let sh = pw.pointee.pw_shell else { return true }
-        return String(cString: sh).hasSuffix("/zsh")
+    /// The person's login shell, from the directory service. Tests say another one with LUAR_LOGIN_SHELL.
+    static var loginShell: String {
+        #if DEBUG
+        if let made = getenv("LUAR_LOGIN_SHELL"), made.pointee != 0 { return String(cString: made) }
+        #endif
+        guard let pw = getpwuid(getuid()), let sh = pw.pointee.pw_shell, sh.pointee != 0 else { return PtyHost.shell }
+        return String(cString: sh)
     }
 
     static var zshDirectory: URL {
@@ -63,11 +69,11 @@ enum ShellIntegration {
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             try writeIfChanged(dir.appendingPathComponent(".zshenv"), zshenv(dir: dir.path))
-            let script = dir.appendingPathComponent("mochi-integration.zsh")
+            let script = dir.appendingPathComponent("luar-integration.zsh")
             try writeIfChanged(script, integrationScript(key))
             chmod(script.path, 0o600)
         } catch {
-            NSLog("Mochi: shell integration unavailable (\(error))")
+            NSLog("Luar: shell integration unavailable (\(error))")
             return nil
         }
         return dir.path
@@ -95,16 +101,16 @@ enum ShellIntegration {
 
     static func zshenv(dir: String) -> String {
         """
-        # Written by Mochi (rewritten when Mochi updates it; edits are lost).
-        # Mochi starts its shells with ZDOTDIR pointing here. Put the user's own setup straight back:
+        # Written by Luar (rewritten when Luar updates it; edits are lost).
+        # Luar starts its shells with ZDOTDIR pointing here. Put the user's own setup straight back:
         # ZDOTDIR is unset, ~/.zshenv runs, and zsh goes on to read the user's .zprofile, .zshrc and
         # .zlogin from their real ZDOTDIR (or $HOME), exactly as in any other terminal.
         'builtin' 'unset' 'ZDOTDIR'
         if [[ -f "$HOME/.zshenv" ]]; then
           'builtin' 'source' "$HOME/.zshenv"
         fi
-        if [[ -o interactive && -r \(PtyHost.shellQuote(dir + "/mochi-integration.zsh")) ]]; then
-          'builtin' 'source' \(PtyHost.shellQuote(dir + "/mochi-integration.zsh"))
+        if [[ -o interactive && -r \(PtyHost.shellQuote(dir + "/luar-integration.zsh")) ]]; then
+          'builtin' 'source' \(PtyHost.shellQuote(dir + "/luar-integration.zsh"))
         fi
 
         """
@@ -112,62 +118,68 @@ enum ShellIntegration {
 
     /// Defines the hooks and installs them at the first prompt. Prints nothing visible.
     static func integrationScript(_ key: String) -> String { #"""
-    # Written by Mochi (rewritten when Mochi updates it; edits are lost).
-    # Mochi shell integration for zsh: zero-width OSC 133 / OSC 7 / OSC 6973 marks around each command
-    # so Mochi can draw command blocks. Never prints text, never changes PROMPT.
+    # Written by Luar (rewritten when Luar updates it; edits are lost).
+    # Luar shell integration for zsh: zero-width OSC 133 / OSC 7 / OSC 6973 marks around each command
+    # so Luar can draw command blocks. Never prints text, never changes PROMPT.
     [[ -o interactive ]] || return 0
-    (( ${+_mochi_si_loaded} )) && return 0
-    typeset -g _mochi_si_loaded=1
-    typeset -gi _mochi_si_running=0
-    typeset -g _mochi_si_key=\#(key)
+    (( ${+_luar_si_loaded} )) && return 0
+    typeset -g _luar_si_loaded=1
+    typeset -gi _luar_si_running=0
+    typeset -g _luar_si_key=\#(key)
+
+    # Each function first puts zsh's own options in force, for itself only: under somebody's `setopt err_exit`, `nounset`,
+    # `ksh_arrays` or `sh_word_split` these lines would mean something else, and end the shell or garble a mark.
 
     # Percent-encode bytes outside printable ASCII, plus '%' (the command text in OSC 6973;C).
-    _mochi_si_enc() {
+    _luar_si_enc() {
       emulate -L zsh -o extendedglob -o nomultibyte
       REPLY=${1//(#m)([^ -\$\&-~])/%${(l:2::0:)$(( [##16] #MATCH ))}}
     }
 
-    _mochi_si_precmd_first() {
+    _luar_si_precmd_first() {
       local ret=$?
-      if (( _mochi_si_running )); then
-        _mochi_si_running=0
-        builtin print -rn -- $'\e]133;D;'$ret$'\a\e]6973;D;'$_mochi_si_key';'$ret$'\a'
+      emulate -L zsh
+      if (( _luar_si_running )); then
+        _luar_si_running=0
+        builtin print -rn -- $'\e]133;D;'$ret$'\a\e]6973;D;'$_luar_si_key';'$ret$'\a'
       fi
       return $ret
     }
 
-    _mochi_si_precmd_last() {
+    _luar_si_precmd_last() {
       local ret=$?
       emulate -L zsh -o extendedglob -o nomultibyte
       local p=${PWD//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(( [##16] #MATCH ))}}
-      builtin print -rn -- $'\e]7;file://'${HOST}${p}$'\a\e]133;A\a\e]6973;A;'$_mochi_si_key$'\a'
+      builtin print -rn -- $'\e]7;file://'${HOST}${p}$'\a\e]133;A\a\e]6973;A;'$_luar_si_key$'\a'
       return $ret
     }
 
-    _mochi_si_preexec() {
-      _mochi_si_running=1
+    _luar_si_preexec() {
+      emulate -L zsh
+      _luar_si_running=1
       local REPLY
-      _mochi_si_enc "$1"
-      builtin print -rn -- $'\e]133;C\a\e]6973;C;'$_mochi_si_key';'$REPLY$'\a'
+      _luar_si_enc "$1"
+      builtin print -rn -- $'\e]133;C\a\e]6973;C;'$_luar_si_key';'$REPLY$'\a'
     }
 
-    _mochi_si_line_init() {
+    _luar_si_line_init() {
       builtin print -rn -- $'\e]133;B\a'
     }
 
     # Runs once, at the first prompt, after every startup file: D first (nothing printed after the
     # command's output yet), A last (right before the prompt), C after other preexec hooks.
-    _mochi_si_install() {
+    _luar_si_install() {
       local ret=$?
-      precmd_functions=(_mochi_si_precmd_first ${precmd_functions:#_mochi_si_*} _mochi_si_precmd_last)
-      preexec_functions=(${preexec_functions:#_mochi_si_preexec} _mochi_si_preexec)
+      emulate -L zsh
+      precmd_functions=(_luar_si_precmd_first ${precmd_functions:#_luar_si_*} _luar_si_precmd_last)
+      preexec_functions=(${preexec_functions:#_luar_si_preexec} _luar_si_preexec)
       if (( $+functions[add-zle-hook-widget] )) || autoload -Uz +X add-zle-hook-widget 2>/dev/null; then
-        add-zle-hook-widget zle-line-init _mochi_si_line_init 2>/dev/null
+        add-zle-hook-widget zle-line-init _luar_si_line_init 2>/dev/null
       fi
-      _mochi_si_precmd_last
+      _luar_si_precmd_last
       return $ret
     }
-    precmd_functions+=(_mochi_si_install)
+    precmd_functions+=(_luar_si_install)
 
     """# }
 }

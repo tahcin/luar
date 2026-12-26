@@ -6,7 +6,7 @@ import Foundation
 // notes the folder's state when a turn starts and when it ends, and keeps the contents an undo needs.
 //
 // How. Each folder (the repository's top level, or a small folder without git) has a private git directory in
-// ~/Library/Caches/Mochi/turns/<hash>, whose index describes the folder as Mochi last saw it. A "step" asks git
+// ~/Library/Caches/Luar/turns/<hash>, whose index describes the folder as Luar last saw it. A "step" asks git
 // what differs from that index, stores the new contents as blobs in the private directory, notes "path: before →
 // after" in steps.jsonl and moves the index on. Sessions mark steps as their turn's start or end, so a turn's
 // changes are the steps between its marks put together, however many sessions share the folder.
@@ -85,7 +85,7 @@ enum TurnSnapshots {
         var transcript: String?
         var start: Bool
         var at: Double
-        /// An end noted later than the turn's (Mochi wasn't running when it ended).
+        /// An end noted later than the turn's (Luar wasn't running when it ended).
         var late: Bool? = nil
     }
 
@@ -109,7 +109,7 @@ enum TurnSnapshots {
     struct Store: Equatable {
         /// The folder covered: a repository's top level, or a plain folder.
         var root: String
-        /// Mochi's private directory for it.
+        /// Luar's private directory for it.
         var dir: String
         /// The user's git directory; nil outside git.
         var userGit: String?
@@ -151,14 +151,14 @@ enum TurnSnapshots {
     nonisolated(unsafe) private static var restUntil: [String: Date] = [:]
     @MainActor private static var open = Set<String>()
     /// Finds each mark's folder, in the order they came.
-    private static let route = DispatchQueue(label: "mochi.turns.route", qos: .utility)
+    private static let route = DispatchQueue(label: "luar.turns.route", qos: .utility)
 
     /// One step at a time per folder; folders don't wait for each other.
     private static func queue(_ store: Store) -> DispatchQueue {
         lock.lock()
         defer { lock.unlock() }
         if let q = queues[store.dir] { return q }
-        let q = DispatchQueue(label: "mochi.turns", qos: .utility)
+        let q = DispatchQueue(label: "luar.turns", qos: .utility)
         queues[store.dir] = q
         return q
     }
@@ -775,7 +775,7 @@ enum TurnSnapshots {
         var version: Version
     }
 
-    /// Which of these copies can really be read back (path → why not). Contents Mochi stored are its own; the rest
+    /// Which of these copies can really be read back (path → why not). Contents Luar stored are its own; the rest
     /// are the repository's, where a filter such as LFS means the bytes on disk were something else.
     static func missing(_ copies: [Copy]) -> [String: String] {
         guard let s = copies.first?.store else { return [:] }

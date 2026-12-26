@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-/// Whether Mochi has Full Disk Access. macOS has no API to ask, so try to read a few paths only
+/// Whether Luar has Full Disk Access. macOS has no API to ask, so try to read a few paths only
 /// Full Disk Access unlocks. Privacy denial fails with EPERM; plain Unix permissions fail with
 /// EACCES and missing paths with ENOENT, and neither of those says anything about the grant.
 enum FullDiskAccess {
@@ -55,7 +55,7 @@ enum FullDiskAccess {
     }
 
     /// Hidden flags for testing from the installed bundle. Returns true when a flag handled the run.
-    /// Launch with `open -n -W --stdout …` so Mochi, not the shell's terminal, is the app macOS asks about.
+    /// Launch with `open -n -W --stdout …` so Luar, not the shell's terminal, is the app macOS asks about.
     static func runFlags(_ args: [String]) -> Bool {
         if args.contains("--check-fda") {
             print(granted ? "granted" : "missing")
@@ -70,7 +70,7 @@ enum FullDiskAccess {
 }
 
 /// Microphone access for Claude Code's voice input. Claude captures audio itself, but macOS asks about
-/// the responsible app, Mochi, so the grant (and Info.plist's NSMicrophoneUsageDescription) is Mochi's.
+/// the responsible app, Luar, so the grant (and Info.plist's NSMicrophoneUsageDescription) is Luar's.
 enum Microphone {
     static var status: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
     static var granted: Bool { status == .authorized }
@@ -93,7 +93,7 @@ enum Microphone {
         }
     }
 
-    /// Asks macOS (its "Mochi would like to access the microphone" prompt) the first time; after an
+    /// Asks macOS (its "Luar would like to access the microphone" prompt) the first time; after an
     /// answer, opens Privacy & Security › Microphone, since macOS won't ask again.
     static func requestOrOpen(then done: @escaping @MainActor () -> Void = {}) {
         if status == .notDetermined {
@@ -124,7 +124,7 @@ enum Permissions {
         guard AppCopy.isInstalled, !AppCopy.opensBehind else { return }
         guard !UserDefaults.standard.bool(forKey: shownKey) else { return }
         // Someone new in the new look isn't asked for the whole disk: macOS asks about each folder when it is chosen.
-        if Look.akari, MochiSettings.isNewcomer { return }
+        if Look.paper, LuarSettings.isNewcomer { return }
         // The first steps come first; the card follows once they are closed.
         if Welcome.isDue { Welcome.afterwards = { atLaunch(force: false) }; return }
         DispatchQueue.global(qos: .utility).async {
@@ -139,16 +139,9 @@ enum Permissions {
         }
     }
 
-    /// Right after the move from Mochi, before any tab comes back: the card with a sentence why, and nothing else until it
-    /// is closed. Counts as the card's one time.
-    static func askBeforeTabs(_ why: String) {
-        UserDefaults.standard.set(true, forKey: shownKey)
-        card.showAlone(why)
-    }
-
-    /// M6: the session helper is the process macOS asks about once the Mochi that started it is gone. On
-    /// this Mac it gets Mochi's Full Disk Access (it lives inside Mochi.app and is signed the same way), but
-    /// if it ever reports the grant missing while Mochi has it, the same card shows once.
+    /// M6: the session helper is the process macOS asks about once the Luar that started it is gone. On
+    /// this Mac it gets Luar's Full Disk Access (it lives inside Luar.app and is signed the same way), but
+    /// if it ever reports the grant missing while Luar has it, the same card shows once.
     static func helperReported(fda: String?) {
         guard fda == "missing", Bundle.main.bundleIdentifier != nil, !MainWindowController.isTestInstance,
               !UserDefaults.standard.bool(forKey: helperShownKey), FullDiskAccess.granted else { return }
@@ -164,7 +157,7 @@ enum Permissions {
     /// the grant: macOS asks once per folder (Desktop) instead. So does someone new, whom the first run has told so, and in
     /// Luar whoever has seen the card and left it.
     static func ensureAccess(then run: @escaping @MainActor () -> Void) {
-        if Bundle.main.bundleIdentifier == nil || AppIdentity.isRehearsal || AppCopy.current == .preview || Look.akari && MochiSettings.isNewcomer || FullDiskAccess.granted
+        if Bundle.main.bundleIdentifier == nil || AppIdentity.isRehearsal || AppCopy.current == .preview || Look.paper && LuarSettings.isNewcomer || FullDiskAccess.granted
             || AppIdentity.current == .luar && UserDefaults.standard.bool(forKey: shownKey) { run() } else { card.show(then: run) }
     }
 
@@ -194,21 +187,7 @@ private final class AccessCard: NSObject, NSWindowDelegate {
     private var hadAccess = false
     /// Luar: "Not now" is an answer to the card, not to the session. It starts, macOS asks about its folder by itself, and
     /// the card isn't shown again. Today's look drops the session.
-    private var goesOn = AppIdentity.current == .luar && Look.akari
-
-    /// Why macOS asks, when it isn't the first time (the new look's card).
-    private var why: String?
-
-    func showAlone(_ why: String) {
-        self.why = why
-        show()
-        if AppIdentity.isRehearsal {   // where nobody sees it, and not for long
-            window?.setFrameOrigin(NSPoint(x: -6000, y: -4000))
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in MainActor.assumeIsolated { self?.window?.close() } }
-        }
-        if let window { NSApp.runModal(for: window) }
-        self.why = nil
-    }
+    private var goesOn = AppIdentity.current == .luar && Look.paper
 
     func show(then run: (@MainActor () -> Void)? = nil) {
         if let run { waiting.append(run) }
@@ -218,8 +197,8 @@ private final class AccessCard: NSObject, NSWindowDelegate {
         model.granted = false
         hadAccess = FullDiskAccess.granted
         let window: NSWindow
-        if Look.akari {
-            let p = AccessPaper(why, open: { Self.openSettings() }, microphone: { [weak self] in Microphone.requestOrOpen { self?.paper?.micGranted = Microphone.granted } },
+        if Look.paper {
+            let p = AccessPaper(open: { Self.openSettings() }, microphone: { [weak self] in Microphone.requestOrOpen { self?.paper?.micGranted = Microphone.granted } },
                                 dismiss: { [weak self] in self?.window?.close() })
             p.micGranted = Microphone.granted
             window = NSWindow(contentRect: p.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -351,7 +330,7 @@ private struct AccessCardView: View {
             .padding(.vertical, DT.Space.s4)
             .background(card.fill(DT.color(DT.panel)))
             .overlay(card.strokeBorder(DT.color(DT.line), lineWidth: DT.Space.hairline))
-            // Optional: Claude's voice input needs the microphone, and macOS asks Mochi for it.
+            // Optional: Claude's voice input needs the microphone, and macOS asks Luar for it.
             HStack(spacing: DT.Space.s8) {
                 Image(systemName: model.micGranted ? "checkmark" : "mic")
                     .foregroundStyle(DT.color(model.micGranted ? DT.ok : DT.muted))

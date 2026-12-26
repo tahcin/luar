@@ -1,7 +1,7 @@
 //
 //  KittyPlaceholderBidiTests.swift
 //
-//  Mochi patch (kitty-placeholder-bidi): a Kitty Unicode placeholder cell
+//  Luar patch (kitty-placeholder-bidi): a Kitty Unicode placeholder cell
 //  (U+10EEEE) carries its image row and column as combining marks. From row 53
 //  on those marks are Hebrew, Arabic and Syriac points; they must not make the
 //  row right-to-left, which drew the lower part of tall pictures mirrored.

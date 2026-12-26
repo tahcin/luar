@@ -1,4 +1,4 @@
-#if DEBUG && !MOCHI_LEAN
+#if DEBUG && !LUAR_LEAN
 import AppKit
 
 /// `--component-png panel x.png --empty --where bare --check-empty`: a page with nothing on it has its drawing in one place,

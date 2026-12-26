@@ -13,7 +13,7 @@ import AppKit
 final class SessionTurns {
     static let shared = SessionTurns()
     /// `object` is the session's UUID. On the main queue.
-    static let didChange = Notification.Name("MochiSessionTurnChanged")
+    static let didChange = Notification.Name("LuarSessionTurnChanged")
 
     struct File: Equatable {
         /// Absolute.

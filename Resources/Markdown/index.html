@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <!-- Offline: this page can't reach the network. Relative images and links resolve against a <base>
-     render.js adds once these files have loaded (mochi-doc:// = the Markdown file's folder, served
-     by Mochi). Web images are placeholders; after a click on "Load images" they come through mochi-img:,
-     which Mochi answers (or refuses) itself, https only (WebImages in MarkdownView.swift). Inline scripts
-     are blocked, so raw HTML in a document can't run code; Mochi's own code is the two files below. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; font-src file:; img-src file: mochi-doc: mochi-img: data:; media-src mochi-doc:; base-uri mochi-doc:; form-action 'none'">
+     render.js adds once these files have loaded (luar-doc:// = the Markdown file's folder, served
+     by Luar). Web images are placeholders; after a click on "Load images" they come through luar-img:,
+     which Luar answers (or refuses) itself, https only (WebImages in MarkdownView.swift). Inline scripts
+     are blocked, so raw HTML in a document can't run code; Luar's own code is the two files below. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'; font-src file:; img-src file: luar-doc: luar-img: data:; media-src luar-doc:; base-uri luar-doc:; form-action 'none'">
 <link rel="stylesheet" href="markdown.css">
-<!-- Only speaks when Mochi has set data-look="akari" on <html>, before anything here is read. -->
-<link rel="stylesheet" href="akari.css">
+<!-- Only speaks when Luar has set data-look="paper" on <html>, before anything here is read. -->
+<link rel="stylesheet" href="paper.css">
 <script src="markdown-it.min.js"></script>
 <script src="markdown-it-task-lists.min.js"></script>
 <script src="highlight.min.js"></script>

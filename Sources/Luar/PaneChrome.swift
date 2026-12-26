@@ -198,7 +198,7 @@ struct PaneWidth: Equatable {
     override func layout() {
         super.layout()
         let w = bounds.width, fits = PaneWidth(w), b = DT.Size.iconButton, mid = PaneMeasure.head / 2
-        unfold.isHidden = !place.unfold
+        unfold.isHidden = !place.unfold && !unfolds
         var x = PaneMeasure.side
         if place.unfold { unfold.frame = NSRect(x: x, y: (mid - b / 2).rounded(), width: b, height: b); x += b + DT.Space.s12 }
         lantern?.frame = NSRect(x: x, y: 0, width: Self.lantern, height: Self.lantern + Self.cord)
@@ -264,21 +264,23 @@ struct PaneWidth: Equatable {
     }
     override func viewWillDraw() { super.viewWillDraw(); syncBand() }
 
+    /// The button is on its way back to the sidebar.
+    private var unfolds = false
     /// Where the name began before the way back to the sidebar came or went beside it.
     private var stood: CGFloat?
 
     /// `dw` wider a moment ago: the tools and the ground come along with the pane's right edge. The lantern and the name make
     /// room for the button that unfolds the sidebar, or take its room, on the way.
-    func glide(_ dw: CGFloat, over time: TimeInterval, key: String) {
+    func glide(_ dw: CGFloat, riding: CGFloat = 0, over time: TimeInterval, key: String) {
         layoutSubtreeIfNeeded()
         syncBand()
         if let x = stood {
             stood = nil
             for v in [lantern, mark, who] as [NSView?] { if let l = v?.layer { MMotion.shift(l, "position.x", by: x - who.frame.minX, over: time, key: key) } }
-            if place.unfold { unfold.isHidden = true; MMotion.showAfter(unfold) } else {
-                unfold.isHidden = false
-                MMotion.disappear(unfold, duration: DT.Motion.fast) { [weak self] in if let self { self.unfold.isHidden = !self.place.unfold } }
-            }
+            if StageCorner.trip != nil {
+                unfold.isHidden = false; unfolds = true
+                StageCorner.travel(unfold, riding: riding, sheet: riding, over: time, key: key) { [weak self] in if let self { self.unfolds = false; self.unfold.isHidden = !self.place.unfold } }
+            } else if place.unfold { unfold.isHidden = true; MMotion.showAfter(unfold) }
         }
         if let l = tools.layer { MMotion.shift(l, "position.x", by: dw, over: time, key: key) }
         MMotion.shift(band, "bounds.size.width", by: dw, over: time, key: key)

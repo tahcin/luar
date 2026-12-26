@@ -1,7 +1,7 @@
 import AppKit
 import CoreText
 
-// Akari's words and quiet facts (docs/redesign/prototype/ui.css): text placed on the prototype's line heights, tags,
+// Luar's words and quiet facts (docs/redesign/prototype/ui.css): text placed on the prototype's line heights, tags,
 // pills, links, counts of changed lines, property rows, ticked bars, code, and the ghost of what will be here.
 //
 //   MWords("Claude is working 2m 14s", font: DT.voice(), color: DT.ink)      any text; wraps at `maxWidth`
@@ -14,14 +14,14 @@ import CoreText
 /// its lines differently; this one puts them where the prototype does.
 @MainActor final class MWords: NSView {
     var text: String { didSet { if text != oldValue { changed() } } }
-    var font: NSFont { didSet { changed() } }
-    var color: NSColor { didSet { needsDisplay = true } }
+    var font: NSFont { didSet { if font != oldValue { changed() } } }
+    var color: NSColor { didSet { if color != oldValue { needsDisplay = true } } }
     var align: NSTextAlignment
     /// The line's height, when it isn't its size's own.
     var line: CGFloat?
-    /// Wraps at this width; nil: one line.
-    var maxWidth: CGFloat? { didSet { changed() } }
-    var maxLines = 0 { didSet { changed() } }
+    /// Wraps at this width; nil: one line. (Asked for its size it is told the width again and again: only another one counts.)
+    var maxWidth: CGFloat? { didSet { if maxWidth != oldValue { changed() } } }
+    var maxLines = 0 { didSet { if maxLines != oldValue { changed() } } }
     var overflow: MDraw.Overflow = .dots
     /// Breaks so that the lines are about equally long (the sentence of an empty state).
     let balanced: Bool
@@ -89,7 +89,7 @@ import CoreText
     override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
     override func accessibilityValue() -> Any? { text }
 
-    /// How things stand, said by Akari itself, in serif. Never a name.
+    /// How things stand, said by Luar itself, in serif. Never a name.
     static func voice(_ text: String) -> MWords { MWords(text, font: DT.voice(), line: 18) }
 }
 
@@ -126,7 +126,7 @@ import CoreText
         let under: NSColor? = isHovered || isPressed ? DT.ink : shy ? nil : DT.ink4
         if let under { ink(under).setFill(); NSRect(x: 0, y: base + 3, width: w, height: 1).fill() }
     }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    override func resetCursorRects() { if !isShutAway { addCursorRect(bounds, cursor: .pointingHand) } }
 }
 
 // MARK: - Changed lines
@@ -321,7 +321,7 @@ import CoreText
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true; text.needsDisplay = true }
 
     private final class Text: NSTextView {
-        static let kind = NSAttributedString.Key("mochi.code.kind")
+        static let kind = NSAttributedString.Key("luar.code.kind")
         convenience init() {
             let s = NSTextStorage(), l = NSLayoutManager(), c = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
             s.addLayoutManager(l); l.addTextContainer(c)

@@ -454,7 +454,7 @@ final class RunLog {
 
     /// Finds the day's transcripts and keeps each one's commands. Used from `queue`.
     final class Worker: @unchecked Sendable {
-        static let queue = DispatchQueue(label: "mochi.runlog", qos: .utility)
+        static let queue = DispatchQueue(label: "luar.runlog", qos: .utility)
         private let dirs: [String]
         private let since: Date
         private var files: [String: RunLogFile] = [:]

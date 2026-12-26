@@ -4,7 +4,7 @@ import AppKit
 // The pictures and the short film in the readme: the app's own window, off screen, with a made-up day in it.
 // scripts/public/pictures.sh runs it.
 //
-//   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> <app> --component-png readme <folder> --debug-control --samples <json> [--light] [--film]
+//   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> <app> --component-png readme <folder> --debug-control --samples <json> [--light] [--film]
 //
 // Two accounts, work and private life: that is what several accounts are for.
 @MainActor enum ReadmePictures {
@@ -15,8 +15,8 @@ import AppKit
 
     static func run(to folder: String, _ args: [String]) -> Never {
         let films = args.contains("--film"), light = args.contains("--light"), look = light ? "light" : "dark"
-        guard Look.akari, MainWindowController.isTestInstance, !AppCopy.isInstalled, let i = args.firstIndex(of: "--samples"), i + 1 < args.count, let data = FileManager.default.contents(atPath: args[i + 1]),
-              let all = try? JSONDecoder().decode([Sample].self, from: data) else { print("needs MOCHI_LOOK=akari, --debug-control and --samples <json>"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance, !AppCopy.isInstalled, let i = args.firstIndex(of: "--samples"), i + 1 < args.count, let data = FileManager.default.contents(atPath: args[i + 1]),
+              let all = try? JSONDecoder().decode([Sample].self, from: data) else { print("needs LUAR_LOOK=paper, --debug-control and --samples <json>"); exit(2) }
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -27,7 +27,7 @@ import AppKit
         SwiftTermCore.useMetal = false   // the window server can't photograph a Metal layer of a window off every screen
         let panel = PanelSample(state: "working", busy: false, empty: false)
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -5000, y: -5000, width: films ? 1120 : 1440, height: films ? 700 : 900), display: false)
@@ -63,14 +63,14 @@ import AppKit
         }
         guard let first = ids["work"], let second = ids["asks"] else { print("the samples need a \"work\" and an \"asks\""); exit(2) }
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-        func show(_ id: UUID) { wc.tabs.select(id); day.selected = id; akari.sample = day; wc.sync(); wc.pane.sidePanel.setContext(panel.context) }
+        func show(_ id: UUID) { wc.tabs.select(id); day.selected = id; desk.sample = day; wc.sync(); wc.pane.sidePanel.setContext(panel.context) }
         func face(_ id: UUID, _ change: (inout SideSession) -> Void) {
             if let i = day.sessions.firstIndex(where: { $0.face.id == id }) { change(&day.sessions[i]) }
             day.wantsYou = SessionFace.wantingYou(day.sessions.map(\.face))
         }
         wc.isOpen = true
         w.orderFrontRegardless()
-        akari.change(glides: false) { $0.panelWanted = !films; $0.panelAsked = !films }
+        desk.change(glides: false) { $0.panelWanted = !films; $0.panelAsked = !films }
         show(first)
         wait(3.5)
         for p in wc.stage.panes { p.blocksOverlay.isHidden = true }
@@ -84,7 +84,7 @@ import AppKit
 
         var ok = true
         if !films {
-            akari.sidebar.reveal()
+            desk.sidebar.reveal()
             wc.pane.sidePanel.setContext(panel.context)
             w.contentView?.layoutSubtreeIfNeeded()
             wait(0.4)
@@ -94,14 +94,14 @@ import AppKit
             try? FileManager.default.removeItem(atPath: frames)
             try? FileManager.default.createDirectory(atPath: frames, withIntermediateDirectories: true)
             face(second) { $0.face.state = .working; $0.face.line = "Reading the test"; $0.unseen = false }
-            akari.sample = day
+            desk.sample = day
             wait(0.6)
             let film = Recorder(w, frames)
             // Two are at work. One of them needs an answer: its lantern lights up. Inbox puts it first; there it is.
             let steps: [(Double, () -> Void)] = [
-                (1.2, { face(first) { $0.face.line = "Running the tests"; $0.face.beats += 1 }; akari.sample = day }),
-                (1.4, { face(second) { $0.face.state = .needs; $0.face.line = "Wants to run the browser tests"; $0.face.word = "Needs you"; $0.unseen = true }; akari.sample = day }),
-                (1.8, { akari.sidebar.top.views.selectedIndex = 1; akari.sidebar.top.onStyle?(.inbox) }),
+                (1.2, { face(first) { $0.face.line = "Running the tests"; $0.face.beats += 1 }; desk.sample = day }),
+                (1.4, { face(second) { $0.face.state = .needs; $0.face.line = "Wants to run the browser tests"; $0.face.word = "Needs you"; $0.unseen = true }; desk.sample = day }),
+                (1.8, { desk.sidebar.top.views.selectedIndex = 1; desk.sidebar.top.onStyle?(.inbox) }),
                 (1.5, { face(second) { $0.unseen = false }; show(second) }),
                 (2.6, {}),
             ]

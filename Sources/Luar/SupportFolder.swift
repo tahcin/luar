@@ -1,6 +1,6 @@
 import Foundation
 
-/// V15 (spec 9b.8): Mochi's data folder (~/Library/Application Support/Mochi) stays small. What's in it
+/// V15 (spec 9b.8): Luar's data folder (~/Library/Application Support/Luar) stays small. What's in it
 /// and its cap:
 /// - activity.sqlite (+ -wal): the Activity index, checkpointed after every pass, WAL ≤ 1 MB, 16 MB cap
 ///   (ActivityIndex.maintainDisk);
@@ -9,7 +9,7 @@ import Foundation
 /// - tabs.json, shell/ (shell integration scripts), sockets: a few KB.
 enum SupportFolder {
     static let logLimit = 1 << 20
-    private static let queue = DispatchQueue(label: "mochi.support.maintain", qos: .utility)
+    private static let queue = DispatchQueue(label: "luar.support.maintain", qos: .utility)
     nonisolated(unsafe) private static var lastRun = Date.distantPast
 
     /// Rides on passes that already run (launch, counting tokens); at most hourly, off main.

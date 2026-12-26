@@ -37,8 +37,8 @@ The checks use folders of their own, never your sessions or accounts. [ARCHITECT
 - Colours, sizes and times come from `DesignTokens*.swift`, buttons and rows from `Components*.swift`.
 - Luar never types into a session, changes a file or goes online unasked. A new connection has to be written into [PRIVACY.md](PRIVACY.md).
 
-## Names in the code
+## Comments in the code
 
-The app had other names while I made it. "Mochi" (`MochiSettings`, `MOCHI_*`, `mochi-ptyd`, `mochi-status`) and "Akari" (the look) both mean Luar. Comments also point to notes and plans that aren't in this repository.
+Some point to notes and plans that aren't in this repository.
 
 What you contribute comes under the [MIT licence](LICENSE).

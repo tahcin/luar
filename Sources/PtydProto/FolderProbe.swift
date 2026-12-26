@@ -2,8 +2,8 @@ import Darwin
 import Foundation
 
 /// Whether macOS lets this process, and what it starts, read a folder (Bug: every tab failing in ~/Desktop
-/// with "Operation not permitted" while Full Disk Access was on). Used by Mochi before it starts a session
-/// and by the helper, which macOS judges by itself once the Mochi that started it is gone.
+/// with "Operation not permitted" while Full Disk Access was on). Used by Luar before it starts a session
+/// and by the helper, which macOS judges by itself once the Luar that started it is gone.
 public enum FolderProbe {
     public enum Verdict: String, Sendable { case ok, blocked, other }
 

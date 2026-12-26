@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftTerm
 
-/// The Mochi Terminal window (spec 4, 5, 7): sidebar of open tabs | header + terminal stage.
+/// The Luar Terminal window (spec 4, 5, 7): sidebar of open tabs | header + terminal stage.
 ///
 /// Performance rules from spec 6a shape the structure: no blur or vibrancy, no animations, and only
 /// the terminal views shown in the stage's panes (1–4, R8) are ever in the window. Every other core is
@@ -23,7 +23,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
 
     let tabs = TabsModel()
-    /// Live sessions: Mochi's tabs joined with every account's sessions/*.json (spec 5.2).
+    /// Live sessions: Luar's tabs joined with every account's sessions/*.json (spec 5.2).
     let sessions = SessionStore()
     let store: Store
     let root = RootViewController()
@@ -31,9 +31,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     let sidebar: SidebarController
     let pane = SessionPaneController()
     let sidebarItem: NSSplitViewItem
-    /// The new look's window (MainWindowAkari.swift); nil in the old one. `split`, `sidebar`'s view and `pane`'s are then
-    /// never used: AkariFrame holds the stage and the side panel itself.
-    private(set) var akari: AkariWindow?
+    /// What lies on the window's desk, and where (WindowDesk.swift); nil in the old look. `split`, `sidebar`'s view and `pane`'s are then
+    /// never used: SheetFrame holds the stage and the side panel itself.
+    private(set) var desk: WindowDesk?
     /// The ⌘K launcher's content while its sheet is open (Launcher.swift's sheet-ready LauncherContent).
     var launcher: LauncherContent?
     /// V3: the one open sheet (Settings, Accounts, Activity, Usage, New project, the launcher). The terminals
@@ -68,7 +68,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         sidebar = SidebarController(store: store, sessions: sessions, tabs: tabs)
         sidebarItem = NSSplitViewItem(viewController: sidebar)
         BenchProbe.mark("window.init.sidebar")
-        let window = MochiWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
+        let window = LuarWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                  backing: .buffered, defer: true)
         super.init(window: window)
@@ -84,9 +84,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         window.backgroundColor = DT.look(DT.bg, DT.desk)
         window.minSize = NSSize(width: 760, height: 480)
         window.delegate = self
-        // R5: one 52 pt title bar: the lights centre on the header row's line (MochiWindow).
-        window.trafficLightLine = DT.look(DT.Size.headerBar / 2, AkariTopRow.line)
-        if Look.akari { window.trafficLightX = DT.Space.s12 }
+        // R5: one 52 pt title bar: the lights centre on the header row's line (LuarWindow).
+        window.trafficLightLine = DT.look(DT.Size.headerBar / 2, SideTopRow.line)
+        if Look.paper { window.trafficLightX = DT.Space.s12 }
 
         // A plain item, not `sidebarWithViewController`: sidebar items get a vibrancy material
         // (and on newer macOS a floating glass panel), which spec 6a rules out.
@@ -103,19 +103,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         split.addSplitViewItem(paneItem)
 
         root.view.frame = NSRect(x: 0, y: 0, width: 1280, height: 820)
-        if Look.akari { root.addChild(pane.sidePanel) } else { root.embed(split) }
+        if Look.paper { root.addChild(pane.sidePanel) } else { root.embed(split) }
         // R5: the sidebar toggle sits right after the traffic lights, over the sidebar's empty top row or,
         // collapsed, at the start of the header; always on screen so a hidden sidebar has a way back
         // (review r5 finding 15). Positioned in alignToTrafficLights.
         sidebarToggle.onClick = { [weak self] in self?.toggleSidebarPane(nil) }
-        if !Look.akari { root.view.addSubview(sidebarToggle) }
+        if !Look.paper { root.view.addSubview(sidebarToggle) }
         BenchProbe.mark("window.init.views")
         root.onAppearanceChange = { [weak self] in self?.applyTheme() }
         window.contentViewController = root
         BenchProbe.mark("window.init.content")
         window.setContentSize(NSSize(width: 1280, height: 820))
         window.center()
-        window.setFrameAutosaveName("MochiTerminalWindow")
+        window.setFrameAutosaveName("LuarWindow")
         BenchProbe.mark("window.init.window")
 
         // Synchronous on purpose: a selection must attach the new pane in the click's own turn, or the
@@ -158,27 +158,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
         setUpSidePanel()
         // Settings › terminal font size, and ⌘+/⌘− from anywhere, restyle every tab.
-        fontWatch = NotificationCenter.default.addObserver(forName: .mochiTerminalFontChanged, object: nil, queue: .main) { [weak self] _ in
+        fontWatch = NotificationCenter.default.addObserver(forName: .terminalFontChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyTheme() }
         }
         // V11 #19: Settings › interface text size restyles the whole window at once, not as things redraw.
-        textSizeWatch = NotificationCenter.default.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] n in
-            guard n.userInfo?["key"] as? String == MochiSettings.Key.uiTextSize.rawValue else { return }
+        textSizeWatch = NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] n in
+            guard n.userInfo?["key"] as? String == LuarSettings.Key.uiTextSize.rawValue else { return }
             MainActor.assumeIsolated { self?.applyTextSize() }
         }
         pane.sidePanel.setVisible(pane.panelOnScreen)
         pane.onPanelShownChange = { [weak self] in self?.refreshPanelTabs(); self?.updateInspector() }
-        answersWatch = NotificationCenter.default.addObserver(forName: .mochiRenderedAnswersChanged, object: nil, queue: .main) { [weak self] _ in
+        answersWatch = NotificationCenter.default.addObserver(forName: .renderedAnswersChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshPanelTabs() }
         }
         // The Settings switch turned rendered answers back on: follow the selected session again.
-        answersSettingWatch = NotificationCenter.default.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] n in
-            guard n.userInfo?["key"] as? String == MochiSettings.renderedAnswersKey else { return }
+        answersSettingWatch = NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] n in
+            guard n.userInfo?["key"] as? String == LuarSettings.renderedAnswersKey else { return }
             MainActor.assumeIsolated { self?.followRenderedAnswers() }
         }
-        if Look.akari {
-            let a = AkariWindow(self)
-            akari = a
+        if Look.paper {
+            let a = WindowDesk(self)
+            desk = a
             pane.sidePanel.onWiden = { [weak self] in if let self { self.setPanelWide(!self.panelWide) } }
             a.frame.frame = root.view.bounds
             a.frame.autoresizingMask = [.width, .height]
@@ -188,7 +188,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         attention = AttentionCenter(tabs: tabs, sessions: sessions)
         attention.watch(window: window)
         attention.onOpenTab = { [weak self] id in self?.present(); self?.select(id) }
-        attention.sidebarOrder = { [weak self] in self?.akari?.sidebar.order ?? self?.sidebar.orderedTabIds ?? [] }
+        attention.sidebarOrder = { [weak self] in self?.desk?.sidebar.order ?? self?.sidebar.orderedTabIds ?? [] }
         BenchProbe.mark("window.init.attention")
         // Usage moves the limit banner; Store publishes it rarely (minutes apart).
         usageWatch = store.$usage.receive(on: RunLoop.main).sink { [weak self] _ in
@@ -224,12 +224,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     private var answersSettingWatch: NSObjectProtocol?
     private var textSizeWatch: NSObjectProtocol?
     /// The UI text scale the window's labels were made at (`applyTextSize`).
-    private var textScale = MochiSettings.uiTextSize.scale
+    private var textScale = LuarSettings.uiTextSize.scale
     /// Background sessions opened in a tab here (`claude attach`): job id → tab, so a second click selects it.
     private var attachedTabs: [String: UUID] = [:]
     let sidebarToggle = MIconButton("sidebar.left", label: "Sidebar (⌃⌘S)")
 
-    /// A test instance (`--debug-control`): it never activates Mochi or takes the key window while
+    /// A test instance (`--debug-control`): it never activates Luar or takes the key window while
     /// another app is frontmost, so it can't catch keystrokes the person is typing elsewhere.
     static let isTestInstance = CommandLine.arguments.contains("--debug-control")
     private var sessionWatch: AnyCancellable?
@@ -254,6 +254,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         isOpen = true
         if Self.isTestInstance || AppCopy.opensBehind, !NSApp.isActive {
             // Behind the person's windows, never key: nothing typed elsewhere can land here.
+            if LuarWindow.aside { window.setFrameOrigin(NSPoint(x: -6000, y: -4000)) }
             window.orderBack(nil)
             BenchProbe.mark("window.ordered")
         } else {
@@ -263,9 +264,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
         }
         sync()
-        akari?.shown(true)
+        desk?.shown(true)
         alignToTrafficLights()
-        if (window as? MochiWindow)?.snapshotMode != true {
+        if (window as? LuarWindow)?.snapshotMode != true {
             SheetPrewarm.scheduleOnce()
             resumeAfterClosed()
             scheduleIdleWarmups()
@@ -275,7 +276,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     /// One-time costs that would otherwise land in the first ⌘K's frame (menu validation, the menu
     /// action's one-time setup, building the launcher): each runs in its own turn, starting once the
-    /// launch's deferred work has drained and only while Mochi's input has been quiet for half a
+    /// launch's deferred work has drained and only while Luar's input has been quiet for half a
     /// second, so none lands on a keystroke.
     private var idleWarmupsScheduled = false
     private func scheduleIdleWarmups() {
@@ -288,8 +289,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             { _ in BenchProbe.mark("warmup.menu"); SheetPrewarm.warmMenuValidation() },
             { BenchProbe.mark("warmup.launcher"); $0.prewarmLauncher() },
             // T3: the project home's content, built once like the launcher's (it shares its classes).
-            { wc in if Look.akari { Pages.prepare(wc, project: nil) } else { ProjectHome.prewarm() } },
-            { wc in Pages.prepare(wc, project: wc.akari?.sidebar.data.projects.first?.path) },
+            { wc in if Look.paper { Pages.prepare(wc, project: nil) } else { ProjectHome.prewarm() } },
+            { wc in Pages.prepare(wc, project: wc.desk?.sidebar.data.projects.first?.path) },
             { BenchProbe.mark("warmup.show"); $0.prewarmLauncherShow(); BenchProbe.mark("warmup.show.end") },
         ]
         // The launcher show focuses a text field: it waits for the text-input warm-up (SwiftTermCore), so
@@ -309,7 +310,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             }
         }
         // r3 speed: start once the launch's deferred work has drained (LaunchPhase), not at a fixed
-        // 2.5 s, and wait only for Mochi's own input (InputActivity), not the whole Mac's: a ⌘K in the
+        // 2.5 s, and wait only for Luar's own input (InputActivity), not the whole Mac's: a ⌘K in the
         // first seconds found none of this done (67–260 ms). Still one step per turn.
         LaunchPhase.onSettled { run(0, after: 0.1) }
     }
@@ -317,13 +318,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     func windowWillClose(_ notification: Notification) {
         // Closing hides; sessions keep running. Detach so nothing draws, and leave the dock.
         isOpen = false
-        akari?.shown(false)
+        desk?.shown(false)
         dismissLauncher(focus: false)
         dismissSheet()
         finishSlides()
         pane.detach()
         // (The preview keeps its Dock icon: with no menu bar item, that is the way back to its window.)
-        if (window as? MochiWindow)?.snapshotMode != true, AppCopy.current != .preview { NSApp.setActivationPolicy(.accessory) }
+        if (window as? LuarWindow)?.snapshotMode != true, AppCopy.current != .preview { NSApp.setActivationPolicy(.accessory) }
         releaseWhileClosed()
     }
 
@@ -334,7 +335,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// - the side panel stops (its current page's watchers, timers and web views; the other
     ///   built pages are dropped; `present()` turns it back on and its pages show their last state);
     /// - the prebuilt launcher (rebuilt on a quiet turn after the window comes back, before a ⌘K);
-    /// - after `spareGrace`, the spare login shell (no process of Mochi's waits while it's closed; a
+    /// - after `spareGrace`, the spare login shell (no process of Luar's waits while it's closed; a
     ///   quick close and reopen keeps it).
     /// Scrollback is never trimmed for this: it's the user's history (the governor trims it only on
     /// critical pressure). Also at launch when tabs come back with the window closed (AppDelegate).
@@ -355,8 +356,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.spareGrace, execute: work)
     }
 
-    /// How long a closed window keeps the spare shell (seconds). MOCHI_SPARE_GRACE: shorter, for Bench.
-    static let spareGrace: TimeInterval = ProcessInfo.processInfo.environment["MOCHI_SPARE_GRACE"].flatMap(Double.init) ?? 5 * 60
+    /// How long a closed window keeps the spare shell (seconds). LUAR_SPARE_GRACE: shorter, for Bench.
+    static let spareGrace: TimeInterval = ProcessInfo.processInfo.environment["LUAR_SPARE_GRACE"].flatMap(Double.init) ?? 5 * 60
     private var spareRelease: DispatchWorkItem?
 
     /// Back from `releaseWhileClosed`: the panel resumes and the spare and launcher come back in idle time.
@@ -395,7 +396,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     func windowDidBecomeKey(_ notification: Notification) {
         // The sidebar refreshes its ages itself on didBecomeKey (no timer, spec 6a).
-        if let akari { akari.sidebar.refreshAges(); PinnedProjects.refreshExistence() }
+        if let desk { desk.sidebar.refreshAges(); PinnedProjects.refreshExistence() }
         // Back from another app: the terminal takes the keyboard only if nothing else has it, so a field
         // you were typing in (Files filter, a rename, Preview's find bar) keeps its caret (finding 9).
         guard !hasOverlay, let window else { return }
@@ -403,11 +404,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         if fr == nil || fr === window || (fr as? NSView)?.isHiddenOrHasHiddenAncestor == true { tabs.selected?.core.focus() }
     }
 
-    func windowDidResignKey(_ notification: Notification) { akari?.sidebar.pointer(false) }
+    func windowDidResignKey(_ notification: Notification) { desk?.sidebar.pointer(false) }
     /// Covered all over, minimised or on another desktop: nothing is watched or timed for it.
     func windowDidChangeOcclusionState(_ notification: Notification) {
-        guard let akari, let window, isOpen else { return }
-        akari.shown(window.occlusionState.contains(.visible) || Self.isTestInstance)
+        guard let desk, let window, isOpen else { return }
+        desk.shown(window.occlusionState.contains(.visible) || Self.isTestInstance)
     }
 
     // In step with macOS's own movement: from its first moment there are no lights, and on the way back their place is free.
@@ -421,14 +422,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     private func watchTitleBar(_ on: Bool) {
         titleBarWatch.forEach(NotificationCenter.default.removeObserver)
         titleBarWatch = []
-        akari?.sidebar.covered = 0
-        guard on, akari != nil else { return }
+        desk?.sidebar.covered = 0
+        guard on, desk != nil else { return }
         for n in [NSWindow.didMoveNotification, NSWindow.didResizeNotification, NSWindow.didChangeOcclusionStateNotification] {
             titleBarWatch.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { [weak self] note in
                 MainActor.assumeIsolated {
                     guard let self, let mine = self.window, let bar = mine.standardWindowButton(.closeButton)?.window, bar !== mine, note.object as? NSWindow === bar else { return }
                     let over = bar.isVisible && bar.occlusionState.contains(.visible) ? mine.frame.maxY - bar.frame.minY : 0
-                    self.akari?.sidebar.covered = max(0, min(over, 80)).rounded()
+                    self.desk?.sidebar.covered = max(0, min(over, 80)).rounded()
                 }
             })
         }
@@ -437,7 +438,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     func windowDidEnterFullScreen(_ notification: Notification) { lightsGone = true; watchTitleBar(true); alignToTrafficLights() }
     func windowDidExitFullScreen(_ notification: Notification) {
         lightsGone = false
-        (window as? MochiWindow)?.layoutTrafficLights()
+        (window as? LuarWindow)?.layoutTrafficLights()
         alignToTrafficLights()
     }
 
@@ -467,7 +468,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// Stage `willAttach`: whatever changes the stage's size for the incoming session goes in now, between
     /// the outgoing terminal's detach and the incoming one's attach.
     func applyBeforeAttach() {
-        if let akari { akari.beforeAttach(); return }
+        if let desk { desk.beforeAttach(); return }
         var relayout = pendingRelayout
         pendingRelayout = false
         if let w = pendingPanelWidth {
@@ -487,7 +488,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     func sync() {
         scheduleRestoreSave()
-        if let akari { syncAkari(akari); return }
+        if let desk { syncDesk(desk); return }
         let tab = tabs.selected
         let now = Synced(selection: tabs.selectedID, tabIDs: tabs.tabs.map(\.id), accountId: tab?.account?.id,
                          cwd: tab?.cwd, isClaude: tab?.isClaude ?? false)
@@ -522,7 +523,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     /// The new look: the sidebar, the panes' headers and the panel follow the data spine by themselves; from the tabs they
     /// need only which session is selected and what is open.
-    private func syncAkari(_ akari: AkariWindow) {
+    private func syncDesk(_ desk: WindowDesk) {
         let tab = tabs.selected
         let now = Synced(selection: tabs.selectedID, tabIDs: tabs.tabs.map(\.id), accountId: tab?.account?.id, cwd: tab?.cwd, isClaude: tab?.isClaude ?? false)
         let was = synced
@@ -532,9 +533,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             MAsk.sessionChanged()
             if let id = now.selection { _ = pane.sidePanel.willSwitch(to: id) }
         }
-        akari.beforeSync()
+        desk.beforeSync()
         pane.stage.apply(tabs: tabs, attached: isOpen)
-        akari.afterSync()
+        desk.afterSync()
         scheduleGitTrack()
         if was != now { updateInspector() }
         scheduleTitle()
@@ -585,7 +586,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.titlePending = false
-                let title = Look.akari ? self.tabs.selectedID.map { Commands.name($0, self) } ?? self.akari?.page?.title ?? AppName.shown
+                let title = Look.paper ? self.tabs.selectedID.map { Commands.name($0, self) } ?? self.desk?.page?.title ?? AppName.shown
                     : self.tabs.selected.map { "\($0.shownTitle) — \(AppName.shown)" } ?? AppName.shown
                 guard let window = self.window, window.title != title else { return }
                 self.titleSetAt = CACurrentMediaTime()
@@ -594,16 +595,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         }
     }
 
-    /// The traffic lights sit on the header row's line (MochiWindow.trafficLightLine); the sidebar's top
+    /// The traffic lights sit on the header row's line (LuarWindow.trafficLightLine); the sidebar's top
     /// row centres on them, the sidebar toggle follows them, and the header's crumb starts after the toggle
     /// when the sidebar is collapsed.
     func alignToTrafficLights() {
         guard let window else { return }
-        (window as? MochiWindow)?.layoutTrafficLights()
-        if let akari {
+        (window as? LuarWindow)?.layoutTrafficLights()
+        if let desk {
             // In full screen there are none, and what follows them takes their place.
-            let end = lightsGone ? nil : window.standardWindowButton(.zoomButton).map { b in root.view.convert(b.bounds, from: b).midX + MochiWindow.lightSize / 2 }
-            akari.sidebar.setLights(end: end, animated: true)
+            let end = lightsGone ? nil : window.standardWindowButton(.zoomButton).map { b in root.view.convert(b.bounds, from: b).midX + LuarWindow.lightSize / 2 }
+            desk.sidebar.setLights(end: end, animated: true)
             return
         }
         let s = DT.Size.iconButton
@@ -631,7 +632,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// keep their measured layout. So labels on the type scale get the same style at the new scale, then the
     /// whole window re-measures, lays out and redraws once. Pages and sheets built later use the new scale.
     private func applyTextSize() {
-        let new = MochiSettings.uiTextSize.scale, old = textScale
+        let new = LuarSettings.uiTextSize.scale, old = textScale
         guard new != old, let root = window?.contentView else { return }
         textScale = new
         let styles: [DT.TextStyle] = [.caption, .footnote, .body, .headline, .title]
@@ -643,7 +644,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             return size == font.pointSize ? nil : NSFont(descriptor: font.fontDescriptor, size: size)
         }
         func walk(_ v: NSView) {
-            if v is MochiTerminalView { return }   // the terminal has its own size
+            if v is LuarTerminalView { return }   // the terminal has its own size
             if let f = v as? NSTextField, let font = f.font, let next = restyle(font) { f.font = next }
             v.invalidateIntrinsicContentSize()
             v.needsLayout = true
@@ -651,7 +652,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             v.subviews.forEach(walk)
         }
         walk(root)
-        if let akari { akari.sidebar.restyle(); return }
+        if let desk { desk.sidebar.restyle(); return }
         sidebar.reload()
         pane.header.update(tabs.selected, split: pane.stage.panes.count > 1)
         updateBanner()
@@ -661,7 +662,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     func select(_ id: UUID) {
         BenchProbe.mark("select.begin")
-        if Look.akari { MAsk.sessionChanged() }
+        if Look.paper { MAsk.sessionChanged() }
         dismissSheet()
         dismissLauncher(focus: false)
         tabs.select(id)
@@ -706,7 +707,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         dismissSheet()
         // A project's page is where the person is, whatever session was open before it (its button says "New shell here (⌘T)").
         var here: String?
-        if Look.akari, case .project(let p)? = akari?.page?.place { here = p }
+        if Look.paper, case .project(let p)? = desk?.page?.place { here = p }
         let cwd = folder ?? here ?? tabs.selected?.cwd ?? Paths.home.path
         Permissions.ensureAccess(to: cwd) { [weak self] in
             guard let self else { return }
@@ -751,11 +752,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             }
             return
         }
-        if let akari {
-            Ask.beforeClosing(tab, from: view, in: window) { [weak akari] in akari?.close([id]) }
+        if let desk {
+            Ask.beforeClosing(tab, from: view, in: window) { [weak desk] in desk?.close([id]) }
             return
         }
-        guard MochiSettings.warnBeforeClosingBusy, let busy = CloseCheck.busy(tab) else { close(id); return }
+        guard LuarSettings.warnBeforeClosingBusy, let busy = CloseCheck.busy(tab) else { close(id); return }
         let alert = NSAlert()
         alert.messageText = "Close “\(tab.displayTitle)”?"
         alert.informativeText = CloseCheck.message(busy)
@@ -828,7 +829,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     /// Claude sessions that would die with the app. The quit check uses this.
     var workingCount: Int { tabs.tabs.filter(\.isWorking).count }
-    /// Working sessions that end if Mochi quits: in-process ones (M6 helper sessions keep running).
+    /// Working sessions that end if Luar quits: in-process ones (M6 helper sessions keep running).
     var workingInProcessCount: Int { tabs.tabs.filter { $0.isWorking && !TabRestore.inHelper($0, self) }.count }
 
     // MARK: State of the window's other parts (SheetHost, MainWindowSlides, MainWindowActions)
@@ -852,7 +853,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 
     // MARK: Background sessions (spec 9c.2 point 3)
 
-    /// A background session (spec 9c.2 point 3) opens fully interactive in a Mochi tab running
+    /// A background session (spec 9c.2 point 3) opens fully interactive in a Luar tab running
     /// `claude attach <id>` under its account. Closing the tab only detaches: the session keeps running
     /// (checked: SIGHUP to the attach client leaves the background session working).
     func attachBackground(_ o: OutsideSession) {
@@ -887,10 +888,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
 /// at the top of a 28 pt title bar; this makes the title-bar container as tall as the header and centres the
 /// buttons in it (what Electron's `trafficLightPosition` does). AppKit lays the title bar out again on
 /// resizes, title changes, key changes and full screen; the buttons' frame-change notifications put them back.
-final class MochiWindow: NSWindow {
+final class LuarWindow: NSWindow {
     var snapshotMode = false
+    /// LUAR_TEST_ASIDE=1: a test copy's window stands off the screen, not only behind the others.
+    static let aside = MainWindowController.isTestInstance && ProcessInfo.processInfo.environment["LUAR_TEST_ASIDE"] != nil
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
-        snapshotMode ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+        snapshotMode || Self.aside ? frameRect : super.constrainFrameRect(frameRect, to: screen)
     }
     override var isKeyWindow: Bool { snapshotMode || super.isKeyWindow }
     override var isMainWindow: Bool { snapshotMode || super.isMainWindow }

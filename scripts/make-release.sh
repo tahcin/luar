@@ -77,7 +77,7 @@ if [[ -f scripts/public-copy.sh ]] && (( ! ONLYTRY )); then
 fi
 
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$2" 2>/dev/null }
-PLIST=Info.plist; [[ -f scripts/luar/Info.plist ]] && PLIST=scripts/luar/Info.plist
+PLIST=Info.plist
 VERSION=$(sed -n 1p VERSION) BUILD=$(sed -n 2p VERSION)
 [[ $VERSION =~ '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' && $BUILD =~ '^[0-9]+$' ]] || stop "VERSION should be a version and, on its second line, a number"
 SHORT=${VERSION%%-*}
@@ -107,11 +107,11 @@ if [[ -z $BIN ]]; then
   cp Sources/Luar/BuildStamp.swift $STAGE.stamp
   printf '/// When this copy was built; scripts/make-release.sh writes the time here. Built by hand it says so.\nlet buildStamp = "%s"\n' "$(TZ=UTC date '+%Y-%m-%d %H:%M') UTC" > Sources/Luar/BuildStamp.swift
   # The checks and sample pictures stay out of it.
-  swift build -c release -Xswiftc -DMOCHI_LEAN
-  BIN=$(swift build -c release -Xswiftc -DMOCHI_LEAN --show-bin-path)
+  swift build -c release -Xswiftc -DLUAR_LEAN
+  BIN=$(swift build -c release -Xswiftc -DLUAR_LEAN --show-bin-path)
 fi
-MAIN=$BIN/Luar; [[ -x $MAIN ]] || MAIN=$BIN/Mochi
-for f in $MAIN $BIN/mochi-ptyd $BIN/mochi-status; do [[ -x $f ]] || stop "$f is not there"; done
+MAIN=$BIN/Luar
+for f in $MAIN $BIN/luar-ptyd $BIN/luar-status; do [[ -x $f ]] || stop "$f is not there"; done
 
 # What wasn't built here from a clean copy of the source is a trial, and says so in its name, its notes and its version.
 TRIAL_ONLY=""
@@ -122,13 +122,13 @@ FILE="$NAME-$VERSION"; [[ -n $TRIAL_ONLY ]] && FILE="$NAME-$VERSION-TRIAL"
 say "The app"
 APP="$STAGE/$NAME.app" C="$STAGE/$NAME.app/Contents"
 mkdir -p $C/MacOS $C/Helpers $C/Resources
-cp $MAIN $C/MacOS/$PROGRAM; cp $BIN/mochi-ptyd $C/Helpers/luar-ptyd; cp $BIN/mochi-status $C/Helpers/luar-status
+cp $MAIN $C/MacOS/$PROGRAM; cp $BIN/luar-ptyd $C/Helpers/luar-ptyd; cp $BIN/luar-status $C/Helpers/luar-status
 strip -x $C/MacOS/$PROGRAM $C/Helpers/luar-ptyd $C/Helpers/luar-status
 cp Info.plist $C/Info.plist
 set_key() { /usr/libexec/PlistBuddy -c "Set :$1 $2" $C/Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :$1 string $2" $C/Info.plist }
 set_key CFBundleShortVersionString $SHORT; set_key CFBundleVersion $BUILD; set_key LuarRelease $VERSION
 [[ -n $TRIAL_ONLY ]] && set_key LuarTrial "$TRIAL_ONLY"
-rsync -a --exclude 'AppIcon-*' --exclude .DS_Store Resources/ $C/Resources/
+rsync -a --exclude AppIcon --exclude .DS_Store Resources/ $C/Resources/
 scripts/export-appicon.sh --icns $C/Resources/AppIcon.icns >/dev/null
 cp LICENSE THIRD-PARTY.md PRIVACY.md scripts/allow-keep-awake.sh $C/Resources/
 xattr -cr $APP
@@ -215,7 +215,7 @@ if (( TRY )); then
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $TRIAL" $H/$NAME.app/Contents/Info.plist
   codesign --force --sign - --identifier $TRIAL $H/$NAME.app 2>/dev/null
   env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=$H/home CFFIXED_USER_HOME=$H/home TMPDIR=$H/ USER=$USER LANG=en_US.UTF-8 SHELL=/bin/zsh \
-    MOCHI_SUPPORT_DIR=$H/s MOCHI_CONTROL_SOCK=$H/c.sock $H/$NAME.app/Contents/MacOS/$PROGRAM --debug-control --no-menu-bar --terminal-window > $H/out.log 2>&1 &
+    LUAR_SUPPORT_DIR=$H/s LUAR_CONTROL_SOCK=$H/c.sock $H/$NAME.app/Contents/MacOS/$PROGRAM --debug-control --no-menu-bar --terminal-window > $H/out.log 2>&1 &
   COPY=$!
   ask() { printf "$1\n" | nc -U $H/c.sock }
   for i in {1..60}; do [[ -S $H/c.sock ]] && break; kill -0 $COPY 2>/dev/null || { cat $H/out.log; stop "it ended by itself"; }; sleep 0.5; done

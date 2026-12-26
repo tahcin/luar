@@ -8,18 +8,18 @@ import os
 // its working tree:
 //
 //     ~/code/app                       the repository (its main work tree)
-//     ~/code/app-worktrees/mochi-1021-1432   a worktree on branch mochi/1021-1432 ("/" becomes "-")
+//     ~/code/app-worktrees/luar-1021-1432   a worktree on branch luar/1021-1432 ("/" becomes "-")
 //
-// Worktrees Mochi made are kept in a small registry (Application Support/Mochi/worktrees.json, or
-// MOCHI_WORKTREES_FILE) with the commit they started from. Any other worktree is recognised from its `.git`
+// Worktrees Luar made are kept in a small registry (Application Support/Luar/worktrees.json, or
+// LUAR_WORKTREES_FILE) with the commit they started from. Any other worktree is recognised from its `.git`
 // file (plain file reads, off the main thread, once per folder). Either way a session in a worktree is grouped
 // under its repository in the sidebar and shows the branch (SessionStore.projectKey, Sidebar.swift).
 //
-// After a Mochi worktree's branch is merged (`git branch --merged <default>` against the default branch and
-// its remote-tracking ref, or G1's pull request reading "merged"), Mochi offers to remove the worktree and the
+// After a Luar worktree's branch is merged (`git branch --merged <default>` against the default branch and
+// its remote-tracking ref, or G1's pull request reading "merged"), Luar offers to remove the worktree and the
 // branch: a toast when its last tab closes, and "Remove worktree and branch…" on the session's row. It always
 // asks first, and refuses while the worktree has uncommitted changes (spec 9c "Git safety rules"). Merge checks
-// run when a session in a worktree finishes a turn, when its tab closes and when Mochi becomes active, at most
+// run when a session in a worktree finishes a turn, when its tab closes and when Luar becomes active, at most
 // once a minute per worktree. No polling.
 
 struct WorktreeInfo: Codable, Equatable {
@@ -28,20 +28,37 @@ struct WorktreeInfo: Codable, Equatable {
     /// The repository's main work tree.
     var repo: String
     var branch: String
-    /// The commit the branch started from (Mochi's own worktrees): a branch still there has nothing to merge.
+    /// The commit the branch started from (Luar's own worktrees): a branch still there has nothing to merge.
     var base: String?
     var created: Date?
-    /// Made by Mochi: only these get the clean-up offer.
-    var mochi = false
+    /// Made by Luar: only these get the clean-up offer.
+    var ours = false
+}
+
+extension WorktreeInfo {
+    private enum CodingKeys: String, CodingKey { case path, repo, branch, base, created, ours }
+    /// `ours` had another name up to 0.0.2 (OldNames).
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(path: try c.decode(String.self, forKey: .path), repo: try c.decode(String.self, forKey: .repo), branch: try c.decode(String.self, forKey: .branch),
+                  base: try c.decodeIfPresent(String.self, forKey: .base), created: try c.decodeIfPresent(Date.self, forKey: .created),
+                  ours: try c.decodeIfPresent(Bool.self, forKey: .ours) ?? OldNames.worktreeIsOurs(d) ?? false)
+    }
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(path, forKey: .path); try c.encode(repo, forKey: .repo); try c.encode(branch, forKey: .branch)
+        try c.encodeIfPresent(base, forKey: .base); try c.encodeIfPresent(created, forKey: .created); try c.encode(ours, forKey: .ours)
+        try OldNames.note(worktreeIsOurs: ours, e)
+    }
 }
 
 enum GitWorktree {
     /// The registry or a probe changed, or a merge check landed. Posted on the main thread.
-    static let didChange = Notification.Name("mochi.worktreesChanged")
+    static let didChange = Notification.Name("luar.worktreesChanged")
 
     private struct State {
         var loaded = false
-        /// Mochi's worktrees by path.
+        /// Luar's worktrees by path.
         var registry: [String: WorktreeInfo] = [:]
         /// Folder → the worktree it is in (nil: not in one). Missing: not probed yet.
         var probed: [String: WorktreeInfo?] = [:]
@@ -51,10 +68,10 @@ enum GitWorktree {
         var checkedAt: [String: Date] = [:]
     }
     private static let state = OSAllocatedUnfairLock(initialState: State())
-    private static let ioQueue = DispatchQueue(label: "mochi.worktrees", qos: .utility)
+    private static let ioQueue = DispatchQueue(label: "luar.worktrees", qos: .utility)
 
     static var registryFile: URL {
-        if let f = ProcessInfo.processInfo.environment["MOCHI_WORKTREES_FILE"], !f.isEmpty { return URL(fileURLWithPath: f) }
+        if let f = ProcessInfo.processInfo.environment["LUAR_WORKTREES_FILE"], !f.isEmpty { return URL(fileURLWithPath: f) }
         return Paths.support.appendingPathComponent("worktrees.json")
     }
 
@@ -91,18 +108,18 @@ enum GitWorktree {
         return GitStatusCenter.shared.state(forCwd: cwd ?? i.path)?.pr?.state == .merged
     }
 
-    /// A Mochi worktree whose branch is merged: the session row offers to clean it up.
+    /// A Luar worktree whose branch is merged: the session row offers to clean it up.
     @MainActor
     static func cleanupCandidate(cwd: String) -> WorktreeInfo? {
-        guard let i = info(forCwd: cwd), i.mochi, isMerged(i, cwd: cwd) else { return nil }
+        guard let i = info(forCwd: cwd), i.ours, isMerged(i, cwd: cwd) else { return nil }
         return i
     }
 
-    /// The worktrees Mochi made for the repository at `repo`, with or without a session in them (a project's page).
+    /// The worktrees Luar made for the repository at `repo`, with or without a session in them (a project's page).
     static func made(in repo: String) -> [WorktreeInfo] {
         let s = state.withLock { $0 }
         if !s.loaded { loadRegistry() }
-        return s.registry.values.filter { $0.repo == repo && $0.mochi }.sorted { $0.path < $1.path }
+        return s.registry.values.filter { $0.repo == repo && $0.ours }.sorted { $0.path < $1.path }
     }
 
     // MARK: Registry
@@ -152,7 +169,7 @@ enum GitWorktree {
 
     private static func probe(_ cwd: String) {
         // a list of earlier sessions names many folders: looking into one that macOS guards would make it ask
-        if Look.akari, !EarlierFolders.mayLook(cwd) { return }
+        if Look.paper, !EarlierFolders.mayLook(cwd) { return }
         guard state.withLock({ $0.probing.insert(cwd).inserted }) else { return }
         ioQueue.async {
             let found = readWorktree(containing: cwd)
@@ -230,7 +247,7 @@ enum GitWorktree {
     /// New branches carry the app's shown name. Nothing is recognised by it: which worktrees are ours is kept in a list.
     static let prefix = AppName.shown.lowercased() + "/"
 
-    /// `mochi/<MMdd-HHmm>` for a plain session, `mochi/issue-<n>-<a few words>` for an issue (G7): whole words
+    /// `luar/<MMdd-HHmm>` for a plain session, `luar/issue-<n>-<a few words>` for an issue (G7): whole words
     /// up to 40 characters, never ending on a word like "to" or "the" (QA B-12).
     static func defaultBranch(issue: (number: Int, title: String)? = nil, now: Date = Date()) -> String {
         if let issue {
@@ -306,7 +323,7 @@ enum GitWorktree {
                 let err = String(decoding: add.err, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? "git worktree add failed."
                 return .failure(.message(err.replacingOccurrences(of: "fatal: ", with: "")))
             }
-            register(WorktreeInfo(path: path, repo: repo, branch: name, base: base, created: Date(), mochi: true))
+            register(WorktreeInfo(path: path, repo: repo, branch: name, base: base, created: Date(), ours: true))
             // The chosen folder's place inside the repository, carried into the worktree.
             let rel = folder.hasPrefix(toplevel + "/") ? String(folder.dropFirst(toplevel.count)) : ""
             let cwd = !rel.isEmpty && fm.fileExists(atPath: path + rel) ? path + rel : path
@@ -352,7 +369,7 @@ enum GitWorktree {
         return false
     }
 
-    /// Re-checks the Mochi worktrees holding these folders, at most once a minute each (`force` skips that),
+    /// Re-checks the Luar worktrees holding these folders, at most once a minute each (`force` skips that),
     /// then calls back on the main thread with the ones that are merged.
     static func refreshMerged(cwds: [String], force: Bool = false, done: (@MainActor ([WorktreeInfo]) -> Void)? = nil) {
         let now = Date()
@@ -379,7 +396,7 @@ enum GitWorktree {
     }
 
     private static var activeObserver: NSObjectProtocol?
-    /// Mochi becoming active re-checks the worktrees of open tabs (the user may have merged elsewhere).
+    /// Luar becoming active re-checks the worktrees of open tabs (the user may have merged elsewhere).
     @MainActor
     static func watchActivation(cwds: @escaping @MainActor () -> [String]) {
         guard activeObserver == nil else { return }
@@ -393,11 +410,11 @@ enum GitWorktree {
     /// The window confirmations and toasts go to. TabsModel and the sidebar have no window of their own.
     @MainActor static var hostWindow: () -> NSWindow? = { NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible && $0.contentView != nil } }
 
-    /// A tab in a Mochi worktree closed: if no other tab is in it and its branch is merged, a toast offers the
+    /// A tab in a Luar worktree closed: if no other tab is in it and its branch is merged, a toast offers the
     /// clean-up (which asks again before removing anything).
     @MainActor
     static func tabClosed(cwd: String, otherCwds: [String]) {
-        guard let i = info(forCwd: cwd), i.mochi else { return }
+        guard let i = info(forCwd: cwd), i.ours else { return }
         // Another tab still there: just re-check, so its row can say "merged".
         guard !otherCwds.contains(where: { $0 == i.path || $0.hasPrefix(i.path + "/") }) else { refreshMerged(cwds: [cwd]); return }
         refreshMerged(cwds: [cwd], force: true) { merged in

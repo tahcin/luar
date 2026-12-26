@@ -11,7 +11,7 @@ import AppKit
     private(set) static weak var current: TourView?
 
     /// The app underneath, and its Home.
-    var frameBelow: AkariFrame?
+    var frameBelow: SheetFrame?
     var goHome: (() -> HomePage?)?
     /// Closed: back to where the person was.
     var onLeave: (() -> Void)?
@@ -78,19 +78,32 @@ import AppKit
         // search has gone, and the keyboard with it: Return goes on again
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { if let self, !self.isLeaving, let w = self.window, w.firstResponder === w { self.focusStart() } } }
     }
-    /// The next stop's piece, once this one has come to rest.
+    /// What the next stop needs, while the person reads this one: a piece at a time, each in a turn of its own, once this stop
+    /// has come to rest.
     private func prepare() {
         soon?.cancel()
-        guard let n = TourStop(rawValue: stop.rawValue + 1), n != .first, made[Self.kind(n)] == nil else { return }
+        guard let n = TourStop(rawValue: stop.rawValue + 1), n != .first else { return }
+        var steps: [() -> Void] = []
+        if made[Self.kind(n)] == nil {
+            steps.append { [unowned self] in _ = self.piece(n) }
+            steps.append { [unowned self] in let p = self.piece(n); p.frame.size = p.wants(self.scene.plan.room.size) }
+            steps.append { [unowned self] in self.piece(n).layoutSubtreeIfNeeded() }
+        }
+        if n == .find { steps.append { NameField.warm() } }
+        steps.append { [unowned self] in self.piece(n).prepare(for: n) }
+        steps.append { [unowned self] in self.scene.ready(self.piece(n)) }
+        // every stop goes on for a while by itself first
+        ready(steps, after: stop == .lanterns || stop == .many ? 2 : 1.5)
+    }
+    private func ready(_ steps: [() -> Void], after wait: Double) {
+        guard !steps.isEmpty else { return }
         let w = DispatchWorkItem { [weak self] in MainActor.assumeIsolated {
             guard let self, !self.isLeaving, !self.isCrossing else { return }
-            let p = self.piece(n)
-            let room = self.scene.plan.room.size
-            p.frame.size = p.wants(room)
-            p.layoutSubtreeIfNeeded()
+            steps[0]()
+            self.ready(Array(steps.dropFirst()), after: 0.03)
         } }
         soon = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: w)
     }
 
     // MARK: Opening and closing
@@ -98,6 +111,7 @@ import AppKit
     func open(in w: NSWindow, fromHome: Bool = false) {
         guard let root = w.contentView else { return }
         Self.current = self
+        TourScreen.warm(TourText.question.flatMap(\.runs).map(\.text).joined(separator: " "))
         frame = root.bounds
         root.stack(self)
         OverlayHover.track(self)
@@ -146,7 +160,11 @@ import AppKit
         let end = onLeave
         close()
         if MMotion.canAnimate(self), let l = layer {
-            MMotion.run(l, "opacity", from: l.presentation()?.opacity ?? 1, to: 0, duration: DT.Motion.quick, hold: true, key: "tour.leave") { [weak self] in self?.gone() }
+            MMotion.run(l, "opacity", from: l.presentation()?.opacity ?? 1, to: 0, duration: DT.Motion.quick, hold: true, key: "tour.leave") { [weak self] in
+                // out of sight at once; taking all of it apart is a turn of its own, when nothing moves any more
+                self?.isHidden = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { MainActor.assumeIsolated { self?.gone() } }
+            }
         } else { gone() }
         end?()
         then?()
@@ -182,7 +200,7 @@ import AppKit
 
     func walk(to s: TourStop) {
         guard s != stop, !isCrossing, !isLeaving else { return }
-        hush()
+        hush(); soon?.cancel()
         if s == .first { arrive(); return }
         let was = stop, dir = s.rawValue > was.rawValue ? 1 : -1, same = Self.kind(s) == Self.kind(was), p = piece(s)
         stop = s
@@ -303,7 +321,7 @@ import AppKit
     override var mouseDownCanMoveWindow: Bool { false }
     /// The top of it moves the window, like the app's own top row.
     override func mouseDown(with e: NSEvent) {
-        guard let w = window, convert(e.locationInWindow, from: nil).y < AkariTopRow.height else { return }
+        guard let w = window, convert(e.locationInWindow, from: nil).y < SideTopRow.height else { return }
         if e.clickCount == 2 { w.performZoom(nil) } else { w.performDrag(with: e) }
     }
     override func rightMouseDown(with event: NSEvent) {}

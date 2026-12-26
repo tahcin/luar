@@ -8,7 +8,7 @@ extension MainWindowController {
 
     /// ⌘K / ⌘N palette (spec 5.1): jump to a session or start one in a project on an account.
     /// `project` preselects a folder (a project row's +); `resume` opens on that project's past sessions.
-    /// Akari: `from`, here and below, is the control the sheet grows out of; a click finds it by itself.
+    /// On paper: `from`, here and below, is the control the sheet grows out of; a click finds it by itself.
     func showLauncher(project: String? = nil, resume: String? = nil, from: NSView? = nil) {
         BenchProbe.mark("launcher.show.begin")
         if !isOpen { present() }
@@ -140,7 +140,7 @@ extension MainWindowController {
         view.onJump = { [weak self] id in self?.select(id) }
         view.onResume = { [weak self] account, sessionId, folder in
             guard let self else { return }
-            if Look.akari { self.dismissLauncher(focus: false); BringIn.goOn(sessionId, account, folder, self); return }
+            if Look.paper { self.dismissLauncher(focus: false); BringIn.goOn(sessionId, account, folder, self); return }
             self.startSession(account: account, folder: folder, resume: sessionId)
         }
         view.onCancel = { [weak self] in self?.dismissLauncher(focus: true) }
@@ -177,7 +177,7 @@ extension MainWindowController {
         let box = launcherBox(view)
         view.isWaiting = true
         launcherSheet = (MSheet.prepare(box, in: window, width: LauncherContent.width, name: "Search and start", place: .palette, atOnce: true) { [weak view] in view?.isWaiting = false }, box)
-        if Look.akari { SheetWarmup.begin(self) }
+        if Look.paper { SheetWarmup.begin(self) }
     }
 
     /// The page of `id` as `presentSheet` would make it, for the warm-up: never shown, nothing in it is started.
@@ -223,7 +223,7 @@ extension MainWindowController {
     func showNewProject(name: String = "", account: Account? = nil, from: NSView? = nil) {
         if !isOpen { present() }
         if OnboardingView.current != nil || TourView.current != nil { NSSound.beep(); return }
-        if Look.akari { showNewProjectPage(name: name, account: account, from: from); return }
+        if Look.paper { showNewProjectPage(name: name, account: account, from: from); return }
         if let open = newProject { open.focus(); return }
         let start = CACurrentMediaTime()
         clearForNext()
@@ -285,7 +285,7 @@ extension MainWindowController {
 
     /// Opens the next sheet; `inside`: from a control on the one that is open.
     private func inRow(_ inside: Bool, _ open: () -> Void) {
-        guard Look.akari, inside, let left = openSheet?.step, openSheet?.sheet != nil else { open(); return }
+        guard Look.paper, inside, let left = openSheet?.step, openSheet?.sheet != nil else { open(); return }
         let row = sheetRow + [left]
         left.leaves(window)
         sheetTurns = true
@@ -324,7 +324,7 @@ extension MainWindowController {
 
     /// Before another sheet: the open ⌘K goes. In the new look the next sheet's paper starts from it, so it is taken
     /// away only then (`MSheet.present`).
-    private func clearForNext() { if !Look.akari { dismissLauncher(focus: false) } }
+    private func clearForNext() { if !Look.paper { dismissLauncher(focus: false) } }
 
     func presentSheet(_ id: String, filter: ActivityFilter?, inside: Bool = false) {
         let start = CACurrentMediaTime()
@@ -335,7 +335,7 @@ extension MainWindowController {
         if id == "firststeps" { Welcome.show(from: opensFrom); return }
         if id == BringIn.sheet {
             // open already, it keeps what is ticked
-            if sheetID == id { openSheet?.sheet?.answer() } else if Look.akari { inRow(inside) { presentBringIn(from: opensFrom) } }
+            if sheetID == id { openSheet?.sheet?.answer() } else if Look.paper { inRow(inside) { presentBringIn(from: opensFrom) } }
             return
         }
         if id.hasPrefix("resume:") { showLauncher(resume: String(id.dropFirst("resume:".count)), from: opensFrom); return }
@@ -356,7 +356,7 @@ extension MainWindowController {
         let spec = SheetSpec.forId(id)
         switch id {
         case "settings", "accounts", "activity",
-             "usage" where Look.akari:
+             "usage" where Look.paper:
             let env = MainPageEnvironment(
                 store: store, sessions: sessions,
                 openTab: { [weak self] launch, account in
@@ -369,13 +369,14 @@ extension MainWindowController {
                 showPage: { [weak self] id, filter in self?.presentSheet(id, filter: filter, inside: true) })
             let page: MainPage
             switch id {
-            case "settings": page = Look.akari ? SettingsSheet(env: env) : SettingsPage(env: env)
+            case "settings": page = Look.paper ? SettingsSheet(env: env) : SettingsPage(env: env)
             case "accounts": page = AccountsPage(env: env)
             case "usage": page = UsagePage(env: env)
-            default: page = Look.akari ? ActivitySheet(env: env) : ActivityPage(env: env)
+            default: page = Look.paper ? ActivitySheet(env: env) : ActivityPage(env: env)
             }
             if let filter { page.apply(filter: filter) }
-            let own = Look.akari ? page as? SheetPage : nil
+            if opensFrom != nil || MSheet.current != nil, let v = window?.contentView, MMotion.canAnimate(v), !MMotion.reduceMotion { (page as? SettingsSheet)?.growsOpen = true }
+            let own = Look.paper ? page as? SheetPage : nil
             let box = own.map { o in SheetBox(content: page.viewController.view) { [weak o] max in o?.sheetHeight(max) ?? max } }
                 ?? SheetBox(content: page.viewController.view, height: spec.height)
             presentInSheet(id: id, content: box, width: own?.sheetWidth ?? spec.width, title: own == nil ? page.title : nil, name: page.title, place: own?.sheetPlace ?? .middle,
@@ -705,7 +706,7 @@ final class SheetBox: NSView {
     override var isFlipped: Bool { true }
 
     /// The tallest the sheet may be in this window (MSheet keeps 48 pt clear above and below, 16 in the new look).
-    private var maxHeight: CGFloat { if Look.akari, let s = MFocus.overlayHost(of: self) as? MSheet { return s.room.height }; return max(120, (window?.contentView?.bounds.height ?? 800) - DT.Space.s24 * 4) }
+    private var maxHeight: CGFloat { if Look.paper, let s = MFocus.overlayHost(of: self) as? MSheet { return s.room.height }; return max(120, (window?.contentView?.bounds.height ?? 800) - DT.Space.s24 * 4) }
 
     override var fittingSize: NSSize { NSSize(width: frame.width, height: wanted(maxHeight).rounded()) }
 

@@ -115,7 +115,7 @@ final class PassView: MInteractiveView {
         way.stop()
         switched = false
         moveRun += 1
-        layer?.removeAnimation(forKey: "akari.play.transform.translation.x")
+        layer?.removeAnimation(forKey: "luar.play.transform.translation.x")
         near.paper.stop()
         near.clip.layer?.stopPlaying()
         for v in [slip, front, rear] as [NSView?] { v?.layer?.stopPlaying() }

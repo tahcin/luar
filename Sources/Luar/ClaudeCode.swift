@@ -63,8 +63,7 @@ struct ClaudeCode: Equatable, Sendable {
     /// Where the person's login shell finds it: zsh, bash, fish and the rest answer `command -v` alike. A function or an
     /// alias of that name is not a file, and is passed over.
     private static func shellFinds(home: String) -> String? {
-        let shell = getpwuid(getuid()).flatMap { $0.pointee.pw_shell.map { String(cString: $0) } } ?? "/bin/zsh"
-        for (sh, ask) in [(shell, "command -v claude"), ("/bin/zsh", "whence -p claude")] where FileManager.default.isExecutableFile(atPath: sh) {
+        for (sh, ask) in [(ShellIntegration.loginShell, "command -v claude"), (PtyHost.shell, "whence -p claude")] where FileManager.default.isExecutableFile(atPath: sh) {
             let r = run(sh, ["-lic", ask], env: environment(home: home, tool: nil), timeout: 6)
             if let p = r.out.split(separator: "\n").map(String.init).last(where: { $0.hasPrefix("/") }) { return p }
         }
@@ -82,7 +81,15 @@ struct ClaudeCode: Equatable, Sendable {
     /// `claude` in a session's own shell: the person's, or, where their shell has none, the one kept here.
     static var word: String {
         guard let kept else { return "command claude" }
-        return "\"$(whence -p claude || print -r -- \(PtyHost.shellQuote(kept)))\""
+        // npm's is a script and needs its node, which lies beside it (nvm, fnm). The person's bash or fish knows that folder, the
+        // session's zsh doesn't: last in PATH it takes nobody's place.
+        let beside = isScript(kept) ? "PATH=\"$PATH\":\(PtyHost.shellQuote((kept as NSString).deletingLastPathComponent)) " : ""
+        return beside + "\"$(whence -p claude || print -r -- \(PtyHost.shellQuote(kept)))\""
+    }
+    private static func isScript(_ path: String) -> Bool {
+        guard let f = FileHandle(forReadingAtPath: path) else { return false }
+        defer { try? f.close() }
+        return (try? f.read(upToCount: 2)) == Data("#!".utf8)
     }
 
     // MARK: Asking

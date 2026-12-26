@@ -1,5 +1,5 @@
 // Compiled out of the shipped build, like the old catalogue (ComponentsCatalogue.swift).
-#if MOCHI_LEAN
+#if LUAR_LEAN
 import Foundation
 @MainActor enum PartsSheet {
     static func run(to path: String, _ args: [String]) { print("The parts page is in dev builds only."); exit(2) }
@@ -10,7 +10,7 @@ import AppKit
 /// Every part of the new look in every state, on one page laid out like docs/redesign/prototype/parts.html at 824 wide,
 /// so that the two can be put side by side.
 ///
-///     MOCHI_LOOK=akari .build/debug/Luar --component-png parts <file.png> [--light] [--scale 1|2]
+///     LUAR_LOOK=paper .build/debug/Luar --component-png parts <file.png> [--light] [--scale 1|2]
 ///         --contrast     as with Increase Contrast on
 ///         --list <file>  where everything is (JSON), to compare with the prototype by measure
 ///         --layers       as the window server composes it on screen (this Mac's scale; dev builds)
@@ -22,7 +22,7 @@ import AppKit
         #if DEBUG
         if args.contains("--check") { PartsChecks.run(path); return }
         #endif
-        guard Look.akari else { print("The parts page shows the new look: run it with MOCHI_LOOK=akari."); exit(2) }
+        guard Look.paper else { print("The parts page shows the new look: run it with LUAR_LOOK=paper."); exit(2) }
         func value(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         let dark = !args.contains("--light"), scale = CGFloat(Double(value("--scale") ?? "2") ?? 2)
         if args.contains("--contrast") { HighContrast.forced = true }
@@ -211,7 +211,7 @@ import AppKit
             section("Row, two lines", rows(.double))
             section("Row on a page", [part("36 high", row(.tall), wide: true)])
             section("Row on the desk", [bare(DeskSample([row(.double), row(.double), row(.double)]), width: 288, height: 168)])
-            section("Akari’s own voice", [part("how things stand, never a name", MWords.voice("Claude is working 2m 14s"))])
+            section("Luar’s own voice", [part("how things stand, never a name", MWords.voice("Claude is working 2m 14s"))])
             let label = MSectionHeader("Running now")
             label.count = 2
             section("Section label", [Part(view: Shift(label, by: -8, size: NSSize(width: 110, height: DT.Size.sectionHeader)), name: "", width: nil)])

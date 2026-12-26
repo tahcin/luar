@@ -3,7 +3,7 @@ import AppKit
 
 /// Accounts: from one pass to the next, looked at picture by picture for a face that is there, goes and comes back
 /// (Film.flicker). The passes move by themselves on Core Animation and are put to rest by a timer: whatever that timer or
-/// the main thread is late by must not be seen. `MOCHI_FILM_WITHOUT` shows what it finds.
+/// the main thread is late by must not be seen. `LUAR_FILM_WITHOUT` shows what it finds.
 @MainActor enum PassFilms {
     static let all: [Film.Scene] = [3, 5].map { n in
         Film.Scene("passes-switch-\(n)", "\(n) accounts: from pass to pass, slowly, in a hurry, turned round, with the main thread held up", stage: .empty(NSSize(width: 1000, height: 640))) { f in

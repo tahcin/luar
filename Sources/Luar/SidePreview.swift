@@ -1,12 +1,12 @@
 import AppKit
 
-// The new sidebar and the window around it as pictures, with the prototype's own days in them, and what a picture can't
+// The sidebar and the window around it as pictures, with the prototype's own days in them, and what a picture can't
 // show as checks. Nothing here runs in the app.
 //
-//   MOCHI_LOOK=akari Luar --component-png akari-side <file.png> [--light] [--busy] [--inbox] [--folded] [--size 1440x900]
+//   LUAR_LOOK=paper Luar --component-png side <file.png> [--light] [--busy] [--inbox] [--folded] [--size 1440x900]
 //       [--width 284] [--pins all|none] [--shells few|many] [--in "npm run dev"] [--accounts 2] [--shut Ledger] [--page Kiln] [--point studio] [--hover "Export"] [--empty] [--backdrop dusk]
-//   MOCHI_LOOK=akari Luar --component-png akari-side check
-//   MOCHI_LOOK=akari Luar --window-png <file.png> --demo --sample normal|busy [--size 1440x900] [--folded] [--inbox]
+//   LUAR_LOOK=paper Luar --component-png side check
+//   LUAR_LOOK=paper Luar --window-png <file.png> --demo --sample normal|busy [--size 1440x900] [--folded] [--inbox]
 
 @MainActor
 enum SideSample {
@@ -63,7 +63,7 @@ enum SideSample {
 }
 
 @MainActor
-enum AkariSidePreview {
+enum SidePreview {
     static func value(_ flag: String) -> String? {
         let a = CommandLine.arguments
         return a.firstIndex(of: flag).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil }
@@ -75,16 +75,16 @@ enum AkariSidePreview {
 
     /// The desk with the sidebar and an empty sheet.
     static func render(to path: String, dark: Bool) {
-        guard Look.akari else { print("needs MOCHI_LOOK=akari"); exit(2) }
-        if path == "check" { AkariSideChecks.run() }
+        guard Look.paper else { print("needs LUAR_LOOK=paper"); exit(2) }
+        if path == "check" { SideChecks.run() }
         #if DEBUG
-        if path == "live" { AkariWindowChecks.run() }
+        if path == "live" { WindowChecks.run() }
         if path == "shells" { SideShellsChecks.run() }
-        if path == "whole" { AkariWhole.run() }
+        if path == "whole" { WholeWindowPicture.run() }
         #endif
         let args = CommandLine.arguments, z = size(NSSize(width: 1440, height: 900))
-        let bar = AkariSidebar(frame: .zero), stage = TerminalStage(emptyView: NSView()), panel = NSView()
-        let f = AkariFrame(sidebar: bar, stage: stage, panel: panel)
+        let bar = SideColumn(frame: .zero), stage = TerminalStage(emptyView: NSView()), panel = NSView()
+        let f = SheetFrame(sidebar: bar, stage: stage, panel: panel)
         f.state.isPage = true
         f.state.folded = args.contains("--folded")
         if let w = value("--width").flatMap(Double.init) { f.state.sideWidth = CGFloat(w) }
@@ -97,6 +97,7 @@ enum AkariSidePreview {
         pin(&d, value("--pins"))
         shells(&d, value("--shells"))
         if let n = value("--in") { d.selected = d.shells.first { $0.name.hasPrefix(n) }?.id }
+        if args.contains("--home") { d.selected = nil; d.box = .home }
         if let p = value("--page") { d.selected = nil; d.page = d.projects.first { $0.name == p }?.path }
         if let p = value("--shut"), let path = d.projects.first(where: { $0.name == p })?.path { bar.setShut([path]) }
         bar.show(d)
@@ -143,7 +144,7 @@ enum AkariSidePreview {
 
 /// What stands where, what holds still and what fits, asked of the plain values and of real rows off screen.
 @MainActor
-enum AkariSideChecks {
+enum SideChecks {
     static func run() -> Never {
         var failed = 0, n = 0
         func check(_ ok: Bool, _ what: String) { n += 1; if !ok { failed += 1; print("FAIL \(what)") } }
@@ -168,7 +169,7 @@ enum AkariSideChecks {
         // Pinned, some, all and none: the pin stands with what is pinned, the menu with the last heading there is
         func heads(_ how: String?) -> [String] {
             var d = day
-            AkariSidePreview.pin(&d, how)
+            SidePreview.pin(&d, how)
             return SideList.entries(d, .projects).compactMap { if case .section(let n, let menu) = $0.kind { return n + (menu ? " +" : "") }; return nil }
         }
         check(heads(nil) == ["Pinned", "Projects +"] && heads("all") == ["Pinned +"] && heads("none") == ["Projects +"], "the headings (\(heads(nil)), \(heads("all")), \(heads("none")))")
@@ -209,11 +210,11 @@ enum AkariSideChecks {
         check(SideList.fresh(shown: SideList.entries(day, .inbox), wanted: SideList.entries(asks, .inbox)) == 1, "in the inbox a session that changes groups is news too")
 
         // The shelf on the rail
-        check(AkariShelf.firsts(busy.accounts).map(\.id) == ["personal", "studio", "nightly"], "the three accounts that say most")
-        check(AkariShelf.firsts(day.accounts).count == 4, "four fit")
+        check(SideShelf.firsts(busy.accounts).map(\.id) == ["personal", "studio", "nightly"], "the three accounts that say most")
+        check(SideShelf.firsts(day.accounts).count == 4, "four fit")
 
         // Real rows
-        let bar = AkariSidebar(frame: NSRect(x: 0, y: 0, width: 284, height: 900))
+        let bar = SideColumn(frame: NSRect(x: 0, y: 0, width: 284, height: 900))
         let w = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 284, height: 900), styleMask: .borderless, backing: .buffered, defer: false)
         w.contentView = bar
         bar.show(busy)
@@ -241,7 +242,7 @@ enum AkariSideChecks {
         check(middles == [SideList.Rail.middle] && widths == [SideList.Rail.cell.width], "folded, everything stands on one line and is as wide (\(middles), \(widths))")
         bar.setLights(end: nil, animated: false)
         bar.layoutSubtreeIfNeeded()
-        check(bar.top.flip.convert(bar.top.flip.bounds, to: bar).midY == AkariTopRow.level, "without the lights the first one is level with the sheet's controls")
+        check(bar.top.flip.convert(bar.top.flip.bounds, to: bar).midY == SideTopRow.level, "without the lights the first one is level with the sheet's controls")
         /// The rail's first cells and the list's first, from the top.
         func tops() -> [NSRect] { ([bar.top.flip] + bar.top.starts as [NSView] + bar.list.rows.values.compactMap { $0 as? SideProjectRow }.sorted { $0.frame.minY < $1.frame.minY }.prefix(1)).map { $0.convert($0.bounds, to: bar) } }
         for end in [nil, 64] as [CGFloat?] {
@@ -253,7 +254,7 @@ enum AkariSideChecks {
         check(bar.top.starts.map(\.toolTip) == ["New session (⌘N)", "Search (⌘K)"], "on the rail their names are in the tip (\(bar.top.starts.map(\.toolTip)))")
 
         do {
-            let bar = AkariSidebar(frame: NSRect(x: 0, y: 0, width: 284, height: 900))
+            let bar = SideColumn(frame: NSRect(x: 0, y: 0, width: 284, height: 900))
             w.contentView = bar
             bar.show(busy)
             /// Where each thing begins, from the window's edge, by the layout: drawings and lanterns, headings, rings, words.
@@ -284,7 +285,7 @@ enum AkariSideChecks {
                 check(bar.top.starts.allSatisfy { r in r.mark.convert(NSPoint(x: r.mark.bounds.midX, y: 0), to: bar).x == SideList.Edge.middle }, "\(Int(wide)) wide: their drawings on the projects' line")
                 check(bar.top.views.frame.maxX == first[0].maxX, "\(Int(wide)) wide: the switch ends where they do")
                 check(bar.top.views.frame.minX > bar.top.fold.frame.maxX + DT.Space.s8, "\(Int(wide)) wide: air between the two buttons at the top")
-                check(first[0].minY == AkariTopRow.height && first[1].minY == first[0].maxY && heading.convert(heading.bounds, to: bar).minY == first[1].maxY + DT.Space.s12, "\(Int(wide)) wide: under the top row, and the list after them")
+                check(first[0].minY == SideTopRow.height && first[1].minY == first[0].maxY && heading.convert(heading.bounds, to: bar).minY == first[1].maxY + DT.Space.s12, "\(Int(wide)) wide: under the top row, and the list after them")
                 bar.list.enclosingScrollView?.contentView.setBoundsOrigin(NSPoint(x: 0, y: 120)); bar.layoutSubtreeIfNeeded()
                 check(at() == first, "\(Int(wide)) wide: they stay while the list scrolls")
                 bar.setStyle(.inbox, animated: false); bar.layoutSubtreeIfNeeded()
@@ -292,8 +293,22 @@ enum AkariSideChecks {
             }
             var home = busy
             home.selected = nil; home.box = .home
+            bar.setStyle(.projects, animated: false)
             bar.showNow(home); bar.layoutSubtreeIfNeeded()
-            check(!bar.top.starts.contains(where: \.isSelected), "at Home neither is lit: they are no places")
+            /// Everything that is lit, by its name.
+            func lit() -> [String] { (bar.top.starts + bar.list.rows.values.compactMap { $0 as? SideRow }).filter { $0.isSelected && !$0.isHidden }.map(\.title) }
+            for on in [false, true] {
+                bar.fold(on, animated: false); bar.layoutSubtreeIfNeeded()
+                let how = on ? "on the rail" : "open"
+                bar.showNow(home); check(lit() == ["New session"] && bar.top.new.isAccessibilitySelected(), "\(how), at Home New session is lit, and only it (\(lit()))")
+                var at = home
+                at.box = .none; bar.showNow(at); check(lit() == [], "\(how), nothing chosen and no Home yet (at launch): nothing is lit (\(lit()))")
+                at.box = .project; at.page = "/demo/kiln"; bar.showNow(at); check(lit() == ["Kiln"], "\(how), a project's page: the project (\(lit()))")
+                at.page = nil; at.selected = busy.sessions[1].id; at.box = .none; bar.showNow(at); check(lit() == [busy.sessions[1].face.title], "\(how), a session: its row (\(lit()))")
+                at.box = .home; bar.showNow(at); check(lit() == [busy.sessions[1].face.title], "\(how), a session that is coming while Home is still there: its row alone (\(lit()))")
+                bar.showNow(home); bar.setStyle(.inbox, animated: false); check(lit() == ["New session"], "\(how), in the inbox too (\(lit()))"); bar.setStyle(.projects, animated: false)
+            }
+            bar.fold(false, animated: false); bar.layoutSubtreeIfNeeded()
             check(bar.top.starts.map { $0.accessibilityLabel() } == ["New session", "Search"] && bar.top.starts.map { $0.accessibilityHelp() } == ["⌘N", "⌘K"] && bar.top.starts.allSatisfy { $0.accessibilityRole() == .button && $0.isFocusable && $0.toolTip == nil },
                   "two buttons with their keys")
             bar.showNow(busy)
@@ -319,7 +334,7 @@ enum AkariSideChecks {
         // Pointed at, a row's name ends before its buttons: every kind of row, in every state, width and text size (RowRoom.swift)
         do {
             var full = busy
-            AkariSidePreview.shells(&full, "many")
+            SidePreview.shells(&full, "many")
             for (name, r) in RowRoom.others() { for wide in [300, 420] as [CGFloat] {
                 w.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 500, height: 60))
                 w.contentView!.addSubview(r)
@@ -327,12 +342,12 @@ enum AkariSideChecks {
                 let bad = RowRoom.wrong(r) { r.isHovered = $0 }
                 check(bad == [], "\(name), \(Int(wide)) wide: its name ends before what comes up (\(bad?.joined(separator: "; ") ?? "nothing came up"))")
             } }
-            let size = MochiSettings.uiTextSize
-            defer { MochiSettings.uiTextSize = size }
-            for text in MochiSettings.TextSize.allCases {
-                MochiSettings.uiTextSize = text
+            let size = LuarSettings.uiTextSize
+            defer { LuarSettings.uiTextSize = size }
+            for text in LuarSettings.TextSize.allCases {
+                LuarSettings.uiTextSize = text
                 for wide in [RoomAsk.sideMin, RoomAsk.sideMax] { for style in [SideStyle.projects, .inbox] { for shut in [false, true] where !shut || style == .projects {
-                    let bar = AkariSidebar(frame: NSRect(x: 0, y: 0, width: wide, height: 900))
+                    let bar = SideColumn(frame: NSRect(x: 0, y: 0, width: wide, height: 900))
                     w.contentView = bar
                     bar.setStyle(style, animated: false)
                     if shut { bar.setShut(Set(full.projects.map(\.path))) }

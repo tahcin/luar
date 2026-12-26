@@ -31,7 +31,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/GlyphAtlas.swift b/Sources/SwiftTerm/A
          }
      }
  
-+    /// Mochi patch (metal-shared-renderer): the padded bitmap is put together in a
++    /// Luar patch (metal-shared-renderer): the padded bitmap is put together in a
 +    /// buffer of its own size and copied into the texture, which is the only copy
 +    /// of the atlas. The region is unused until now, so a frame of another
 +    /// terminal still being drawn from this texture never reads it.
@@ -281,7 +281,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalSurfaceDiagnostics.swift b/Source
          public let nonUniformPixels: Int
          /// Set when the comparison could not run; both counts are zero then.
          public let unavailableReason: String?
-+        /// Mochi patch (metal-shared-renderer): rows built from their text for each frame of the kept renderer.
++        /// Luar patch (metal-shared-renderer): rows built from their text for each frame of the kept renderer.
 +        public var rowsBuilt: [Int] = []
  
          /// True only when the surfaces agree *and* they actually drew
@@ -290,7 +290,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalSurfaceDiagnostics.swift b/Source
                                        unavailableReason: nil)
      }
  
-+    /// Mochi patch (metal-shared-renderer): draws a terminal that scrolls, rewrites its screen and shares its
++    /// Luar patch (metal-shared-renderer): draws a terminal that scrolls, rewrites its screen and shares its
 +    /// glyph atlas with another one with a renderer kept throughout, and with a new one each time. The pixels must
 +    /// be the same. Counts add up over all steps; `saveLast` gets the last frame of the kept one as a PNG.
 +    public static func compareReusedMetalRows(width: Int = 640, height: Int = 320, saveLast path: String? = nil) -> MetalSurfaceComparison {
@@ -339,7 +339,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalSurfaceDiagnostics.swift b/Source
 +        return MetalSurfaceComparison(differingPixels: differing, totalPixels: total, nonUniformPixels: nonUniform, unavailableReason: nil, rowsBuilt: built)
 +    }
 +
-+    /// Mochi patch (metal-shared-renderer): two terminals take turns in a window that is off every screen, handing
++    /// Luar patch (metal-shared-renderer): two terminals take turns in a window that is off every screen, handing
 +    /// one surface back and forth. What went wrong, or nothing.
 +    public static func checkMetalSurfaceHandover() -> [String] {
 +        var wrong: [String] = []
@@ -414,7 +414,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
      var placeholderImageDraws: [ImageDraw]
      var overImageDraws: [ImageDraw]
      var otherImageDraws: [ImageDraw]
-+    // Mochi patch (metal-shared-renderer): the row was built this many pixels lower on the screen.
++    // Luar patch (metal-shared-renderer): the row was built this many pixels lower on the screen.
 +    var shiftUp: Float = 0
 +
 +    /// The cells where they belong (rows with images are never moved).
@@ -440,7 +440,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
      var otherImageBuffers: [ImageDrawBuffer]
  }
  
-+// Mochi patch (metal-shared-renderer)
++// Luar patch (metal-shared-renderer)
 +//
 +// `rowCache` knows a row by its line and position, so scrolling by one line, or
 +// a program that writes its whole screen again (Claude Code does both, all the
@@ -554,7 +554,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
      private static let profileEnabled = ProcessInfo.processInfo.environment["SWIFTTERM_PROFILE"] == "1"
  #endif
 -    private let renderSurface: (any MetalRenderSurface)?
-+    // Mochi patch (metal-shared-renderer): nil while the view has given its surface away. Changed only by the
++    // Luar patch (metal-shared-renderer): nil while the view has given its surface away. Changed only by the
 +    // render owner, between frames.
 +    var renderSurface: (any MetalRenderSurface)?
      private let device: MTLDevice
@@ -566,7 +566,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
 -    private let cellTextGrayPipeline: MTLRenderPipelineState
 -    private let cellColorPipeline: MTLRenderPipelineState
 -    private let sampler: MTLSamplerState
-+    // Mochi patch (metal-shared-renderer): one queue and one set of pipelines for all renderers.
++    // Luar patch (metal-shared-renderer): one queue and one set of pipelines for all renderers.
 +    private let pipelines: SharedMetalPipelines
 +    private var commandQueue: MTLCommandQueue { pipelines.commandQueue }
 +    private var textPipeline: MTLRenderPipelineState { pipelines.text }
@@ -581,7 +581,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
 -    private let shaperCache = ShaperCache(maxEntries: 2048)
 -    private let grayscaleAtlas: GlyphAtlas
 -    private let colorAtlas: GlyphAtlas
-+    // Mochi patch (metal-shared-renderer): the atlases and their caches are shared. Touch them only
++    // Luar patch (metal-shared-renderer): the atlases and their caches are shared. Touch them only
 +    // inside `buildDrawData`, which holds `glyphs.lock`.
 +    private var glyphs: SharedGlyphStore
 +    private var shaperCache: ShaperCache { glyphs.shaper }
@@ -608,7 +608,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
      private let imageTextureCache = NSMapTable<AnyObject, MTLTexture>(keyOptions: .weakMemory, valueOptions: .strongMemory)
      private var kittyTextureCache: [UInt32: (signature: KittyImageSignature, texture: MTLTexture)] = [:]
      private var rowCache: [Int: RowCacheEntry] = [:]
-+    // Mochi patch (metal-shared-renderer)
++    // Luar patch (metal-shared-renderer)
 +    private var rowContents = RowContentCache()
 +    /// Rows built from their text so far, not moved into place. For checks.
 +    private(set) var rowsBuilt = 0
@@ -732,7 +732,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
          preparedSnapshot = (snapshot, context)
      }
  
-+    /// Mochi patch (metal-shared-renderer): builds the prepared snapshot's rows and glyphs without drawing
++    /// Luar patch (metal-shared-renderer): builds the prepared snapshot's rows and glyphs without drawing
 +    /// them, so the frame that shows the terminal again finds them. Needs no surface.
 +    func buildPreparedRows() {
 +        guard let prepared = preparedSnapshot else { return }
@@ -807,7 +807,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
      private func buildDrawData(snapshot: TerminalSnapshot,
                                 context: SnapshotRenderContext) -> DrawData {
          let profileGeneration = beginProfileBuild()
-+        // Mochi patch (metal-shared-renderer): the store for this frame's font smoothing and fallback font, held
++        // Luar patch (metal-shared-renderer): the store for this frame's font smoothing and fallback font, held
 +        // until its textures are noted for the encoder.
 +        let fallbackIdentity = context.glyphFallbackProvider?.cacheIdentity ?? 0
 +        if glyphs.key.fontSmoothing != context.fontSmoothing || glyphs.key.fallbackIdentity != fallbackIdentity,
@@ -875,7 +875,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
                  scaledFontCache.removeAll()
              }
              rowCache.removeAll()
-+            // Mochi patch (metal-shared-renderer): scrolling keeps the rows' contents.
++            // Luar patch (metal-shared-renderer): scrolling keeps the rows' contents.
 +            if cacheSignature.map({ $0.scrolled(to: signature.yDisp) != signature }) ?? true {
 +                rowContents.removeAll()
 +            }
@@ -948,7 +948,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
 -                if bufferingMode == .perRowPersistent {
 -                    if let buffers = cached.buffers {
 -                        rowBuffers = buffers
-+                // Mochi patch (metal-shared-renderer): the same cells drawn before, on whatever line, are moved
++                // Luar patch (metal-shared-renderer): the same cells drawn before, on whatever line, are moved
 +                // into place instead of built again.
 +                let screenRow = absoluteRow - visibleDisp
 +                let contentKey = rowContentKey(snapshotRow, absoluteRow: absoluteRow, snapshot: snapshot,
@@ -1385,7 +1385,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/SharedGlyphStore.swift b/Sources/Swift
 +//  SharedGlyphStore.swift
 +//  SwiftTerm
 +//
-+//  Mochi patch (metal-shared-renderer): what every terminal's Metal renderer can
++//  Luar patch (metal-shared-renderer): what every terminal's Metal renderer can
 +//  share instead of holding its own.
 +//
 +
@@ -1624,7 +1624,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift b/Sources/SwiftTer
          withRenderState { $0.renderer != nil }
      }
  
-+    /// Mochi patch (metal-shared-renderer): the renderer goes on without a surface, or with this one.
++    /// Luar patch (metal-shared-renderer): the renderer goes on without a surface, or with this one.
 +    @MainActor
 +    func setMetalSurface (_ surface: (any MetalRenderSurface)?) {
 +        withRenderState { state in
@@ -1633,7 +1633,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift b/Sources/SwiftTer
 +        }
 +    }
 +
-+    /// Mochi patch (metal-shared-renderer): see `MetalTerminalRenderer.buildPreparedRows`.
++    /// Luar patch (metal-shared-renderer): see `MetalTerminalRenderer.buildPreparedRows`.
 +    func buildPreparedMetalRows () {
 +        withRenderState { $0.renderer?.buildPreparedRows() }
 +    }
@@ -1648,7 +1648,7 @@ diff -ruN a/Sources/SwiftTerm/BufferLine.swift b/Sources/SwiftTerm/BufferLine.sw
          }
      }
  
-+    /// Mochi patch (metal-shared-renderer): all the cells, for comparing rows.
++    /// Luar patch (metal-shared-renderer): all the cells, for comparing rows.
 +    func packedCells() -> [PackedCell] { storage.packedCells() }
 +
      /// The 64-bit cell path used inside SwiftTerm. Public clients continue to
@@ -1682,7 +1682,7 @@ diff -ruN a/Sources/SwiftTerm/Mac/MacTerminalView.swift b/Sources/SwiftTerm/Mac/
          }
      }
  
-+    // MARK: Mochi patch (metal-shared-renderer)
++    // MARK: Luar patch (metal-shared-renderer)
 +    //
 +    // A Metal surface is two or three images the size of the pane, 10 MB each on a large one. A host with
 +    // many terminals and one pane needs one surface, not one per terminal: the terminal that leaves the
@@ -1769,7 +1769,7 @@ diff -ruN a/Tests/SwiftTermTests/MetalSharedRendererTests.swift b/Tests/SwiftTer
 +//  MetalSharedRendererTests.swift
 +//  SwiftTermTests
 +//
-+//  Mochi patch (metal-shared-renderer): rows taken from the content cache and glyphs taken from the shared atlas
++//  Luar patch (metal-shared-renderer): rows taken from the content cache and glyphs taken from the shared atlas
 +//  must give the pixels a renderer that builds everything itself gives.
 +//
 +

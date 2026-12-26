@@ -1,7 +1,7 @@
 //
 //  KittyRenderSpeedTests.swift
 //
-//  Mochi patch (kitty-render-speed): the faster texture upload gives the same
+//  Luar patch (kitty-render-speed): the faster texture upload gives the same
 //  bytes as the straightforward per-pixel version, and one quad for a run of
 //  placeholder cells covers exactly what the per-cell quads covered, with the
 //  same texture coordinates.

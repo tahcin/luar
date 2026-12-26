@@ -96,22 +96,20 @@ struct StoryVersion: Equatable {
     static var isUnread: Bool { d.bool(forKey: newsKey) }
     static func looked() { if isUnread { d.removeObject(forKey: newsKey) } }
     private static var d: UserDefaults { .standard }
-    /// Everything was taken over from an earlier app at this very start: to this one they are new.
-    static var isFirstStart = false
 
     enum Step: Equatable { case nothing, remember, tell }
     /// `told`: the version last told about, or begun with. `used`: this Mac had the app before there was a `told`.
-    nonisolated static func step(told: String?, now: String, used: Bool, first: Bool) -> Step {
+    nonisolated static func step(told: String?, now: String, used: Bool) -> Step {
         guard let mine = Release(now) else { return .nothing }
-        guard let told, let was = Release(told) else { return used && !first ? .tell : .remember }
+        guard let told, let was = Release(told) else { return used ? .tell : .remember }
         return was == mine ? .nothing : was < mine ? .tell : .remember   // an older one put back says nothing
     }
     /// 0.0.1 wrote down no version, and called itself 0.1. What says that it was here is what every used copy leaves behind:
-    /// the open tabs, what was moved, the first steps, a project or an account somebody chose. Never `isNewcomer`: that is
+    /// the open tabs, the first steps, a project or an account somebody chose. Never `isNewcomer`: that is
     /// kept for good, also for somebody who began with 0.0.1.
     nonisolated static func wasUsed(_ support: URL, _ has: (String) -> Bool) -> Bool {
-        ["tabs.json", "moved.json"].contains { FileManager.default.fileExists(atPath: support.appendingPathComponent($0).path) }
-            || ["akari.firstStepsShown", "sidebarPinnedProjects", "terminalLastAccount", "sidebarProjectOrder"].contains(where: has)
+        FileManager.default.fileExists(atPath: support.appendingPathComponent("tabs.json").path)
+            || ["luar.firstStepsShown", "sidebarPinnedProjects", "terminalLastAccount", "sidebarProjectOrder"].contains(where: has)
     }
 
     #if DEBUG
@@ -122,8 +120,8 @@ struct StoryVersion: Equatable {
     private static var isDue = false
     /// At launch, before this copy writes anything of its own.
     static func look() {
-        guard Look.akari, AppCopy.current != .test || isStaged else { return }
-        switch step(told: d.string(forKey: key), now: Story.mine, used: wasUsed(Paths.support) { d.object(forKey: $0) != nil }, first: isFirstStart) {
+        guard Look.paper, AppCopy.current != .test || isStaged else { return }
+        switch step(told: d.string(forKey: key), now: Story.mine, used: wasUsed(Paths.support) { d.object(forKey: $0) != nil }) {
         case .nothing: break
         case .remember: d.set(Story.mine, forKey: key)
         case .tell: isDue = true; d.set(true, forKey: newsKey)

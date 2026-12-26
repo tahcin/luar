@@ -162,7 +162,7 @@ final class GlyphAtlas {
         }
     }
 
-    /// Mochi patch (metal-shared-renderer): the padded bitmap is put together in a
+    /// Luar patch (metal-shared-renderer): the padded bitmap is put together in a
     /// buffer of its own size and copied into the texture, which is the only copy
     /// of the atlas. The region is unused until now, so a frame of another
     /// terminal still being drawn from this texture never reads it.

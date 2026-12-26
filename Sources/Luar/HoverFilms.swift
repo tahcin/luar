@@ -7,9 +7,9 @@ import AppKit
 //   nothing is lit that the pointer isn't in, no two things are lit that don't lie in each other, and the row a click
 //   would hit is the one that is lit.
 //
-//   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> CFFIXED_USER_HOME=<scratch> Luar --film walk-\* --debug-control --to <folder>
+//   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> CFFIXED_USER_HOME=<scratch> Luar --film walk-\* --debug-control --to <folder>
 //
-// MOCHI_WALK=<seed>[,<steps>] walks another way; a fault names the seed, the step and what was done.
+// LUAR_WALK=<seed>[,<steps>] walks another way; a fault names the seed, the step and what was done.
 #if DEBUG
 @MainActor
 struct HoverWalk {
@@ -20,7 +20,7 @@ struct HoverWalk {
 
     init(_ f: Film) {
         self.f = f
-        let said = (ProcessInfo.processInfo.environment["MOCHI_WALK"] ?? "7").split(separator: ",").compactMap { UInt64($0) }
+        let said = (ProcessInfo.processInfo.environment["LUAR_WALK"] ?? "7").split(separator: ",").compactMap { UInt64($0) }
         seed = said.first ?? 7
         if said.count > 1 { steps = Int(said[1]) }
         state = seed &* 0x9E37_79B9_7F4A_7C15 | 1
@@ -257,27 +257,27 @@ enum HoverFilms {
     }
 
     private static let side = Film.Scene("walk-side", "Sidebar: the pointer wanders while sessions come, ask and change places", stage: .app) { f in
-        guard let akari = f.wc.akari else { return }
+        guard let desk = f.wc.desk else { return }
         var d = SideSample.make(busy: true)
-        akari.sample = d; f.wait(0.6)
-        let bar = akari.sidebar
+        desk.sample = d; f.wait(0.6)
+        let bar = desk.sidebar
         f.window.setContentSize(NSSize(width: 1100, height: 620)); f.wait(0.5)
         var walk = HoverWalk(f)
         walk.go("Sidebar", { bar }, settle: 0.05, [
-            ("one asks", { let i = d.sessions.count / 2; d.sessions[i].face.state = d.sessions[i].face.state == .needs ? .working : .needs; akari.sample = d }),
-            ("projects change places", { d.projects.swapAt(1, d.projects.count - 1); akari.sample = d }),
-            ("another view", { akari.setStyleForChecks() }),
+            ("one asks", { let i = d.sessions.count / 2; d.sessions[i].face.state = d.sessions[i].face.state == .needs ? .working : .needs; desk.sample = d }),
+            ("projects change places", { d.projects.swapAt(1, d.projects.count - 1); desk.sample = d }),
+            ("another view", { desk.setStyleForChecks() }),
             ("a project shut or opened", { if let r = bar.list.rows.values.compactMap({ $0 as? SideProjectRow }).first(where: { $0.isPointedAt }), let p = r.project?.path { r.onToggle?(p) } }),
-            ("a session left", { if d.sessions.count > 6 { d.sessions.remove(at: 3) } else { d = SideSample.make(busy: true) }; akari.sample = d }),
+            ("a session left", { if d.sessions.count > 6 { d.sessions.remove(at: 3) } else { d = SideSample.make(busy: true) }; desk.sample = d }),
             ("folded or unfolded", { f.wc.setSidebarOpen(!f.wc.sidebarOpen); f.wait(0.5) }),
         ])
     }
 
     private static let sideDeeds = Film.Scene("walk-side-deeds", "Sidebar: its buttons, menus, keys and carrying do what they say", stage: .app) { f in
-        guard let akari = f.wc.akari else { return }
+        guard let desk = f.wc.desk else { return }
         let d = SideSample.make(busy: true)
-        akari.sample = d; f.wait(0.6)
-        let bar = akari.sidebar
+        desk.sample = d; f.wait(0.6)
+        let bar = desk.sidebar
         @MainActor func row(_ ok: (SideProjectRow) -> Bool = { _ in true }) -> SideProjectRow? { bar.list.rows.values.compactMap { $0 as? SideProjectRow }.sorted { $0.frame.minY < $1.frame.minY }.first(where: ok) }
         @MainActor func button(_ v: NSView, _ name: String) -> MIconButton? {
             var all: [MIconButton] = []; HoverWalk.all(MIconButton.self, in: v, &all)
@@ -293,12 +293,12 @@ enum HoverFilms {
         f.point(at: r); f.wait(0.2)
         if let more = button(r, "More for") {
             f.press(more)
-            var n = d; n.sessions[1].face.state = .needs; akari.sample = n; f.wait(0.2)
+            var n = d; n.sessions[1].face.state = .needs; desk.sample = n; f.wait(0.2)
             f.release(); f.wait(0.4)
             f.expect("a press survives news in the list", MPopover.current?.content is MMenu)
             MPopover.current?.dismiss(); f.wait(0.4)
         }
-        akari.sample = d; f.wait(0.3)
+        desk.sample = d; f.wait(0.3)
         // A press that ends elsewhere, and one whose row goes
         if let s = bar.list.rows.values.compactMap({ $0 as? SideSessionRow }).filter({ !$0.isHidden && $0.visibleRect.height > 20 }).min(by: { $0.frame.minY < $1.frame.minY }) {
             var picked = 0
@@ -340,8 +340,8 @@ enum HoverFilms {
     }
 
     private static let palette = Film.Scene("walk-palette", "⌘K: one row is chosen, by the hand or by a key", stage: .app) { f in
-        let akari = f.wc.akari
-        akari?.sample = SideSample.make(busy: true); f.wait(0.4)
+        let desk = f.wc.desk
+        desk?.sample = SideSample.make(busy: true); f.wait(0.4)
         f.wc.showLauncher(); f.wait(0.8)
         var walk = HoverWalk(f), n = 0
         walk.go("⌘K", { f.wc.launcher.flatMap { HoverWalk.find(PaletteList.self, in: $0) } }, lights: false, [
@@ -387,10 +387,10 @@ enum HoverFilms {
         guard openFiles(f) != nil else { return }
         f.wc.setPanelOpen(false)
         for (name, place) in [("Project", StagePlace.project(WindowFilms.harbor)), ("Home", .home(project: nil))] {
-            f.wc.akari?.show(place); f.wait(1.2)
+            f.wc.desk?.show(place); f.wait(1.2)
             var walk = HoverWalk(f)
             walk.steps = 130
-            walk.go(name, { f.wc.akari?.page?.view }, lights: false, [])
+            walk.go(name, { f.wc.desk?.page?.view }, lights: false, [])
         }
     }
 }

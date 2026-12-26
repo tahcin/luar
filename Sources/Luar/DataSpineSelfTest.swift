@@ -1,5 +1,5 @@
 // Compiled out of the shipped build, like the other self-tests (TerminalSelfTest.swift).
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import Darwin
 import Foundation
 
@@ -24,7 +24,7 @@ enum DataSpineSelfTest {
 
     @MainActor
     static func run() -> Bool {
-        let dir = NSTemporaryDirectory() + "mochi-spine-\(getpid())"
+        let dir = NSTemporaryDirectory() + "luar-spine-\(getpid())"
         try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(atPath: dir) }
         commands()
@@ -39,6 +39,7 @@ enum DataSpineSelfTest {
         limits(dir)
         order()
         held()
+        stays()
         choices()
         runLog(dir)
         servers()
@@ -509,7 +510,7 @@ enum DataSpineSelfTest {
         check("limits: the newest of each account", seen.count == 2 && seen["/x/.claude"]?.five?.used == 30 && seen["/x/two"]?.five?.used == 5, seen)
         same("limits: old files and forgotten drafts go", Set((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []), ["a.json", "b.json", "c.json", ".e.13", "bad.json"])
 
-        let j = (try? JSONSerialization.jsonObject(with: StatusLine.settingsText(helper: "/a b/mochi-status", limits: "/it's", followsWindow: false))) as? [String: [String: String]]
+        let j = (try? JSONSerialization.jsonObject(with: StatusLine.settingsText(helper: "/a b/luar-status", limits: "/it's", followsWindow: false))) as? [String: [String: String]]
         let themed = (try? JSONSerialization.jsonObject(with: StatusLine.settingsText(helper: "/h", limits: "/l"))) as? [String: Any]
         check("limits: and the theme that follows the window", themed?["theme"] as? String == "auto" && themed?.count == 2, themed)
         let own = folder.appendingPathComponent("config"); try? fm.createDirectory(at: own, withIntermediateDirectories: true)
@@ -519,7 +520,7 @@ enum DataSpineSelfTest {
         }
         same("limits: a theme chosen for its own sake stays", [nil, "dark", "light", "auto", "dark-daltonized", "light-ansi"].map(follows), [true, true, true, true, false, false])
         try? fm.removeItem(at: own)
-        check("limits: a session's settings hold the command and nothing else", j == ["statusLine": ["type": "command", "command": "'/a b/mochi-status' '/it'\\''s'"]], j)
+        check("limits: a session's settings hold the command and nothing else", j == ["statusLine": ["type": "command", "command": "'/a b/luar-status' '/it'\\''s'"]], j)
         check("limits: the helper is there", StatusLine.bundled != nil)
 
         // Claude Code's own copy
@@ -591,7 +592,7 @@ enum DataSpineSelfTest {
         }
         check("look: no answer is none", LookAnswer(Data("Unknown".utf8)) == nil)
         check("look: safe mode, no session, no tools", ["--safe-mode", "--no-session-persistence", "--strict-mcp-config", "--tools"].allSatisfy(UsageLook.arguments.contains) && UsageLook.arguments.prefix(2) == ["-p", "/usage"])
-        check("look: it is no session, in any copy of the app", UsageLook.isLook(cwd: UsageLook.folder.path) && UsageLook.isLook(cwd: "/Users/x/Library/Application Support/Mochi/status/usage-look") && !UsageLook.isLook(cwd: "/Users/x/usage-look") && !UsageLook.isLook(cwd: nil))
+        check("look: it is no session, in any copy of the app", UsageLook.isLook(cwd: UsageLook.folder.path) && UsageLook.isLook(cwd: "/Users/x/Library/Application Support/Luar/status/usage-look") && !UsageLook.isLook(cwd: "/Users/x/usage-look") && !UsageLook.isLook(cwd: nil))
         check("look: off in a self-test", !UsageLook.runsHere && UsageLook.note("a") == nil)
         let blank = UsageLine.make(id: "a", name: "Work", plan: "Pro", crest: "plum", usage: nil, forecast: .unknown, note: .looking, now: t0)
         check("look: says so, and why it can't", blank.short == "Looking" && UsageNews.make([blank], asks: true, now: t0).title == "Looking" && line(80, 90, .looking, .unknown).sentence == "Read 1 hour ago. Looking again."
@@ -647,23 +648,23 @@ enum DataSpineSelfTest {
         same("start, last: when none can, one that is logged in", by([out, spare], last: "gone"), "spare")
 
         // Who gets which without choosing
-        let d = UserDefaults.standard, newcomer = "akari.newcomer", starts = "akari.startsOnLast", traces = ["sidebarPinnedProjects", LauncherDefaults.anywhereKey, "fullDiskAccessCardShown", MochiSettings.Key.skipPermissions.rawValue, MochiSettings.Key.defaultAccount.rawValue, MochiSettings.Key.theme.rawValue]
-        let had = ([newcomer, starts, MochiSettings.Key.startRule.rawValue] + traces).map { ($0, d.object(forKey: $0)) }
+        let d = UserDefaults.standard, newcomer = "luar.newcomer", starts = "luar.startsOnLast", traces = ["sidebarPinnedProjects", LauncherDefaults.anywhereKey, "fullDiskAccessCardShown", LuarSettings.Key.skipPermissions.rawValue, LuarSettings.Key.defaultAccount.rawValue, LuarSettings.Key.theme.rawValue]
+        let had = ([newcomer, starts, LuarSettings.Key.startRule.rawValue] + traces).map { ($0, d.object(forKey: $0)) }
         defer { for (k, v) in had { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }
         func begins(_ about: [String: Any]) -> StartAccount.Rule {
             for (k, _) in had { d.removeObject(forKey: k) }
             for (k, v) in about { d.set(v, forKey: k) }
-            MochiSettings.settleNewcomer()
-            return MochiSettings.startRule
+            LuarSettings.settleNewcomer()
+            return LuarSettings.startRule
         }
         if FileManager.default.fileExists(atPath: Paths.support.appendingPathComponent("tabs.json").path) { print("      start: this folder has been used, so nobody is new in it") } else {
             same("start: somebody new, the project's last", begins([:]), .last)
-            d.set("work", forKey: LauncherDefaults.anywhereKey); MochiSettings.settleNewcomer()
-            same("start: and it stays that after they have used it", MochiSettings.startRule, .last)
-            MochiSettings.startRule = .most
-            same("start: until they choose otherwise", MochiSettings.startRule, .most)
+            d.set("work", forKey: LauncherDefaults.anywhereKey); LuarSettings.settleNewcomer()
+            same("start: and it stays that after they have used it", LuarSettings.startRule, .last)
+            LuarSettings.startRule = .most
+            same("start: until they choose otherwise", LuarSettings.startRule, .most)
         }
-        same("start: moved from Mochi, most usage left", begins([newcomer: false]), .most)
+        same("start: came from the app before, most usage left", begins([newcomer: false]), .most)
         same("start: began before there was a choice, most usage left", begins([newcomer: true]), .most)
         same("start: used without it being written down, most usage left", begins(["sidebarPinnedProjects": ["/demo"]]), .most)
         for (k, _) in had { d.removeObject(forKey: k) }
@@ -728,7 +729,7 @@ enum DataSpineSelfTest {
         let restored = ProjectOrder.events(from: [], to: [session(.idle, changed: nil, id: id, started: t0.addingTimeInterval(-90_000))])
         check("events: a restored session keeps its own time", restored.count == 1 && restored[0].at == t0.addingTimeInterval(-90_000))
 
-        let domain = "mochi.spine.\(getpid())", store = UserDefaults(suiteName: domain)!
+        let domain = "luar.spine.\(getpid())", store = UserDefaults(suiteName: domain)!
         defer { store.removePersistentDomain(forName: domain) }
         let book = ProjectOrderBook(store: store)
         book.happened(.sent, in: "a", at: t0); book.happened(.sent, in: "b", at: t0.addingTimeInterval(1))
@@ -741,6 +742,50 @@ enum DataSpineSelfTest {
         check("book: undone", book.sort == .recent && book.order.arrange(["a", "b"]) == ["b", "a"])
         book.happened(.sent, in: "a", at: Date().addingTimeInterval(1e6))
         check("book: nothing from the future", book.order.stamps["a"]! <= Date().timeIntervalSince1970)
+    }
+
+    /// Which projects keep their row (ProjectStays.swift).
+    @MainActor private static func stays() {
+        let day = ProjectStays.day, t = 2_000_000_000.0
+        var s = ProjectStays()
+        same("stays: open ones, then the ones brought in", s.rows(open: ["b", "a"], page: nil, held: ["k"], now: t), ["b", "a", "k"])
+        same("stays: the last of it closed, its row stays where it was", s.rows(open: ["a"], page: nil, held: ["k"], now: t + 10), ["b", "a", "k"])
+        same("stays: all of them closed", s.rows(open: [], page: nil, held: ["k"], now: t + 20), ["b", "a", "k"])
+        same("stays: started again, still there", s.rows(open: ["b"], page: nil, held: ["k"], now: t + 30), ["b", "a", "k"])
+        same("stays: a page that was only looked at", s.rows(open: [], page: "p", held: ["k"], now: t + 40), ["b", "a", "k", "p"])
+        same("stays: and left", s.rows(open: [], page: nil, held: ["k"], now: t + 50), ["b", "a", "k", "p"])
+        var u = s
+        u.sweep(open: [], stamps: [:], now: t + day - 1); check("stays: not before a day", u.last.count == 3, u.last)
+        u.sweep(open: ["b"], stamps: ["p": t + day], now: t + day + 60)
+        check("stays: then it goes, but not what is open or in which something happened", Set(u.last.keys) == ["b", "p"], u.last)
+        same("stays: the ones brought in never go by themselves", u.rows(open: [], page: nil, held: ["k"], now: t + day + 61), ["b", "k", "p"])
+        u = s; u.sweep(open: [], stamps: [:], now: t - 5 * day); check("stays: a clock set back takes nothing", u.last.count == 3)
+        u = s; u.remove("a")
+        same("stays: removed by hand", u.rows(open: [], page: nil, held: ["k"], now: t + 60), ["b", "k", "p"])
+        same("stays: it has a row while one looks at its page", u.rows(open: [], page: "a", held: ["k"], now: t + 70), ["b", "k", "p", "a"])
+        same("stays: and none after that", u.rows(open: [], page: nil, held: ["k"], now: t + 80), ["b", "k", "p"])
+        var v = u; v.putBack("a", as: s)
+        same("stays: Undo, in its place", v.rows(open: [], page: nil, held: ["k"], now: t + 90), ["b", "a", "k", "p"])
+        same("stays: something new in it brings it back", u.rows(open: ["a"], page: nil, held: ["k"], now: t + 90), ["b", "k", "p", "a"])
+        same("stays: for good", u.rows(open: [], page: nil, held: ["k"], now: t + 95), ["b", "k", "p", "a"])
+        v = s; v.moved("a", to: "/new/a"); same("stays: moved, in its place", v.rows(open: [], page: nil, held: ["k"], now: t + 60), ["b", "/new/a", "k", "p"])
+        v = s; _ = v.rows(open: ["a"], page: nil, held: [], now: t + 60); check("stays: a project brought in and undone is gone", !v.order.contains("k") && !v.has("k"), v.order)
+
+        let domain = "luar.stays.\(getpid())", store = UserDefaults(suiteName: domain)!, now = Date()
+        defer { store.removePersistentDomain(forName: domain) }
+        func rows(_ b: StayBook, _ open: [String], unseen: Bool = false, _ after: TimeInterval = 0, stamps: [String: Double] = [:]) -> [String] { b.rows(open: open, page: nil, held: [], stamps: stamps, unseen: unseen, now: now.addingTimeInterval(after)) }
+        var book = StayBook(store: store)
+        _ = rows(book, ["a", "b"], -3 * day); _ = rows(book, ["b"], -2 * day); book.save()
+        book = StayBook(store: store)
+        same("stays: kept over a restart", rows(book, ["b"]), ["a", "b"])
+        same("stays: never while the window is in front, whatever the clock says", rows(book, ["b"], 5 * day), ["a", "b"])
+        same("stays: when nobody looks", rows(book, ["b"], unseen: true, 5 * day + 1), ["b"])
+        same("stays: closed after days of rest, its day begins now", rows(book, [], unseen: true, 9 * day), ["b"])
+        same("stays: and ends", rows(book, [], unseen: true, 10 * day + 1), [])
+        _ = rows(book, ["c"]); _ = book.remove("c"); book.save()
+        book = StayBook(store: store)
+        same("stays: removed, also after a restart", rows(book, []), [])
+        same("stays: a stamp alone gives nobody a row", rows(book, [], stamps: ["z": now.timeIntervalSince1970]), [])
     }
 
     private static func held() {
@@ -786,7 +831,7 @@ enum DataSpineSelfTest {
         let two = Faces.fill(["/b": "p-boat"], keys: ["/a/harbor", "/b"], names: Faces.drawings, seat: { _ in 0 }, hints: { _ in ["p-boat", "p-map"] })
         check("faces: the next hint when the first is taken, and nobody's changes", two["/a/harbor"] == "p-map" && two["/b"] == "p-boat")
 
-        let domain = "mochi.spine.faces.\(getpid())", store = UserDefaults(suiteName: domain)!
+        let domain = "luar.spine.faces.\(getpid())", store = UserDefaults(suiteName: domain)!
         defer { store.removePersistentDomain(forName: domain) }
         let f = ProjectFaces(store: store)
         f.ensure(["/a/harbor", "/a/ledger"])
@@ -961,7 +1006,7 @@ extension DataSpineSelfTest {
         for d in [root + "/sessions", folder] { try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true) }
         try? Data("{\"hasCompletedOnboarding\":true}".utf8).write(to: URL(fileURLWithPath: root + "/.claude.json"))
         TurnSnapshots.baseOverride = dir + "/copies"
-        let domain = "mochi.spine.whole.\(getpid())", settings = UserDefaults(suiteName: domain)!
+        let domain = "luar.spine.whole.\(getpid())", settings = UserDefaults(suiteName: domain)!
         defer { settings.removePersistentDomain(forName: domain) }
         let claude = Process()
         claude.executableURL = URL(fileURLWithPath: "/bin/sleep"); claude.arguments = ["120"]

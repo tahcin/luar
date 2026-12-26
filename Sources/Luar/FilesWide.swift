@@ -11,7 +11,7 @@ import AppKit
     static let usual: CGFloat = 300, least: CGFloat = 220, most: CGFloat = 520
     /// The file never has less.
     static let leastFile: CGFloat = 420
-    private static let key = "akari.files.tree"
+    private static let key = "luar.files.tree"
 
     let line = BoxView(fill: DT.rule), edge = ResizeEdge("File list width")
     /// 0: the usual one.

@@ -248,7 +248,7 @@ struct PRThread: Equatable {
     }
 }
 
-/// The prompts Fix CI and Address comments put in the session's input (never sent by Mochi).
+/// The prompts Fix CI and Address comments put in the session's input (never sent by Luar).
 enum PRPrompts {
     static func fixCI(number: Int, failing: [(check: PRCheck, log: String?)]) -> String {
         var p = "The CI checks on pull request #\(number) are failing: " + failing.map { $0.check.name }.joined(separator: ", ") + "."
@@ -597,7 +597,7 @@ final class PRWatch {
     }
 
     private var seen: [String: Seen] = [:]
-    /// Pull requests shipped from Mochi (with the session they came from) or shown on the page this run.
+    /// Pull requests shipped from Luar (with the session they came from) or shown on the page this run.
     private var tracked: [String: UUID?] = [:]
     private var watched = Set<String>()
     private(set) var debugNotes: [String] = []
@@ -714,8 +714,8 @@ final class PullRequestPage: SidePanelPage {
     private var key: PRWatch.Key?
     private var snap: PRWatch.Snapshot?
     private var skeletonWork: DispatchWorkItem?
-    /// Test instances only (MOCHI_PR_ASK_ANY=1): Fix CI / Address comments also paste into a shell tab.
-    private static let askAnyTab = CommandLine.arguments.contains("--debug-control") && ProcessInfo.processInfo.environment["MOCHI_PR_ASK_ANY"] == "1"
+    /// Test instances only (LUAR_PR_ASK_ANY=1): Fix CI / Address comments also paste into a shell tab.
+    private static let askAnyTab = CommandLine.arguments.contains("--debug-control") && ProcessInfo.processInfo.environment["LUAR_PR_ASK_ANY"] == "1"
 
     init() {
         let root = PRRootView()

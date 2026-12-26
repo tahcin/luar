@@ -15,7 +15,7 @@ import AppKit
         return nil
     }
     private static func button(_ f: Film, _ name: String) -> MIconButton? {
-        find(MIconButton.self, in: (f.wc?.akari?.sidebar) ?? f.root) { $0.accessibilityText?.hasPrefix(name) == true && !$0.isHidden }
+        find(MIconButton.self, in: (f.wc?.desk?.sidebar) ?? f.root) { $0.accessibilityText?.hasPrefix(name) == true && !$0.isHidden }
     }
     private static func key(_ f: Film, _ code: UInt16, _ chars: String = "", _ mods: NSEvent.ModifierFlags = []) {
         guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: f.window.windowNumber, context: nil,
@@ -28,10 +28,13 @@ import AppKit
         f.followPaper("what is on it") { MSheet.current?.content }
     }
     /// How a control has to look when nothing is over it any more: there, in full, where it belongs, hovered when the pointer is on it.
+    /// The buttons of a heading in the sidebar are pale until you point at it (`SideHeading`): away from the pointer that is how they rest.
     private static func whole(_ f: Film, _ v: NSView?, _ what: String, hovered: Bool? = nil) {
         guard let v, v.window != nil else { return f.expect("\(what): the control is there", false, "gone from the window") }
         let p = v.layer?.presentation()
-        f.expect("\(what): the control is there", v.alphaValue == 1 && !v.isHiddenOrHasHiddenAncestor && (p?.opacity ?? 1) > 0.99 && v.layer?.mask == nil, "alpha \(v.alphaValue), \(p?.opacity ?? -1), hidden \(v.isHiddenOrHasHiddenAncestor)")
+        let ofHeading = find(SideHeading.self, in: f.wc?.desk?.sidebar) { h in h.others.contains { $0 === v } } != nil
+        let rests = v.alphaValue == 1 || ofHeading && abs(v.alphaValue - 0.55) < 0.001 && (v as? MInteractiveView)?.isHovered == false
+        f.expect("\(what): the control is there", rests && !v.isHiddenOrHasHiddenAncestor && abs(CGFloat(p?.opacity ?? Float(v.alphaValue)) - v.alphaValue) < 0.01 && v.layer?.mask == nil, "alpha \(v.alphaValue), \(p?.opacity ?? -1), hidden \(v.isHiddenOrHasHiddenAncestor)")
         if let hovered, let b = v as? MInteractiveView { f.expect("\(what): \(hovered ? "lit, the pointer is on it" : "not lit")", b.isHovered == hovered) }
         f.expect("\(what): no sheet is left", MSheet.current == nil)
     }
@@ -43,9 +46,9 @@ import AppKit
     }
     /// The prototype's day in the sidebar, so that there is something to open from.
     private static func fill(_ f: Film) {
-        f.wc.akari?.sample = SideSample.make(busy: false)
-        // as in the app a moment after its window came up; MOCHI_FILM_COLD=1: as it would be without that
-        if ProcessInfo.processInfo.environment["MOCHI_FILM_COLD"] == nil { _ = SheetWarmup.now(f.wc) }
+        f.wc.desk?.sample = SideSample.make(busy: false)
+        // as in the app a moment after its window came up; LUAR_FILM_COLD=1: as it would be without that
+        if ProcessInfo.processInfo.environment["LUAR_FILM_COLD"] == nil { _ = SheetWarmup.now(f.wc) }
         f.settle()
     }
 
@@ -59,7 +62,7 @@ import AppKit
             followSheet(f)
             f.point(at: plus); f.settle()
             f.take("opens", for: 0.65) { f.click(plus) }
-            f.take("Escape, the pointer still on the +", for: 0.6, at: ProcessInfo.processInfo.environment["MOCHI_FILM_NAMES"] == nil ? [] : [(0.27, { print(moving(f.window.contentView?.layer)) })]) { escape(f) }
+            f.take("Escape, the pointer still on the +", for: 0.6, at: ProcessInfo.processInfo.environment["LUAR_FILM_NAMES"] == nil ? [] : [(0.27, { print(moving(f.window.contentView?.layer)) })]) { escape(f) }
             whole(f, plus, "Escape", hovered: true)
             f.click(plus); f.settle()
             f.take("the close button", for: 0.6) { if let x = find(MIconButton.self, in: MSheet.current, { $0.accessibilityText?.hasPrefix("Close") == true }) { f.click(x) } }
@@ -78,7 +81,7 @@ import AppKit
         },
         scene("sheet-row", "A project's + and ⋯ on hover: what they opened goes back though they are gone") { f, wc in
             fill(f)
-            guard let row = wc.akari?.sidebar.list.rows.first(where: { $0.key.hasPrefix("p:") })?.value as? SideProjectRow else { return f.fault("no row") }
+            guard let row = wc.desk?.sidebar.list.rows.first(where: { $0.key.hasPrefix("p:") })?.value as? SideProjectRow else { return f.fault("no row") }
             f.crop = NSRect(x: 0, y: 0, width: 1060, height: 760)
             followSheet(f)
             f.point(at: row); f.settle()
@@ -167,7 +170,7 @@ import AppKit
         scene("palette", "⌘K by key, by click, its second step") { f, wc in
             fill(f)
             wc.prewarmLauncher(); wc.parkLauncher(); f.wait(0.6)
-            guard let from = button(f, "Search") else { return f.fault("no search button") }
+            guard let from = wc.desk?.sidebar.top.search else { return f.fault("no Search in the sidebar") }
             f.followPaper("the paper") { MSheet.current?.surface.paper }
             f.take("by key", for: 0.35) { wc.showLauncher() }
             f.take("⌘K again", for: 0.35) { wc.showLauncher() }

@@ -31,7 +31,7 @@ final class ResizeCoordinator {
 
     /// Minimum gap between two grid (and pty) resizes while the size keeps changing.
     nonisolated(unsafe) static var interval: TimeInterval =
-        (ProcessInfo.processInfo.environment["MOCHI_RESIZE_INTERVAL_MS"].flatMap(Double.init) ?? 100) / 1000
+        (ProcessInfo.processInfo.environment["LUAR_RESIZE_INTERVAL_MS"].flatMap(Double.init) ?? 100) / 1000
     /// Main screen: quiet time after the last size change before it is applied (outside a window
     /// live resize). Longer than `interval`.
     nonisolated(unsafe) static var settleDelay: TimeInterval = 0.12
@@ -41,9 +41,9 @@ final class ResizeCoordinator {
     /// is applied from a timer instead, which always fires after this turn's commit: the new layout is
     /// on screen first (the old grid pinned top-left for that frame), then the reflow runs.
     nonisolated(unsafe) static var reflowDelay: TimeInterval = 0.001
-    /// MOCHI_RESIZE_PASSTHROUGH=1: the old behaviour (every frame change resizes the grid and the pty,
+    /// LUAR_RESIZE_PASSTHROUGH=1: the old behaviour (every frame change resizes the grid and the pty,
     /// the Metal surface stretches during a drag), for before/after measurements.
-    nonisolated(unsafe) static var passthrough = ProcessInfo.processInfo.environment["MOCHI_RESIZE_PASSTHROUGH"] == "1"
+    nonisolated(unsafe) static var passthrough = ProcessInfo.processInfo.environment["LUAR_RESIZE_PASSTHROUGH"] == "1"
 
     // MARK: Stats (debug control `winch`)
 
@@ -62,7 +62,7 @@ final class ResizeCoordinator {
 
     // MARK: State
 
-    private weak var view: MochiTerminalView?
+    private weak var view: LuarTerminalView?
     private var liveDepth = 0
     private var timer: Timer?
     private var pendingApply: (() -> Void)?
@@ -70,7 +70,7 @@ final class ResizeCoordinator {
     private var lastRequestAt: CFTimeInterval = -.infinity
     private var force = false
 
-    init(view: MochiTerminalView?) {
+    init(view: LuarTerminalView?) {
         self.view = view
     }
 
@@ -215,12 +215,12 @@ final class ResizeCoordinator {
 
     /// The grid changed size (DelegateProxy.sizeChanged): tell the pty. Grid changes are already
     /// paced by the frame pacing above, so this goes straight through.
-    static func gridChanged(_ view: MochiTerminalView) {
+    static func gridChanged(_ view: LuarTerminalView) {
         stats.gridChanges += 1
         send(view)
     }
 
-    private static func send(_ view: MochiTerminalView) {
+    private static func send(_ view: LuarTerminalView) {
         let before = view.channel?.windowSize()
         // The ioctl happens only when the grid differs from what the pty has.
         view.syncPtySize()
@@ -254,7 +254,7 @@ protocol ResizeCoordinatorHost: NSView {
 
 // MARK: - Metal surface during a resize
 
-extension MochiTerminalView {
+extension LuarTerminalView {
     /// SwiftTerm draws Metal frames on its own render thread into a CAMetalLayer, so when the view
     /// grows or shrinks the compositor shows the layer at its new size a frame or two before a
     /// drawable of that size arrives. With the default gravity (resize) the old frame is stretched

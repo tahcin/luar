@@ -14,12 +14,12 @@ enum FolderAccess {
     /// and when the start is given up.
     private static let slowAfter: TimeInterval = 1
     private static let giveUpAfter: TimeInterval = Ptyd.isTestInstance
-        ? ProcessInfo.processInfo.environment["MOCHI_TEST_GIVE_UP"].flatMap(Double.init) ?? 30 : 30
+        ? ProcessInfo.processInfo.environment["LUAR_TEST_GIVE_UP"].flatMap(Double.init) ?? 30 : 30
 
     /// Test instances: a file listing folders to report as blocked (FolderProbe.read), and what to run in place of
     /// tccutil. Without the second, a test instance never resets anything.
-    private static let testList = Ptyd.isTestInstance ? ProcessInfo.processInfo.environment["MOCHI_TEST_BLOCKED"] : nil
-    private static let testTool = ProcessInfo.processInfo.environment["MOCHI_TEST_TCCUTIL"]
+    private static let testList = Ptyd.isTestInstance ? ProcessInfo.processInfo.environment["LUAR_TEST_BLOCKED"] : nil
+    private static let testTool = ProcessInfo.processInfo.environment["LUAR_TEST_TCCUTIL"]
 
     /// A `swift build` binary isn't an app macOS keeps answers for: its folder access is its launcher's.
     private static var applies: Bool { Bundle.main.bundleIdentifier != nil || testList != nil }
@@ -29,7 +29,7 @@ enum FolderAccess {
     /// Reads a folder so that macOS asks about it now. Comes back when that is answered. Off main.
     static func touch(_ folder: String) { _ = FolderProbe.read((folder as NSString).expandingTildeInPath, blockedList: testList) }
 
-    /// Mochi's view, then the helper's: once the Mochi that started it is gone, the helper is the process macOS
+    /// Luar's view, then the helper's: once the Luar that started it is gone, the helper is the process macOS
     /// judges. Off main: a dead network volume never answers, not even to say whether the folder exists.
     private static func read(_ folder: String) -> Verdict {
         let mine = FolderProbe.read(folder, blockedList: testList)
@@ -91,7 +91,7 @@ enum FolderAccess {
     }
 
     /// Runs `run` once the folder is known to be readable: in the same turn, as good as always. A folder that
-    /// doesn't answer holds back only this start, never Mochi; a blocked one gets the explanation and the fix.
+    /// doesn't answer holds back only this start, never Luar; a blocked one gets the explanation and the fix.
     @MainActor
     static func ensure(_ folder: String, then run: @escaping @MainActor () -> Void) {
         let answered = Locked(false), gaveUp = Locked(false)
@@ -152,21 +152,21 @@ enum FolderAccess {
         let settings = { _ = NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!) }
         guard let service = service(for: folder), !afterReset else {
             wc.ask("macOS is \(afterReset ? "still " : "")blocking this folder",
-                   Look.akari ? "A session in \(shown) would fail. In System Settings, under Files & Folders and under Full Disk Access, turn \(AppName.shown) on (or off and on again), then start the session again." :
+                   Look.paper ? "A session in \(shown) would fail. In System Settings, under Files & Folders and under Full Disk Access, turn \(AppName.shown) on (or off and on again), then start the session again." :
                    "\(AppName.shown) isn’t allowed to read \(shown), so a session there would fail. In System Settings, under Files & Folders and under Full Disk Access, turn \(AppName.shown) on (or off and on again), then start the session again.",
                    [("Not Now", .ghost), ("Open Settings", .primary)]) { if $0 == 1 { settings() } }
             return
         }
         let id = Bundle.main.bundleIdentifier ?? AppIdentity.luarId
         wc.ask("macOS is blocking your \(service.name) folder",
-               Look.akari ? "A session in \(shown) would fail. macOS keeps an answer of its own about \(service.name) for every app, and an old one is in the way, even with Full Disk Access.\n\nReset makes macOS forget that one answer for \(AppName.shown), and nothing else. It may then ask whether \(AppName.shown) can use your \(service.name) folder: choose Allow." :
+               Look.paper ? "A session in \(shown) would fail. macOS keeps an answer of its own about \(service.name) for every app, and an old one is in the way, even with Full Disk Access.\n\nReset makes macOS forget that one answer for \(AppName.shown), and nothing else. It may then ask whether \(AppName.shown) can use your \(service.name) folder: choose Allow." :
                "\(AppName.shown) isn’t allowed to read \(shown), so a session there would fail. macOS keeps a separate \(service.name) answer for each app, and an old one can overrule Full Disk Access.\n\nReset makes macOS forget that one answer for \(AppName.shown) (tccutil reset \(service.tcc) \(id)). It changes no files, no other app and no running session. macOS may then ask whether \(AppName.shown) can use your \(service.name) folder: choose Allow.",
                [("Not Now", .ghost), ("Open Settings", .secondary), ("Reset Access", .primary)]) { pick in
             if pick == 1 { settings() }
             guard pick == 2 else { return }
             DispatchQueue.global(qos: .userInitiated).async {
                 let ok = reset(service, bundleId: id)
-                NSLog("mochi: tccutil reset \(service.tcc) \(id): \(ok ? "done" : "failed")")
+                NSLog("luar: tccutil reset \(service.tcc) \(id): \(ok ? "done" : "failed")")
                 look(folder) { v in
                     DispatchQueue.main.async {
                         MainActor.assumeIsolated { if v == .blocked { explain(folder, afterReset: true, then: run) } else { run() } }

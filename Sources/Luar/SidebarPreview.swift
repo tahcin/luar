@@ -70,7 +70,7 @@ enum SidebarPreview {
             session("Wheel physics drift", nora, "roadside", .claude, .working, age: 65, changed: 1, agents: [
                 agent("b1", "general-purpose", "Run the full wheel test suite", running: true, background: true),
             ]),
-            session("Mochi stable signing", claude, "claudes", .claude, .idle, age: 120, changed: 6),
+            session("Luar stable signing", claude, "claudes", .claude, .idle, age: 120, changed: 6),
             session("zsh", claude, "claudes", .shell, .idle, age: 120, changed: 120),
         ]
         var snap = SessionSnapshot()

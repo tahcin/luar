@@ -8,7 +8,7 @@ import AppKit
 /// 8 pt shape; the selected segment is a raised thumb, concentric at 6 pt, that slides to a new choice
 /// (spec 9b.7; a critically damped spring, about 160 ms; it jumps under Reduce Motion).
 ///
-/// Akari: a segment may be an icon instead of its word, with a count and a tooltip (the sidebar's Projects / Inbox switch).
+/// On paper: a segment may be an icon instead of its word, with a count and a tooltip (the sidebar's Projects / Inbox switch).
 /// Its title is always what VoiceOver says.
 ///
 ///     let views = MSegmented([.init("Projects", icon: "folder"), .init("Inbox", icon: "inbox", tip: "Inbox: needs you, working, done")]) { i in … }
@@ -45,10 +45,10 @@ final class MSegmented: NSView {
     static let inset: CGFloat = 2
     /// The selected segment's raised shape, under the segments' labels.
     private let thumb = MLayerView(fill: DT.panel, border: DT.line, radius: DT.Radius.concentric(DT.Radius.control, inset: MSegmented.inset))
-    /// Akari's: a small piece of paper that slides to the new choice, as a tab's ground does.
-    private let paper: MGround? = Look.akari ? MGround(.thumb(DT.Radius.tile)) : nil
+    /// Luar's: a small piece of paper that slides to the new choice, as a tab's ground does.
+    private let paper: MGround? = Look.paper ? MGround(.thumb(DT.Radius.tile)) : nil
     private static let gap = DT.look(0, DT.Space.s2)
-    /// Akari: a choice that can't be made right now.
+    /// On paper: a choice that can't be made right now.
     var disabled: Set<Int> = [] { didSet { for (i, s) in segments.enumerated() { s.isEnabled = !disabled.contains(i) } } }
 
     convenience init(_ items: [String], selected: Int = 0, onChange: ((Int) -> Void)? = nil) {
@@ -108,6 +108,16 @@ final class MSegmented: NSView {
     /// For previews.
     func segment(_ i: Int) -> MInteractiveView { segments[i] }
 
+    /// The middle of the chosen icon, and of the count there is: they are the rail's switch as well, and travel to it.
+    var spots: (icon: NSPoint, count: NSPoint)? {
+        layoutSubtreeIfNeeded()
+        guard segments.indices.contains(selectedIndex) else { return nil }
+        let s = segments[selectedIndex], n = segments.first { $0.part.count > 0 } ?? s
+        return (convert(s.iconSpot, from: s), convert(n.countSpot, from: n))
+    }
+    /// They are on their way there or back: here is only what they stand on.
+    var lent = false { didSet { if lent != oldValue { for (i, s) in segments.enumerated() { s.lends = (lent && i == selectedIndex, lent) } } } }
+
     override var intrinsicContentSize: NSSize {
         NSSize(width: segments.reduce(Self.inset * 2) { $0 + $1.intrinsicContentSize.width } + Self.gap * CGFloat(max(0, segments.count - 1)), height: DT.Size.control)
     }
@@ -156,9 +166,12 @@ final class MSegmented: NSView {
             accessibilityRoleValue = .radioButton
             say()
             if let lead = part.lead { lead.setAccessibilityElement(false); addSubview(lead) }
-            if Look.akari, part.lives, let name = part.icon { let i = LiveIcon(name, ink: iconInk); live = i; addSubview(i) }
+            if Look.paper, part.lives, let name = part.icon { let i = LiveIcon(name, ink: iconInk); live = i; addSubview(i) }
         }
         private var live: LiveIcon?
+        var lends = (icon: false, count: false) { didSet { live?.isHidden = lends.icon; needsDisplay = true } }
+        var iconSpot: NSPoint { NSPoint(x: pad + 8, y: bounds.midY) }
+        var countSpot: NSPoint { NSPoint(x: bounds.maxX - pad - numberWidth / 2, y: bounds.midY) }
         private var iconInk: NSColor { ink(isSelected || isHovered ? DT.ink : DT.ink2) }
         override func selectionChanged() { super.selectionChanged(); live?.set(ink: iconInk, isSelected ? .plays : .rests) }
         override func hoverChanged() { super.hoverChanged(); live?.set(ink: iconInk, over: DT.Motion.fast) }
@@ -174,7 +187,7 @@ final class MSegmented: NSView {
             accessibilityText = part.count > 0 ? "\(title), \(part.count)\(part.wants ? " need you" : "")" : title
             if let tip = part.tip { toolTip = tip }
         }
-        // Akari: 8 at the sides around a word, 6 around an icon
+        // On paper: 8 at the sides around a word, 6 around an icon
         private var showsWord: Bool { part.words || part.icon == nil }
         private var pad: CGFloat { showsWord ? DT.Space.s8 : DT.Space.s6 }
         private var gap: CGFloat { showsWord ? DT.Space.s6 : DT.Space.s4 }
@@ -197,14 +210,14 @@ final class MSegmented: NSView {
             if showsWord {
                 x += MDraw.words(title, in: NSRect(x: x, y: 0, width: max(0, bounds.width - x), height: h), font: DT.font(.footnote, .medium), color: colour).rounded() + gap
             }
-            guard part.count > 0 else { return }
+            guard part.count > 0, !lends.count else { return }
             let k = NSRect(x: x, y: (h - DT.Size.counter) / 2, width: numberWidth, height: DT.Size.counter)
             if part.wants { MDraw.shape(k, radius: DT.Size.counter / 2, fill: DT.needsSoft) }
             MDraw.words(number, in: k, font: numberFont, color: ink(part.wants ? DT.needs : DT.ink3), align: .center, line: DT.Size.counter)
         }
         required init?(coder: NSCoder) { fatalError() }
         override var intrinsicContentSize: NSSize {
-            if Look.akari { return NSSize(width: paperWidth, height: DT.Size.control - MSegmented.inset * 2) }
+            if Look.paper { return NSSize(width: paperWidth, height: DT.Size.control - MSegmented.inset * 2) }
             return NSSize(width: MDraw.size(title, DT.font(.body, .medium)).width + DT.Space.s12 * 2, height: DT.Size.control - MSegmented.inset * 2)
         }
         override func keyDown(with event: NSEvent) {
@@ -215,10 +228,10 @@ final class MSegmented: NSView {
             }
         }
         override var washRadius: CGFloat { DT.Radius.concentric(DT.Radius.control, inset: MSegmented.inset) }
-        override func stateWash() -> DT.Wash? { isSelected || Look.akari ? nil : looksPressed ? .pressed : isHovered ? .hover : nil }
+        override func stateWash() -> DT.Wash? { isSelected || Look.paper ? nil : looksPressed ? .pressed : isHovered ? .hover : nil }
         override func draw(_ dirtyRect: NSRect) {
             // The selected look is MSegmented's sliding thumb, under this label.
-            if Look.akari { paintPaper(); return }
+            if Look.paper { paintPaper(); return }
             let radius = washRadius
             if isEnabled, !washIsLayer, let w = stateWash() { MDraw.shape(bounds, radius: radius, fill: w.color) }
             MDraw.text(title, in: bounds, font: DT.font(.body, .medium), color: ink(isSelected ? DT.text : DT.muted), align: .center)
@@ -271,11 +284,11 @@ final class MToggle: MInteractiveView {
     }
 
     override var isEnabled: Bool { didSet { if isEnabled != oldValue { syncColours() } } }
-    override var isPressed: Bool { didSet { if Look.akari, isPressed != oldValue, !bounds.isEmpty { MMotion.slide(knob, to: knobFrame, duration: DT.Motion.press) } } }
+    override var isPressed: Bool { didSet { if Look.paper, isPressed != oldValue, !bounds.isEmpty { MMotion.slide(knob, to: knobFrame, duration: DT.Motion.press) } } }
     override var focusRadius: CGFloat? { bounds.height / 2 }
     override func hoverChanged() {
         super.hoverChanged()
-        if Look.akari { MMotion.crossfade(isOn ? onTrack : offTrack, duration: DT.Motion.slide); syncColours(); return }
+        if Look.paper { MMotion.crossfade(isOn ? onTrack : offTrack, duration: DT.Motion.slide); syncColours(); return }
         MMotion.crossfade(offTrack, duration: isHovered ? DT.Motion.fast : DT.Motion.quick)
         syncColours()
     }
@@ -284,8 +297,8 @@ final class MToggle: MInteractiveView {
 
     private var knobFrame: NSRect {
         let r = bounds, k = r.height - 4
-        // Akari: it gives a little under the finger, towards the middle.
-        if Look.akari, isPressed { return NSRect(x: isOn ? r.maxX - k - 5 : 2, y: 2, width: k + 3, height: k) }
+        // On paper: it gives a little under the finger, towards the middle.
+        if Look.paper, isPressed { return NSRect(x: isOn ? r.maxX - k - 5 : 2, y: 2, width: k + 3, height: k) }
         return NSRect(x: isOn ? r.maxX - k - 2 : 2, y: 2, width: k, height: k)
     }
 
@@ -296,7 +309,7 @@ final class MToggle: MInteractiveView {
     }
 
     private func syncColours() {
-        if Look.akari {
+        if Look.paper {
             func dim(_ c: NSColor) -> NSColor { isEnabled ? c : c.withAlphaComponent(DT.disabledAlpha) }
             offTrack.fill = dim(isHovered && !isOn ? DT.ink3 : DT.ink4)
             onTrack.fill = dim(isHovered && isOn ? DT.ink2 : DT.ink)
@@ -316,7 +329,7 @@ final class MToggle: MInteractiveView {
         let go = animated && MMotion.canAnimate(self)
         if go { MMotion.slide(knob, to: knobFrame) } else if !bounds.isEmpty { knob.frame = knobFrame }
         guard let layer = onTrack.layer, go else {
-            onTrack.layer?.removeAnimation(forKey: "mochi.track")
+            onTrack.layer?.removeAnimation(forKey: "luar.track")
             onTrack.isHidden = !isOn
             return
         }
@@ -325,11 +338,11 @@ final class MToggle: MInteractiveView {
         onTrack.isHidden = false
         let on = isOn
         MMotion.run(layer, "opacity", from: from, to: Float(on ? 1 : 0), duration: DT.Motion.slide, hold: !on,
-                    key: "mochi.track") { [weak self] in
+                    key: "luar.track") { [weak self] in
             // Off and settled: hide the clay track, so off-screen renders (which ignore opacity) match.
             guard let self, !self.isOn else { return }
             self.onTrack.isHidden = true
-            self.onTrack.layer?.removeAnimation(forKey: "mochi.track")
+            self.onTrack.layer?.removeAnimation(forKey: "luar.track")
         }
     }
 
@@ -351,9 +364,9 @@ final class MToggle: MInteractiveView {
 
 /// A 16 pt box with 4 pt corners: task lists and settings. Checked is ink with a paper tick.
 final class MCheckbox: MInteractiveView {
-    var isChecked: Bool { didSet { if isChecked != oldValue, Look.akari { MMotion.crossfade(self, duration: DT.Motion.fast) }; needsDisplay = true } }
-    /// Akari: some of what it stands for is ticked: a bar in place of the check.
-    var isMixed = false { didSet { if isMixed != oldValue, Look.akari { MMotion.crossfade(self, duration: DT.Motion.fast) }; needsDisplay = true } }
+    var isChecked: Bool { didSet { if isChecked != oldValue, Look.paper { MMotion.crossfade(self, duration: DT.Motion.fast) }; needsDisplay = true } }
+    /// On paper: some of what it stands for is ticked: a bar in place of the check.
+    var isMixed = false { didSet { if isMixed != oldValue, Look.paper { MMotion.crossfade(self, duration: DT.Motion.fast) }; needsDisplay = true } }
     var onChange: ((Bool) -> Void)?
 
     init(isChecked: Bool = false, label: String, onChange: ((Bool) -> Void)? = nil) {
@@ -380,7 +393,7 @@ final class MCheckbox: MInteractiveView {
 
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds, radius = DT.Radius.small
-        if Look.akari { Self.paint(in: r, isChecked: isChecked, isMixed: isMixed, isHovered: isHovered, ink: ink); return }
+        if Look.paper { Self.paint(in: r, isChecked: isChecked, isMixed: isMixed, isHovered: isHovered, ink: ink); return }
         if isChecked {
             MDraw.shape(r, radius: radius, fill: ink(DT.primaryBg))
             MDraw.symbol("checkmark", config: NSImage.SymbolConfiguration(pointSize: 9, weight: .bold), color: DT.primaryFg, in: r)
@@ -390,7 +403,7 @@ final class MCheckbox: MInteractiveView {
         if showsFocus { MDraw.focusRing(r, radius: radius) }
     }
 
-    /// Akari: also for a row that paints its own (a session in a long list).
+    /// On paper: also for a row that paints its own (a session in a long list).
     static func paint(in r: NSRect, isChecked: Bool, isMixed: Bool = false, isHovered: Bool = false, ink: (NSColor) -> NSColor = { $0 }) {
         let radius = DT.Radius.small
         if isChecked || isMixed {

@@ -4,7 +4,7 @@ import AppKit
 // a rounded knob in the muted ink. Nothing sits under the knob: every scroll view keeps a trailing (and,
 // with a horizontal scroller, bottom) content inset of `MScroll.reserve` that its content never enters.
 // `MScroll.install(_:)` for every NSScrollView, `MScrollIndicator` for the terminal (SwiftTerm's own
-// indicator is masked off; Mochi's sits in the terminal's right padding).
+// indicator is masked off; Luar's sits in the terminal's right padding).
 
 @MainActor
 enum MScroll {
@@ -30,7 +30,7 @@ enum MScroll {
     private static let views = NSHashTable<NSScrollView>.weakObjects()
     private static var observing = false
 
-    /// Gives a scroll view Mochi's scroller: overlay style even when AppKit would pick legacy (a mouse
+    /// Gives a scroll view Luar's scroller: overlay style even when AppKit would pick legacy (a mouse
     /// plugged in), themed knob, no slot. `endInset` keeps the knob clear of rounded card corners.
     ///
     /// The content keeps clear of the knob: the clip view (an `MClipView`, swapped in here when it is a
@@ -97,7 +97,7 @@ enum MScroll {
     }
 }
 
-/// The clip view of every Mochi scroll view: `MScroll.reserve` short of the trailing edge (and of the
+/// The clip view of every Luar scroll view: `MScroll.reserve` short of the trailing edge (and of the
 /// bottom, with a horizontal scroller), so nothing in the document reaches the overlay knob's track. The
 /// band stays empty (no track, no fill): the knob shows over it while scrolling. Legacy scrollers ("Always
 /// show scroll bars") already get a slot from AppKit, so no band then.
@@ -223,7 +223,7 @@ final class MScrollIndicator: NSView, MHoverAware {
 
     private func setAlpha(_ a: CGFloat, animated: Bool) {
         guard alphaValue != a else { return }
-        // A fade is kept under Reduce Motion (it isn't movement); MOCHI_MOTION=0 turns it off.
+        // A fade is kept under Reduce Motion (it isn't movement); LUAR_MOTION=0 turns it off.
         if animated && MMotion.enabled {
             NSAnimationContext.runAnimationGroup { c in c.duration = MScroll.fadeDuration; c.timingFunction = DT.Motion.exit; animator().alphaValue = a }
         } else {
@@ -275,27 +275,27 @@ final class MJumpPill: MInteractiveView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private func updateLabel() { accessibilityText = Look.akari ? paperText : text; words?.needsDisplay = true }
+    private func updateLabel() { accessibilityText = Look.paper ? paperText : text; words?.needsDisplay = true }
     private weak var words: NSView?
     override var isPressed: Bool { didSet { words?.needsDisplay = true } }
     override func hoverChanged() { super.hoverChanged(); words?.needsDisplay = true }
 
     override var intrinsicContentSize: NSSize {
-        // Akari (.mw-jump): a raised slip with an arrow down, 28 high.
-        if Look.akari { return NSSize(width: ceil(MType.line(paperText, font).width) + 16 + DT.Space.s6 + DT.Space.s12 * 2, height: DT.Size.control) }
+        // On paper (.mw-jump): a raised slip with an arrow down, 28 high.
+        if Look.paper { return NSSize(width: ceil(MType.line(paperText, font).width) + 16 + DT.Space.s6 + DT.Space.s12 * 2, height: DT.Size.control) }
         return NSSize(width: ceil(MDraw.size(text, font).width) + DT.Space.s12 * 2, height: DT.Size.control - DT.Space.s4)
     }
 
     override var washRadius: CGFloat { DT.look(DT.Radius.pill(bounds.height), DT.Radius.control) }
-    // Akari: its paper is a layer above a wash, so the words' view draws hover and press.
-    override func stateWash() -> DT.Wash? { Look.akari ? nil : looksPressed ? .pressed : isHovered ? .hover : nil }
+    // On paper: its paper is a layer above a wash, so the words' view draws hover and press.
+    override func stateWash() -> DT.Wash? { Look.paper ? nil : looksPressed ? .pressed : isHovered ? .hover : nil }
     override var pressScale: CGFloat { DT.look(1, DT.Motion.pressScale) }
 
     private var paperText: String { newLines > 0 ? "Jump to latest, \(newLines > 999 ? "999+" : String(newLines)) new" : "Jump to latest" }
     private var back: PaperBack?
     override func viewWillMove(toSuperview v: NSView?) {
         super.viewWillMove(toSuperview: v)
-        guard Look.akari, back == nil, v != nil else { return }
+        guard Look.paper, back == nil, v != nil else { return }
         // under the words: they are in a view of their own, above the paper
         let b = PaperBack(lift: .sheet, radius: DT.Radius.control)
         b.autoresizingMask = [.width, .height]
@@ -324,7 +324,7 @@ final class MJumpPill: MInteractiveView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { return }
+        if Look.paper { return }
         let radius = DT.Radius.pill(bounds.height)
         MDraw.shape(bounds.insetBy(dx: 0.5, dy: 0.5), radius: radius, fill: DT.panel, stroke: DT.line2)
         if !washIsLayer, let w = stateWash() { MDraw.shape(bounds, radius: radius, fill: w.color) }

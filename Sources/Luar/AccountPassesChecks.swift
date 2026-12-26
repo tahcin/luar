@@ -4,11 +4,11 @@ import AppKit
 // The passes as pictures, and what a picture can't show as checks. Made-up accounts, made-up home folders; nothing here
 // runs in the app or touches a real account.
 //
-//   MOCHI_LOOK=akari Luar --component-png accounts <file.png> [--light] [--size 1440x900] [--accounts 4] [--busy] [--open studio] [--default studio] [--plan "Team, Premium seat at Acme"] [--turned]
+//   LUAR_LOOK=paper Luar --component-png accounts <file.png> [--light] [--size 1440x900] [--accounts 4] [--busy] [--open studio] [--default studio] [--plan "Team, Premium seat at Acme"] [--turned]
 //       [--adding "Nightly jobs"] [--ask] [--ring] [--moving 0.4] [--turning 0.4] [--window <picture of a window>]
-//   CFFIXED_USER_HOME=<a made-up home> MOCHI_LOOK=mochi Luar --component-png accounts <file.png>      today's page
-//   MOCHI_LOOK=akari Luar --component-png accounts <folder> --check      the tray: keys, pointer, order, turning, escape
-//   CFFIXED_USER_HOME=<a made-up home> MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --component-png accounts live --debug-control
+//   CFFIXED_USER_HOME=<a made-up home> LUAR_LOOK=old Luar --component-png accounts <file.png>      today's page
+//   LUAR_LOOK=paper Luar --component-png accounts <folder> --check      the tray: keys, pointer, order, turning, escape
+//   CFFIXED_USER_HOME=<a made-up home> LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --component-png accounts live --debug-control
 //       the sheet in the real window, on the accounts of that home, with `cat` in the place of Claude
 //   Luar --page-window accounts --accounts-selftest --debug-control      the deeds, in made-up home folders (PassChecks)
 
@@ -24,7 +24,7 @@ enum PassSamples {
                       sessions: [s("Fix the flaky berth calendar test", .needs, "Harbor"), s("Queue uploads while offline", .working, "Harbor"), s("Retire the old button", .idle, "Kiln")]),
             PassFacts(id: "personal", name: "Personal", crest: "plum", email: "me@example.com", plan: "Pro", folder: "~/.claude", isPrimary: true, standing: .loggedOut(.expired), usage: "Shown once you are logged in",
                       sessions: [s("Photos over 20 MB never sync", .stopped, "Fieldnotes"), s("Draft the 2.4 release notes", .seen, "Fieldnotes")],
-                      staysBecause: "This is Claude’s own folder, ~/.claude. Akari leaves it alone.", noSessionBecause: "Log in first"),
+                      staysBecause: "This is Claude’s own folder, ~/.claude. Luar leaves it alone.", noSessionBecause: "Log in first"),
             PassFacts(id: "studio", name: "Studio", crest: "ginkgo", email: "studio@example.com", plan: "Max 5x", folder: "~/.claude-accounts/studio", standing: .early(at(17, 7), 18), usage: "77% used, runs out around 5:07 pm",
                       sessions: [s("Move every invoice to the 2027 tax rules without touching old ones", .working, "Ledger"), s("Export statements as CSV", .done, "Ledger")]),
             PassFacts(id: "spare", name: "Spare", crest: "moon", email: "spare@example.com", plan: "Pro", folder: "~/.claude-accounts/spare", standing: .out(until: at(21, 0)), usage: "Used up until 9:00 pm",
@@ -92,7 +92,7 @@ enum PassSheet {
 
     static func run(to path: String, _ args: [String]) {
         // today's look: its page, on the accounts of a made-up home (CFFIXED_USER_HOME)
-        if !Look.akari {
+        if !Look.paper {
             guard Paths.home.path != getpwuid(getuid()).map({ String(cString: $0.pointee.pw_dir) }) else { print("needs CFFIXED_USER_HOME in a temporary folder"); exit(2) }
             let page = AccountsPage(env: MainPageEnvironment(store: Store(deferred: true), sessions: SessionStore()))
             page.setVisible(true)
@@ -328,8 +328,8 @@ private enum PassTrayChecks {
 private enum PassLiveChecks {
     static func run() -> Never {
         let fm = FileManager.default, home = Paths.home
-        guard Look.akari, MainWindowController.isTestInstance, !AppCopy.isInstalled, home.path.hasPrefix(NSTemporaryDirectory()) || ["/private/tmp/", "/tmp/"].contains(where: home.path.hasPrefix), home.path != getpwuid(getuid()).map({ String(cString: $0.pointee.pw_dir) }) else {
-            print("needs MOCHI_LOOK=akari, --debug-control and CFFIXED_USER_HOME in a temporary folder (home is \(home.path))"); exit(2)
+        guard Look.paper, MainWindowController.isTestInstance, !AppCopy.isInstalled, home.path.hasPrefix(NSTemporaryDirectory()) || ["/private/tmp/", "/tmp/"].contains(where: home.path.hasPrefix), home.path != getpwuid(getuid()).map({ String(cString: $0.pointee.pw_dir) }) else {
+            print("needs LUAR_LOOK=paper, --debug-control and CFFIXED_USER_HOME in a temporary folder (home is \(home.path))"); exit(2)
         }
         var failed = 0, n = 0
         func check(_ ok: Bool, _ what: String, _ got: Any = "") { n += 1; if !ok { failed += 1; print("FAIL \(what) \(got)") } }
@@ -350,13 +350,13 @@ private enum PassLiveChecks {
         MMotion.movesOffscreen = true
         NSApplication.shared.appearance = NSAppearance(named: .aqua)
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { print("no window"); exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
+        desk.shown(true)
         wc.sync()
         wait(0.3)
         func leave() -> Never {
@@ -446,7 +446,7 @@ enum PassChecks {
     static func run(_ env: MainPageEnvironment) -> Bool {
         var ok = true
         func expect(_ name: String, _ cond: Bool, _ got: Any = "") { print("\(cond ? "PASS" : "FAIL")  passes: \(name)\(cond ? "" : " \(got)")"); ok = ok && cond }
-        let fm = FileManager.default, base = fm.temporaryDirectory.appendingPathComponent("mochi-passes-selftest-\(UUID().uuidString.prefix(8))"), home = base.appendingPathComponent("home"), bin = base.appendingPathComponent("trash")
+        let fm = FileManager.default, base = fm.temporaryDirectory.appendingPathComponent("luar-passes-selftest-\(UUID().uuidString.prefix(8))"), home = base.appendingPathComponent("home"), bin = base.appendingPathComponent("trash")
         let root = home.appendingPathComponent(".claude-accounts"), main = home.appendingPathComponent(".claude"), realHome = RealData.home
         for u in [main, root.appendingPathComponent("studio"), root.appendingPathComponent("spare"), bin, base.appendingPathComponent("elsewhere")] { try? fm.createDirectory(at: u, withIntermediateDirectories: true) }
         try? Data("{}".utf8).write(to: main.appendingPathComponent("settings.json"))

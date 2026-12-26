@@ -170,9 +170,9 @@ enum SettingsList {
                            get: { page.now.opensAtLogin }, set: { store.launchAtLogin = $0; SettingsFacts.askAgain() })
         login.why = { AppCopy.isInstalled || page.now.isSample ? nil : installedOnly }
         let skip = toggle("skip", "Skip permission prompts", "Claude runs commands without asking. Only for folders you can afford to lose.", "dangerously permission yolo allow ask",
-                          get: { MochiSettings.skipPermissions }, set: { on in
-                              MochiSettings.skipPermissions = on
-                              if !on { MochiSettings.asksFirst = true }   // "asks" has to be true, whatever Claude's own settings say
+                          get: { LuarSettings.skipPermissions }, set: { on in
+                              LuarSettings.skipPermissions = on
+                              if !on { LuarSettings.asksFirst = true }   // "asks" has to be true, whatever Claude's own settings say
                               page.say(on ? "Claude will not ask any more" : "Claude asks before it runs something", "Only sessions you start from now on")
                           })
         return [
@@ -191,7 +191,7 @@ enum SettingsList {
                                   + page.now.accounts.map { .init(title: $0.name, on: $0.id == page.now.defaultAccount, account: $0) } },
                               set: { i in
                                   let rules = StartAccount.Rule.allCases
-                                  if rules.indices.contains(i) { MochiSettings.startRule = rules[i]; AccountPrefs.defaultAccountId = nil }
+                                  if rules.indices.contains(i) { LuarSettings.startRule = rules[i]; AccountPrefs.defaultAccountId = nil }
                                   else if page.now.accounts.indices.contains(i - rules.count) { AccountPrefs.defaultAccountId = page.now.accounts[i - rules.count].id }
                               })),
                 skip,
@@ -200,7 +200,7 @@ enum SettingsList {
                 E(id: "links", name: "Open web links in", help: { "Links never open inside \(AppName.shown)." }, words: "browser url link safari chrome firefox",
                   kind: .pick({ SettingsLinks.options() }, set: { SettingsLinks.choose($0, page) })),
                 toggle("answers", "Show long answers as a page", "Tables, math and long replies can open in Preview, laid out. Nothing is added to Claude’s session.",
-                       "rendered answers markdown table math preview", get: { MochiSettings.renderedAnswers }, set: { MochiSettings.renderedAnswers = $0 }),
+                       "rendered answers markdown table math preview", get: { LuarSettings.renderedAnswers }, set: { LuarSettings.renderedAnswers = $0 }),
             ]),
             .init(rows: news()),
         ]
@@ -209,7 +209,7 @@ enum SettingsList {
     /// New versions: only when the app knows where it lives in public (PublicHome).
     private static func news() -> [SettingsEntry] {
         var look = toggle("news", "Tell me about new versions", "\(AppName.shown) asks GitHub once a day. It sends nothing about you and installs nothing.", "update updates upgrade version release github",
-                          get: { MochiSettings.tellNewVersions }, set: { MochiSettings.tellNewVersions = $0 })
+                          get: { LuarSettings.tellNewVersions }, set: { LuarSettings.tellNewVersions = $0 })
         look.shows = { PublicHome.isKnown }
         var out = E(id: "newer", name: "A new version is out", help: { UpdateNotice.found.map { "\(AppName.shown) \($0.version.words). You have \(Release.name)." } ?? "" }, words: "update download",
                     kind: .fact({ "" }, button: { ("See it", { _ in if let f = UpdateNotice.found { UpdateNotice.open(f.tag) } }) }))
@@ -220,15 +220,15 @@ enum SettingsList {
     // MARK: Appearance
 
     private static func appearance(_ page: SettingsSheet) -> [SettingsPart] {
-        let sizes = MochiSettings.TextSize.allCases, points = Array(9...28)
+        let sizes = LuarSettings.TextSize.allCases, points = Array(9...28)
         return [
             .init(rows: [E(id: "theme", name: "Theme", help: { "" }, words: "dark light night mode appearance system", kind: .theme)]),
             .init(rows: [
                 E(id: "side", name: "Sidebar", help: { "By project, or what needs you first across all of them." }, words: "inbox projects layout list",
-                  kind: .segments(["Projects", "Inbox"], get: { page.now.sideIsInbox ? 1 : 0 }, set: { MochiSettings.sidebarIsInbox = $0 == 1 })),
+                  kind: .segments(["Projects", "Inbox"], get: { page.now.sideIsInbox ? 1 : 0 }, set: { LuarSettings.sidebarIsInbox = $0 == 1 })),
                 E(id: "sort", name: "Sort projects", help: { "Most recent moves a project up when you work in it. Pinned ones stay on top." }, words: "order recent",
-                  kind: .pick({ [.init(title: "Most recent", on: MochiSettings.sort == .recent), .init(title: "My own order", on: MochiSettings.sort == .own)] },
-                              set: { MochiSettings.sort = $0 == 0 ? .recent : .own })),
+                  kind: .pick({ [.init(title: "Most recent", on: LuarSettings.sort == .recent), .init(title: "My own order", on: LuarSettings.sort == .own)] },
+                              set: { LuarSettings.sort = $0 == 0 ? .recent : .own })),
             ]),
             .init(title: "Backdrop", rows: [
                 E(id: "backdrop", name: "Backdrop", help: { "" }, words: "wallpaper background picture painting paper", kind: .backdrop),
@@ -237,11 +237,11 @@ enum SettingsList {
             ]),
             .init(rows: [
                 E(id: "size", name: "Interface text", help: { "Sidebar, pages and panels." }, words: "font zoom bigger smaller size",
-                  kind: .pick({ sizes.map { .init(title: $0.title, on: $0 == MochiSettings.uiTextSize) } }, set: { MochiSettings.uiTextSize = sizes[$0] })),
+                  kind: .pick({ sizes.map { .init(title: $0.title, on: $0 == LuarSettings.uiTextSize) } }, set: { LuarSettings.uiTextSize = sizes[$0] })),
                 E(id: "font", name: "Terminal text", help: { "The same in every session. Also \(SettingsKeys.keys((nil, [.bigger]))) and \(SettingsKeys.keys((nil, [.smaller])))." }, words: "font size zoom monospace points",
-                  kind: .pick({ points.map { .init(title: "\($0) pt", on: $0 == Int(MochiSettings.terminalFontSize)) } }, set: { MochiSettings.terminalFontSize = CGFloat(points[$0]) })),
+                  kind: .pick({ points.map { .init(title: "\($0) pt", on: $0 == Int(LuarSettings.terminalFontSize)) } }, set: { LuarSettings.terminalFontSize = CGFloat(points[$0]) })),
                 E(id: "face", name: "Terminal typeface", help: { "Every fixed-width one on this Mac." }, words: "font family monospace menlo sf mono",
-                  kind: .pick({ SettingsFonts.options() }, set: { MochiSettings.terminalFontFamily = $0 == 0 ? nil : SettingsFonts.families[$0 - 1] })),
+                  kind: .pick({ SettingsFonts.options() }, set: { LuarSettings.terminalFontFamily = $0 == 0 ? nil : SettingsFonts.families[$0 - 1] })),
                 E(id: "motion", name: "Movement", help: { "Reduced turns movement into short fades." }, words: "animation reduce motion calm",
                   kind: .pick({ zip(["Same as macOS", "Full", "Reduced"], Calm.Movement.allCases).map { .init(title: $0, on: $1 == Calm.movement) } },
                               set: { Calm.movement = Calm.Movement.allCases[$0] })),
@@ -253,19 +253,19 @@ enum SettingsList {
 
     private static func sessions(_ page: SettingsSheet) -> [SettingsPart] {
         func lines() -> [Int] {
-            let steps = [2_000, 3_000, 5_000, 7_500, 10_000], now = MochiSettings.scrollbackLines
+            let steps = [2_000, 3_000, 5_000, 7_500, 10_000], now = LuarSettings.scrollbackLines
             return steps.contains(now) ? steps : (steps + [now]).sorted()
         }
         return [
             .init(rows: [
                 toggle("keeprun", "Keep sessions running when \(AppName.shown) quits", "They run on their own. \(AppName.shown) finds them again when it opens.", "background quit crash update helper",
-                       get: { MochiSettings.keepSessionsRunning }, set: { MochiSettings.keepSessionsRunning = $0 }),
+                       get: { LuarSettings.keepSessionsRunning }, set: { LuarSettings.keepSessionsRunning = $0 }),
                 toggle("restore", "Bring sessions back at launch", "Each one continues on the account it used.", "reopen relaunch restore tabs resume",
-                       get: { MochiSettings.restoreOnLaunch }, set: { MochiSettings.restoreOnLaunch = $0 }),
+                       get: { LuarSettings.restoreOnLaunch }, set: { LuarSettings.restoreOnLaunch = $0 }),
                 toggle("undo", "Offer Undo after closing a session", "The session really ends after six seconds.", "close undo reopen",
-                       get: { MochiSettings.undoAfterClosing }, set: { MochiSettings.undoAfterClosing = $0 }),
+                       get: { LuarSettings.undoAfterClosing }, set: { LuarSettings.undoAfterClosing = $0 }),
                 toggle("warn", "Ask before closing a busy session", "Only while Claude is in the middle of something, or a command runs.", "confirm close ask busy warn",
-                       get: { MochiSettings.warnBeforeClosingBusy }, set: { MochiSettings.warnBeforeClosingBusy = $0 }),
+                       get: { LuarSettings.warnBeforeClosingBusy }, set: { LuarSettings.warnBeforeClosingBusy = $0 }),
             ]),
             .init(rows: [
                 E(id: "bring", name: "Sessions from elsewhere", help: { "From the terminal, your editor and Claude’s own app. They are read where they are." }, words: "import bring in previous history earlier terminal",
@@ -273,8 +273,8 @@ enum SettingsList {
             ]),
             .init(rows: [
                 E(id: "scroll", name: "Lines to keep", help: { "For each session opened from now on. More lines use more memory." }, words: "scrollback history buffer lines",
-                  kind: .pick({ lines().map { .init(title: "\(number($0)) lines", on: $0 == MochiSettings.scrollbackLines) } }, set: { MochiSettings.scrollbackLines = lines()[$0] })),
-                toggle("cursor", "Blinking cursor", "Only in the pane you type in.", "blink caret", get: { MochiSettings.cursorBlink }, set: { MochiSettings.cursorBlink = $0 }),
+                  kind: .pick({ lines().map { .init(title: "\(number($0)) lines", on: $0 == LuarSettings.scrollbackLines) } }, set: { LuarSettings.scrollbackLines = lines()[$0] })),
+                toggle("cursor", "Blinking cursor", "Only in the pane you type in.", "blink caret", get: { LuarSettings.cursorBlink }, set: { LuarSettings.cursorBlink = $0 }),
             ]),
         ]
     }
@@ -284,13 +284,13 @@ enum SettingsList {
     private static func notifications(_ page: SettingsSheet) -> [SettingsPart] {
         [
             .init(title: "Tell me when", rows: [
-                toggle("nwait", "Claude needs you", "Permission prompts and questions.", "waiting input permission question", get: { MochiSettings.notifyWaiting }, set: { MochiSettings.notifyWaiting = $0 }),
-                toggle("ndone", "Claude is done", "A turn ended in a session you are not looking at.", "finished", get: { MochiSettings.notifyFinished }, set: { MochiSettings.notifyFinished = $0 }),
-                toggle("nlimit", "An account runs low", "At 80 and at 95 percent of its five hours, and when they start again.", "usage limit near percent", get: { MochiSettings.notifyLimitNear }, set: { MochiSettings.notifyLimitNear = $0 }),
+                toggle("nwait", "Claude needs you", "Permission prompts and questions.", "waiting input permission question", get: { LuarSettings.notifyWaiting }, set: { LuarSettings.notifyWaiting = $0 }),
+                toggle("ndone", "Claude is done", "A turn ended in a session you are not looking at.", "finished", get: { LuarSettings.notifyFinished }, set: { LuarSettings.notifyFinished = $0 }),
+                toggle("nlimit", "An account runs low", "At 80 and at 95 percent of its five hours, and when they start again.", "usage limit near percent", get: { LuarSettings.notifyLimitNear }, set: { LuarSettings.notifyLimitNear = $0 }),
             ]),
             .init(rows: [
-                toggle("nsound", "Sound", "Plays once, never repeats.", "sound silent mute", get: { MochiSettings.notifySound }, set: { MochiSettings.notifySound = $0 }),
-                toggle("nbadge", "Number on the Dock icon", "How many sessions wait for you.", "badge dock count", get: { MochiSettings.dockBadge }, set: { MochiSettings.dockBadge = $0 }),
+                toggle("nsound", "Sound", "Plays once, never repeats.", "sound silent mute", get: { LuarSettings.notifySound }, set: { LuarSettings.notifySound = $0 }),
+                toggle("nbadge", "Number on the Dock icon", "How many sessions wait for you.", "badge dock count", get: { LuarSettings.dockBadge }, set: { LuarSettings.dockBadge = $0 }),
             ]),
             .init(rows: [
                 E(id: "nperm", name: "Permission", help: { "macOS decides about banners and sounds, and keeps quiet during a Focus." }, words: "macos system settings banner focus do not disturb quiet",
@@ -319,11 +319,11 @@ enum SettingsList {
             // Always is the switch of today's menu; the other two are what is left without it.
             if i == 2 { awake.turnOn() } else {
                 if awake.isOn { awake.turnOff() }
-                MochiSettings.awakeWhileWorking = i == 1
+                LuarSettings.awakeWhileWorking = i == 1
             }
         }))
         mode.why = notHere
-        var screen = toggle("screen", "Keep the display on", "Uses more battery.", "display sleep screen", get: { MochiSettings.awakeDisplay }, set: { MochiSettings.awakeDisplay = $0 })
+        var screen = toggle("screen", "Keep the display on", "Uses more battery.", "display sleep screen", get: { LuarSettings.awakeDisplay }, set: { LuarSettings.awakeDisplay = $0 })
         screen.why = { notHere() ?? (page.now.awake == .never ? "Only while the Mac is kept awake" : nil) }
         var rule = E(id: "rule", name: "Helper rule", help: { "macOS doesn’t let \(AppName.shown) change its sleep yet. The readme says how to allow it, once." }, words: "pmset sudo setup",
                      kind: .fact({ "Missing" }))
@@ -344,24 +344,24 @@ enum SettingsList {
     private static func performance(_ page: SettingsSheet) -> [SettingsPart] {
         func bytes(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .memory) }
         var draw = E(id: "render", name: "Drawing", help: { "Metal is faster. The other uses less memory. In use now: \(SwiftTermCore.useMetal ? "Metal" : "Core Graphics")." }, words: "gpu metal coregraphics renderer rendering",
-                     kind: .pick({ [.init(title: "Metal", on: MochiSettings.preferMetal), .init(title: "Core Graphics", on: !MochiSettings.preferMetal)] }, set: { MochiSettings.preferMetal = $0 == 0 }))
-        draw.why = { MochiSettings.metalDisabledByEnvironment ? "MOCHI_NO_METAL is set" : nil }
+                     kind: .pick({ [.init(title: "Metal", on: LuarSettings.preferMetal), .init(title: "Core Graphics", on: !LuarSettings.preferMetal)] }, set: { LuarSettings.preferMetal = $0 == 0 }))
+        draw.why = { LuarSettings.metalDisabledByEnvironment ? "LUAR_NO_METAL is set" : nil }
         return [
             .init(rows: [E(id: "perf", name: "Memory and processor", help: { "" }, words: "memory cpu ram speed usage", kind: .usage)]),
             .init(rows: [
                 toggle("low", "Do less for sessions out of sight", "They run at a lower priority. The one you look at and one that needs you never do.", "background priority battery power cpu speed",
-                       get: { MochiSettings.backgroundPriority }, set: { MochiSettings.backgroundPriority = $0 }),
+                       get: { LuarSettings.backgroundPriority }, set: { LuarSettings.backgroundPriority = $0 }),
                 toggle("gov", "Give memory back when the Mac runs short", "\(AppName.shown) empties its own caches and shortens hidden sessions’ history. Claude is never touched.", "memory governor pressure ram",
-                       get: { MochiSettings.memoryGovernor }, set: { MochiSettings.memoryGovernor = $0 }),
+                       get: { LuarSettings.memoryGovernor }, set: { LuarSettings.memoryGovernor = $0 }),
                 draw,
             ]),
             .init(rows: [
                 toggle("usage", "Keep usage up to date", "About once an hour \(AppName.shown) asks Claude Code what is used of each account. No message is sent and nothing is spent.", "limit percent five hours week account refresh poll unknown",
-                       get: { MochiSettings.keepUsageFresh }, set: { MochiSettings.keepUsageFresh = $0 }),
+                       get: { LuarSettings.keepUsageFresh }, set: { LuarSettings.keepUsageFresh = $0 }),
             ]),
             .init(rows: [
                 E(id: "kept", name: "Lines kept for open sessions", help: {
-                    "Up to \(bytes(page.now.bytesPerSession)) each when full, at \(number(MochiSettings.scrollbackLines)) lines. Change it under Sessions."
+                    "Up to \(bytes(page.now.bytesPerSession)) each when full, at \(number(LuarSettings.scrollbackLines)) lines. Change it under Sessions."
                 }, words: "scrollback memory open sessions",
                   kind: .fact({ let n = page.now.open; return n == 0 ? "No session is open" : "\(n) open, \(bytes(page.now.bytesPerSession * n)) at most" })),
             ]),
@@ -458,7 +458,7 @@ enum SettingsLinks {
     private static var apps: [String] = []
 
     static func options() -> [SettingsEntry.Option] {
-        let chosen = MochiSettings.linkOpenerAppPath
+        let chosen = LuarSettings.linkOpenerAppPath
         var o = [SettingsEntry.Option(title: "Default browser" + ((browser ?? nil).map { ", \($0)" } ?? ""), on: chosen == nil)]
         o += list(chosen).map { .init(title: name($0), on: $0 == chosen) }
         o.append(.init(title: "Another app…"))
@@ -467,8 +467,8 @@ enum SettingsLinks {
     private static func list(_ chosen: String?) -> [String] { chosen.map { c in apps.contains(c) ? apps : apps + [c] } ?? apps }
 
     static func choose(_ i: Int, _ page: SettingsSheet) {
-        let l = list(MochiSettings.linkOpenerAppPath)
-        if i == 0 { MochiSettings.linkOpenerAppPath = nil } else if l.indices.contains(i - 1) { MochiSettings.linkOpenerAppPath = l[i - 1] } else { ask(page) }
+        let l = list(LuarSettings.linkOpenerAppPath)
+        if i == 0 { LuarSettings.linkOpenerAppPath = nil } else if l.indices.contains(i - 1) { LuarSettings.linkOpenerAppPath = l[i - 1] } else { ask(page) }
     }
 
     static func load(_ done: @escaping @MainActor () -> Void) {
@@ -492,7 +492,7 @@ enum SettingsLinks {
         panel.prompt = "Choose"
         panel.message = "Choose the app that opens web links from \(AppName.shown)."
         let done: (NSApplication.ModalResponse) -> Void = { [weak page] r in
-            if r == .OK, let url = panel.url { MochiSettings.linkOpenerAppPath = url.path }
+            if r == .OK, let url = panel.url { LuarSettings.linkOpenerAppPath = url.path }
             page?.refresh()
         }
         if let w = page.viewController.view.window { panel.beginSheetModal(for: w, completionHandler: done) } else { done(panel.runModal()) }
@@ -512,7 +512,7 @@ enum SettingsLinks {
 enum SettingsFonts {
     private static var found: [String]?
     static var families: [String] {
-        let now = MochiSettings.terminalFontFamily.map { [$0] } ?? []
+        let now = LuarSettings.terminalFontFamily.map { [$0] } ?? []
         return found ?? now
     }
     static func load(_ done: @escaping @MainActor () -> Void) {
@@ -531,7 +531,7 @@ enum SettingsFonts {
         }
     }
     static func options() -> [SettingsEntry.Option] {
-        let now = MochiSettings.terminalFontFamily.flatMap { families.contains($0) ? $0 : nil }
+        let now = LuarSettings.terminalFontFamily.flatMap { families.contains($0) ? $0 : nil }
         return [.init(title: "SF Mono", on: now == nil)] + families.map { .init(title: $0, on: $0 == now) }
     }
 }

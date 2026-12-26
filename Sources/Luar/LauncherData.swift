@@ -4,7 +4,7 @@ import AppKit
 
 // MARK: - Data
 
-/// A running Mochi tab, for the "Jump to" section.
+/// A running Luar tab, for the "Jump to" section.
 struct LauncherSession: Equatable {
     let id: UUID
     var name: String
@@ -31,7 +31,7 @@ protocol LauncherData: AnyObject {
     func lastAccount(for folder: String) -> String?
     func setLastAccount(_ accountId: String, for folder: String)
     func pastSessions(forProject folder: String, completion: @escaping ([PastSession]) -> Void)
-    /// The open Mochi tab running this Claude session, if any.
+    /// The open Luar tab running this Claude session, if any.
     func tabId(forClaudeSession sessionId: String) -> UUID?
     /// Past sessions across every project and account, newest first, from the last scan. Instant; may be empty.
     var cachedRecentSessions: [PastSession] { get }
@@ -120,7 +120,7 @@ final class LiveLauncherData: LauncherData {
     }
 
     func pastSessions(forProject folder: String, completion: @escaping ([PastSession]) -> Void) {
-        if Look.akari { BringIn.look { [self] in completion(markLive(BringIn.earlier(in: folder).past)) }; return }
+        if Look.paper { BringIn.look { [self] in completion(markLive(BringIn.earlier(in: folder).past)) }; return }
         if let sessions { sessions.pastSessions(forProject: folder, completion: completion); return }
         let accounts = self.accounts
         DispatchQueue.global(qos: .userInitiated).async {
@@ -133,19 +133,19 @@ final class LiveLauncherData: LauncherData {
         sessions?.snapshot.live.first { $0.claudeSessionId == sessionId && $0.status != .exited && $0.isClaude }?.id
     }
 
-    // Akari: one index of all of them (EarlierIndex), with the names and without the hidden ones.
-    var cachedRecentSessions: [PastSession] { markLive(Look.akari ? BringIn.recents() : LauncherRecents.shared.cached) }
-    var hasCachedRecentSessions: Bool { Look.akari ? EarlierIndex.shared.isReady : !LauncherRecents.shared.cached.isEmpty }
-    func hasHistory(_ folder: String) -> Bool? { Look.akari ? EarlierIndex.shared.isReady ? !BringIn.earlier(in: folder).past.isEmpty : nil : LauncherRecents.shared.hasHistory(folder) }
+    // On paper: one index of all of them (EarlierIndex), with the names and without the hidden ones.
+    var cachedRecentSessions: [PastSession] { markLive(Look.paper ? BringIn.recents() : LauncherRecents.shared.cached) }
+    var hasCachedRecentSessions: Bool { Look.paper ? EarlierIndex.shared.isReady : !LauncherRecents.shared.cached.isEmpty }
+    func hasHistory(_ folder: String) -> Bool? { Look.paper ? EarlierIndex.shared.isReady ? !BringIn.earlier(in: folder).past.isEmpty : nil : LauncherRecents.shared.hasHistory(folder) }
 
     func loadRecentSessions(completion: @escaping ([PastSession]) -> Void) {
-        if Look.akari { BringIn.look { [self] in completion(markLive(BringIn.recents())) }; return }
+        if Look.paper { BringIn.look { [self] in completion(markLive(BringIn.recents())) }; return }
         LauncherRecents.shared.refresh(accounts: accounts) { [weak self] list in
             completion(self?.markLive(list) ?? list)
         }
     }
 
-    /// Live = some process (a Mochi tab or anything outside) runs that session right now.
+    /// Live = some process (a Luar tab or anything outside) runs that session right now.
     private func markLive(_ list: [PastSession]) -> [PastSession] {
         guard let snap = sessions?.snapshot, !list.isEmpty else { return list }
         var ids = Set(snap.outside.map(\.sessionId))
@@ -163,7 +163,7 @@ final class LauncherRecents: @unchecked Sendable {
     static let shared = LauncherRecents()
     static let limit = 400
 
-    private let queue = DispatchQueue(label: "mochi.launcher.recents", qos: .utility)
+    private let queue = DispatchQueue(label: "luar.launcher.recents", qos: .utility)
     /// Touched only on `queue`.
     private var heads: [String: (stamp: String, head: TranscriptReader.Head)] = [:]
     // Main thread only.

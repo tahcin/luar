@@ -19,9 +19,9 @@ import AppKit
 /// windows that are off every screen (those renders) draw the same look in draw(_:) instead.
 @MainActor
 enum MOverlayPaint {
-    /// Force one path (tests; `MOCHI_OVERLAY_DRAW=1` for an A/B bench of the old draw(_:) path). nil:
+    /// Force one path (tests; `LUAR_OVERLAY_DRAW=1` for an A/B bench of the old draw(_:) path). nil:
     /// layer properties on screen, draw(_:) for off-screen renders.
-    static var forceDraw: Bool? = ProcessInfo.processInfo.environment["MOCHI_OVERLAY_DRAW"].map { $0 == "1" }
+    static var forceDraw: Bool? = ProcessInfo.processInfo.environment["LUAR_OVERLAY_DRAW"].map { $0 == "1" }
 
     static func usesLayers(_ window: NSWindow?) -> Bool {
         if let forceDraw { return !forceDraw }
@@ -46,10 +46,10 @@ final class MPopupSurface: NSView, MGrounded {
     var ground: Ground? { .paper }
     let margin: CGFloat
     var cardRect: NSRect { bounds.insetBy(dx: margin, dy: margin) }
-    /// Akari's paper, to grow and shrink.
+    /// Luar's paper, to grow and shrink.
     var paper: PaperBack? { backdrop as? PaperBack }
-    private let backdrop: NSView = Look.akari ? PaperBack(lift: .floating, radius: DT.Radius.card) : CardBackdrop()
-    /// Akari: 16 for a sheet, 12 for everything else that floats.
+    private let backdrop: NSView = Look.paper ? PaperBack(lift: .floating, radius: DT.Radius.card) : CardBackdrop()
+    /// On paper: 16 for a sheet, 12 for everything else that floats.
     var radius: CGFloat = DT.Radius.card { didSet { (backdrop as? PaperBack)?.skin.radius = radius; needsDisplay = true } }
 
     init(margin: CGFloat = DT.Elevation.popupMargin) {
@@ -79,7 +79,7 @@ final class MPopupSurface: NSView, MGrounded {
 
     override func draw(_ dirtyRect: NSRect) {
         // Off-screen renders only (see MOverlayPaint); on screen the backdrop's layer is the card.
-        if Look.akari {
+        if Look.paper {
             MPaperPicture.draw(in: bounds.insetBy(dx: min(0, self.margin - DT.Lift.room), dy: min(0, self.margin - DT.Lift.room))) { c, scale in
                 var skin = PaperSkin(fill: .pop, radius: self.radius, hair: .floating, light: true)
                 skin.radius = self.radius
@@ -334,7 +334,7 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
         layoutSubtreeIfNeeded()
         needsLayout = true
         layout()
-        if Look.akari { window.makeFirstResponder(self) }   // what has a field to type in puts the caret there itself
+        if Look.paper { window.makeFirstResponder(self) }   // what has a field to type in puts the caret there itself
         else if let first = firstKeyView(in: content) { window.makeFirstResponder(first) } else { window.makeFirstResponder(self) }
         surface.paper?.displayIfNeeded()
         CATransaction.begin()
@@ -342,12 +342,12 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
         moveIn()
         onlyWhileMoving(way.time + 0.03)
         CATransaction.commit()
-        if Look.akari { holdKeyboard(in: window) }
+        if Look.paper { holdKeyboard(in: window) }
     }
     /// Whatever draws the window while a pop-up is still being put together (a field that gets the keyboard, a page that
     /// starts) must not show it: without this it stood there for a frame, whole, before it began to grow.
     private func unseen(_ on: Bool) {
-        guard Look.akari, !on || MMotion.canAnimate(window?.contentView ?? self) || window == nil else { return }
+        guard Look.paper, !on || MMotion.canAnimate(window?.contentView ?? self) || window == nil else { return }
         for v in [scrimView, surface] as [NSView] { v.alphaValue = on ? 0 : 1 }
     }
 
@@ -355,7 +355,7 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
     /// movement that begins late, or is dropped, shows nothing instead of the whole sheet, the host itself is transparent
     /// until it has begun; only an animation of this same commit makes it visible. `lands`: seconds until it stands.
     private func onlyWhileMoving(_ lands: TimeInterval, closing: Bool = false) {
-        guard Look.akari, let l = layer, MMotion.canAnimate(surface), Self.moves(surface.layer) else { alphaValue = 1; return }
+        guard Look.paper, let l = layer, MMotion.canAnimate(surface), Self.moves(surface.layer) else { alphaValue = 1; return }
         #if DEBUG
         if Film.careless { alphaValue = 1; return }
         #endif
@@ -363,11 +363,11 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
         on.fromValue = 1; on.toValue = 1
         on.duration = lands
         // (what is seen already, or takes another's place, must not go for a frame either)
-        on.fillMode = closing || takesOver || l.animation(forKey: "mochi.begun") != nil ? .both : .forwards
+        on.fillMode = closing || takesOver || l.animation(forKey: "luar.begun") != nil ? .both : .forwards
         takesOver = false
         on.isRemovedOnCompletion = false
         alphaValue = 0
-        l.add(on, forKey: "mochi.begun")
+        l.add(on, forKey: "luar.begun")
         landing += 1
         let mine = landing
         guard !closing else { return }
@@ -382,29 +382,29 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
     private func lands() {
         landing += 1
         alphaValue = 1
-        layer?.removeAnimation(forKey: "mochi.begun")
+        layer?.removeAnimation(forKey: "luar.begun")
     }
     private static func moves(_ l: CALayer?) -> Bool {
         guard let l else { return false }
-        return ([l] + (l.sublayers ?? [])).contains { $0.animationKeys()?.contains { $0.hasPrefix("mochi.") || $0.hasPrefix("akari.") } == true }
+        return ([l] + (l.sublayers ?? [])).contains { $0.animationKeys()?.contains { $0.hasPrefix("luar.") } == true }
     }
 
     /// The way in and the way out. `moveOut` calls `then` when nothing of it can be seen any more.
     fileprivate func moveIn() {
         if scrim, !skipScrimFade { MMotion.enter(scrimView, offsetY: 0) }
-        if Look.akari { open(true) } else { MMotion.enter(surface, offsetY: motionOffset) }
+        if Look.paper { open(true) } else { MMotion.enter(surface, offsetY: motionOffset) }
     }
     fileprivate func moveOut(keepScrim: Bool, then: @escaping () -> Void) {
         if scrim {
             if keepScrim { scrimView.isHidden = true } else { MMotion.exit(scrimView, offsetY: 0) {} }
         }
-        if Look.akari { open(false, then) } else { MMotion.exit(surface, offsetY: motionOffset, completion: then) }
+        if Look.paper { open(false, then) } else { MMotion.exit(surface, offsetY: motionOffset, completion: then) }
     }
 
     /// How far it is open, 0 to 1.
     fileprivate let way = Traveller()
     fileprivate var gone: (() -> Void)?
-    /// Akari's menus and questions: out of the control that asked for them and back, from a little smaller. Turned round
+    /// Luar's menus and questions: out of the control that asked for them and back, from a little smaller. Turned round
     /// on the way it goes back from there. Two of one control that follow each other are one: the new one starts from
     /// where the old one was (`takeOver`).
     private func open(_ on: Bool, _ then: (() -> Void)? = nil) {
@@ -426,7 +426,7 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
     private var carried: (at: [Double], speed: [Double])?
     /// `old` stood here and is on its way out: it goes at once, and this one goes on from there.
     func takeOver(_ old: MOverlayHost?) {
-        guard Look.akari, let old, old.isDismissed, old.window != nil, let now = old.way.now else { return }
+        guard Look.paper, let old, old.isDismissed, old.window != nil, let now = old.way.now else { return }
         carried = now
         takesOver = true
         let g = old.gone
@@ -445,7 +445,7 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds + DT.Motion.quick) { MainActor.assumeIsolated { then() } }
     }
 
-    // MARK: The keyboard stays in here (Akari)
+    // MARK: The keyboard stays in here (on paper)
 
     private var watch: NSKeyValueObservation?
     /// While it is open, the keyboard can't go to what lies behind it (Tab past the last control, a session that opens
@@ -520,7 +520,7 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
     fileprivate func leave() {
         guard staysInWindow, window != nil else { removeFromSuperview(); return }
         isHidden = true
-        if Look.akari { lands() }
+        if Look.paper { lands() }
         for v in [scrimView, surface] as [NSView] { v.layer?.removeAllAnimations() }
     }
 
@@ -596,7 +596,7 @@ class MOverlayHost: NSView, MCoveringView, MStacked {
     override func scrollWheel(with event: NSEvent) {
         guard !scrim, !isOnCard(event) else { return }
         let by = abs(event.scrollingDeltaX) + abs(event.scrollingDeltaY)
-        guard Look.akari else { dismiss(); return }
+        guard Look.paper else { dismiss(); return }
         guard event.momentumPhase.isEmpty else { return }
         if event.phase.isEmpty { if by > 0, CACurrentMediaTime() - arrived > 0.15 { dismiss() }; return }   // a wheel's notch
         if event.phase.contains(.began) { scrolled = 0 }
@@ -679,7 +679,7 @@ final class MSheet: MOverlayHost, MTipSide {
     private var width: CGFloat
     private let header: SheetHeader?
 
-    // Akari
+    // On paper
     /// Where a sheet stands in its window. All keep `margin` clear of its edges.
     enum Place {
         case middle
@@ -705,12 +705,12 @@ final class MSheet: MOverlayHost, MTipSide {
     /// `stays`: the sheet waits hidden in the window once dismissed, for `reopen`; the caller holds it and takes it
     /// out (`removeFromSuperview`) when it is done with it. For a sheet opened over and over (the launcher).
     ///
-    /// Akari: `from` is the control it grows out of, the clicked one unless said otherwise; opened by a key it is simply
+    /// On paper: `from` is the control it grows out of, the clicked one unless said otherwise; opened by a key it is simply
     /// there. A sheet in the place of another starts from that one's paper, and goes back where the first one came from.
     @discardableResult
     static func present(_ content: NSView, in window: NSWindow, width: CGFloat, title: String? = nil, name: String? = nil, place: Place = .middle, from: NSView? = nil,
                         inRow: Bool = false, atOnce: Bool = false, stays: Bool = false, onDismiss: (() -> Void)? = nil) -> MSheet {
-        if Look.akari {
+        if Look.paper {
             // From one sheet to the next in a row, or back: the button that was clicked goes with the sheet it is on, so all
             // of them go back into the control the first one came out of.
             let origin = inRow ? nil : source(from, in: window).map(OriginPlace.init), old = replace(in: window)
@@ -747,13 +747,13 @@ final class MSheet: MOverlayHost, MTipSide {
 
     /// Opens a sheet that stayed in the window, as `present` would a new one. False: present a new one.
     func reopen(in window: NSWindow, from: NSView? = nil, onDismiss: (() -> Void)?) -> Bool {
-        if Look.akari {
+        if Look.paper {
             let origin = Self.source(from, in: window).map(OriginPlace.init), old = Self.replace(in: window)
             standStill()
             comes(from: origin, after: old)
         }
         guard Self.current == nil else { removeFromSuperview(); return false }
-        if !Look.akari { skipScrimFade = false }
+        if !Look.paper { skipScrimFade = false }
         guard arriveAgain(in: window, onDismiss: onDismiss) else { return false }
         Self.shown = self
         return true
@@ -771,7 +771,7 @@ final class MSheet: MOverlayHost, MTipSide {
         setAccessibilityElement(true)
         setAccessibilityRole(.sheet)
         setAccessibilityLabel(title ?? name)
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         setAccessibilityModal(true)
         let c = PaperClip(radius: DT.Radius.sheet, page: true)
         surface.addSubview(c)
@@ -792,7 +792,7 @@ final class MSheet: MOverlayHost, MTipSide {
     /// The most it may measure in this window.
     var room: NSSize {
         let m = Self.margin
-        return NSSize(width: max(120, bounds.width - m * 2), height: max(120, bounds.height - (Look.akari ? top(for: nil) + m : m * 2)))
+        return NSSize(width: max(120, bounds.width - m * 2), height: max(120, bounds.height - (Look.paper ? top(for: nil) + m : m * 2)))
     }
     /// Where its upper edge stands; nil: at its highest.
     private func top(for height: CGFloat?) -> CGFloat {
@@ -813,7 +813,7 @@ final class MSheet: MOverlayHost, MTipSide {
         if content.frame.width != inner { content.frame.size.width = inner }
         let fit = content.fittingSize.height
         let h = min(maxH, (fit > 0 ? fit : content.frame.height) + (header == nil ? 0 : DT.Size.headerBar))
-        if Look.akari { return NSRect(x: ((bounds.width - w) / 2).rounded(.down), y: top(for: h), width: w, height: h) }
+        if Look.paper { return NSRect(x: ((bounds.width - w) / 2).rounded(.down), y: top(for: h), width: w, height: h) }
         return NSRect(x: (bounds.width - w) / 2, y: max(DT.Space.s24 * 2, (bounds.height - h) / 2 - DT.Space.s24), width: w, height: h)
     }
 
@@ -847,7 +847,7 @@ final class MSheet: MOverlayHost, MTipSide {
         if header != nil, edgeScroll == nil { DispatchQueue.main.async { [weak self] in self?.findScrollEdge() } }
     }
 
-    // MARK: Akari: out of a control and back into it
+    // MARK: On paper: out of a control and back into it
 
     /// It stands or is about to: another height it gets now is seen changing. (⌘K is as high as its list, at once.)
     private var follows = false
@@ -915,7 +915,7 @@ final class MSheet: MOverlayHost, MTipSide {
     override func moveIn() {
         let was = before
         before = nil
-        defer { follows = Look.akari && !atOnce }
+        defer { follows = Look.paper && !atOnce }
         guard MMotion.canAnimate(surface) else { was?.finish(); return }
         let to = rest
         guard let was, let clip else {
@@ -1032,7 +1032,7 @@ final class MSheet: MOverlayHost, MTipSide {
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil, Look.akari { standStill() }
+        if window == nil, Look.paper { standStill() }
     }
 
     /// Another width, or a height the content now asks for: the paper goes there from where it is, uncovering or covering
@@ -1043,9 +1043,9 @@ final class MSheet: MOverlayHost, MTipSide {
         follows = false
         needsLayout = true
         layoutSubtreeIfNeeded()
-        follows = Look.akari && !atOnce
+        follows = Look.paper && !atOnce
         let to = rest
-        guard Look.akari, was.paper != to.paper, !isDismissed, MMotion.canAnimate(surface), !MMotion.reduceMotion else { return }
+        guard Look.paper, was.paper != to.paper, !isDismissed, MMotion.canAnimate(surface), !MMotion.reduceMotion else { return }
         // still opening: it lands at the new size, no sooner than it would have
         play(from: was, to: to, over: way.goes ? max(seconds, DT.Motion.sheet) : seconds)
     }
@@ -1096,7 +1096,7 @@ final class MSheet: MOverlayHost, MTipSide {
 
     /// Lays another card over this one, which tucks itself behind and is out of reach until `stepBack`.
     func step(to content: NSView, back: (() -> Void)? = nil) {
-        guard Look.akari, second == nil, let clip else { return }
+        guard Look.paper, second == nil, let clip else { return }
         onStepBack = back
         let card = MPopupSurface(), c = PaperClip(radius: DT.Radius.sheet)
         card.radius = DT.Radius.sheet
@@ -1160,7 +1160,7 @@ final class MSheet: MOverlayHost, MTipSide {
             card?.removeFromSuperview()
             guard self.second == nil, self.lowered === card || self.lowered == nil else { return }
             self.over.stop()
-            for l in [self.surface.layer, self.clip?.layer] { for k in ["transform", "opacity"] { l?.removeAnimation(forKey: "akari.play." + k) } }
+            for l in [self.surface.layer, self.clip?.layer] { for k in ["transform", "opacity"] { l?.removeAnimation(forKey: "luar.play." + k) } }
         }
         guard MMotion.canAnimate(card) else { done(); return }
         MOverlayHost.after(calm ? DT.Motion.quick : DT.Motion.step, done) {
@@ -1307,7 +1307,7 @@ class MPopover: MOverlayHost {
     private weak var item: AnyObject?
 
     private func lightOpener() {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         if let a = anchor as? any MOpener { light(a) }
         var v = anchor?.superview
         while let x = v { if let o = x as? any MOpener, o.litForParts { light(o) }; v = x.superview }
@@ -1357,7 +1357,7 @@ class MPopover: MOverlayHost {
     /// Pressed again, the control closes what it opened, on the press as it was opened. (The second half of a double click
     /// doesn't.)
     override func mouseDown(with event: NSEvent) {
-        guard Look.akari, isOnOpener(event), !isOnCard(event), (anchor as? MInteractiveView)?.opensMenu != false else { super.mouseDown(with: event); return }
+        guard Look.paper, isOnOpener(event), !isOnCard(event), (anchor as? MInteractiveView)?.opensMenu != false else { super.mouseDown(with: event); return }
         if event.clickCount > 1, CACurrentMediaTime() - arrived < 0.3 { return }
         let w = window
         dismiss()
@@ -1379,12 +1379,12 @@ class MPopover: MOverlayHost {
     /// Starts 4 pt toward the anchor and settles away from it.
     override var motionOffset: CGFloat { placedAbove ? DT.Motion.nudge : -DT.Motion.nudge }
 
-    /// Akari: opened at the pointer (window coordinates) instead of at the control.
+    /// On paper: opened at the pointer (window coordinates) instead of at the control.
     fileprivate(set) var pointer: NSPoint?
     /// Where it opens, in the host's coordinates.
     private func anchorRect() -> NSRect? {
         if let pointer { let p = convert(pointer, from: nil); return NSRect(x: p.x, y: p.y - 5, width: 0, height: 0) }
-        guard Look.akari else { return anchor.map { convert($0.bounds, from: $0) } }
+        guard Look.paper else { return anchor.map { convert($0.bounds, from: $0) } }
         // It stays where it opened, though its control may get other words or another place while it is open; only another
         // window size counts.
         if let stood, stood.of == bounds.size { return stood.at }
@@ -1400,7 +1400,7 @@ class MPopover: MOverlayHost {
         super.viewDidMoveToWindow()
         if let away { NotificationCenter.default.removeObserver(away) }
         away = nil
-        guard Look.akari, let window else { return }
+        guard Look.paper, let window else { return }
         away = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismiss() }
         }
@@ -1418,7 +1418,7 @@ class MPopover: MOverlayHost {
         let w = (width ?? max(fit.width, content.intrinsicContentSize.width)) + (width == nil ? inset * 2 : 0)
         if width != nil { content.frame.size.width = w - inset * 2 }
         let h = max(content.fittingSize.height, content.intrinsicContentSize.height) + inset * 2
-        if Look.akari {
+        if Look.paper {
             let (r, above) = Beside.frame(NSSize(width: w, height: h), at: a, in: bounds, trailing: alignTrailing)
             placedAbove = above
             return r
@@ -1467,12 +1467,12 @@ final class MMenu: NSView {
 
     /// The control it was opened from.
     private weak var anchor: NSView?
-    /// Akari: a menu is as wide as its words, from 200 to 340, and no narrower than the choice it belongs to.
+    /// On paper: a menu is as wide as its words, from 200 to 340, and no narrower than the choice it belongs to.
     var atLeast: CGFloat = 0
     /// The last choice was made with the keyboard: what opens next has its first row lit.
     private var byKey = false
 
-    /// Akari: 200 to 340 wide.
+    /// On paper: 200 to 340 wide.
     init(_ items: [Item], width: CGFloat = 240) {
         self.items = items
         self.width = width
@@ -1486,7 +1486,7 @@ final class MMenu: NSView {
                 r.restsDark = { [weak self] in self?.rows.contains(where: \.isHovered) == true }
                 let action = r.onClick
                 r.onClick = { [weak self, weak r] in
-                    guard Look.akari else { self?.host?.dismiss(); action?(); return }
+                    guard Look.paper else { self?.host?.dismiss(); action?(); return }
                     // What it opens comes out of the control the menu came from; its choices open where the row was.
                     let anchor = self?.anchor, at = r?.more == nil ? nil : r.map { $0.convert(NSPoint(x: 0, y: 0), to: nil) }
                     self?.host?.dismiss()
@@ -1544,7 +1544,7 @@ final class MMenu: NSView {
     /// Opens the menu under (or over) `anchor`.
     @discardableResult
     func present(from anchor: NSView, alignTrailing: Bool = false, of item: AnyObject? = nil, onDismiss: (() -> Void)? = nil) -> MPopover? {
-        if Look.akari {
+        if Look.paper {
             // a right click opens it where the pointer is
             let e = NSApp?.currentEvent, click = e.map { $0.type == .rightMouseDown || $0.type == .leftMouseDown && $0.modifierFlags.contains(.control) } == true
             let at = click && e?.window === anchor.window && ProcessInfo.processInfo.systemUptime - (e?.timestamp ?? 0) < 1 ? e?.locationInWindow : nil
@@ -1556,7 +1556,7 @@ final class MMenu: NSView {
         return p
     }
 
-    /// Akari. `at`: its corner, in the window's coordinates. `lit`: one row is lit from the start, the chosen one or the first.
+    /// On paper. `at`: its corner, in the window's coordinates. `lit`: one row is lit from the start, the chosen one or the first.
     @discardableResult
     func present(from anchor: NSView, at: NSPoint?, lit: Bool, alignTrailing: Bool = false, of item: AnyObject? = nil, onDismiss: (() -> Void)? = nil) -> MPopover? {
         self.anchor = anchor
@@ -1579,7 +1579,7 @@ final class MMenu: NSView {
         let enabled = rows.filter(\.isEnabled)
         guard !enabled.isEmpty else { return super.keyDown(with: event) }
         let current = enabled.firstIndex { $0.isHovered }
-        if Look.akari {
+        if Look.paper {
             byKey = true
             switch event.keyCode {
             case 115, 116: return light(enabled.first)     // Home, Page Up
@@ -1618,17 +1618,17 @@ final class MMenu: NSView {
 /// selection wash. `isDestructive` tints it danger.
 final class MMenuRow: MRow {
     var isChecked = false { didSet { needsDisplay = true } }
-    /// Akari: its choices, opened as a second menu where this row was. A chevron says so.
+    /// On paper: its choices, opened as a second menu where this row was. A chevron says so.
     var more: (() -> MMenu)? {
         didSet { if more != nil, !isChecked { accessories = [More()]; accessoryInset = DT.Space.s8 } }
     }
     /// The icon of a menu row: the quieter ink, half there when the row can't be used.
     static func picture(_ icon: String, enabled: Bool = true) -> NSView {
-        let v = Look.akari ? ArtIcon(icon, size: 16, tint: DT.ink2) : ArtIcon(icon, size: 16)
-        if Look.akari, !enabled { v.alphaValue = 0.5 }
+        let v = Look.paper ? ArtIcon(icon, size: 16, tint: DT.ink2) : ArtIcon(icon, size: 16)
+        if Look.paper, !enabled { v.alphaValue = 0.5 }
         return v
     }
-    /// Akari: as wide as its words want, with 8 between the parts and at the ends.
+    /// On paper: as wide as its words want, with 8 between the parts and at the ends.
     var wanted: CGFloat {
         // 12 before the note: a name that has exactly its width is already drawn fading ("New worktre").
         let end = detail.map { MType.width($0, DT.font(.footnote)) + 12 } ?? 0, side = accessories.reduce(CGFloat(0)) { $0 + $1.intrinsicContentSize.width + 8 }
@@ -1641,8 +1641,8 @@ final class MMenuRow: MRow {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
     }
-    /// Akari: in ink like the rest, because it asks (or can be undone) and red is for the moment it asks.
-    var isDestructive = false { didSet { titleColor = isDestructive && !Look.akari ? DT.danger : nil } }
+    /// On paper: in ink like the rest, because it asks (or can be undone) and red is for the moment it asks.
+    var isDestructive = false { didSet { titleColor = isDestructive && !Look.paper ? DT.danger : nil } }
 
     init(_ title: String, symbol: String? = nil, shortcut: String? = nil, checked: Bool = false, destructive: Bool = false,
          enabled: Bool = true, action: (() -> Void)? = nil) {
@@ -1651,7 +1651,7 @@ final class MMenuRow: MRow {
         isEnabled = enabled
         hoverUsesSelection = true
         accessibilityRoleValue = .menuItem
-        if Look.akari {
+        if Look.paper {
             // Keys are plain words at the end, and so is the tick of what is chosen.
             detail = shortcut
             if checked { accessories = [Tick()] }
@@ -1711,7 +1711,7 @@ final class MSelect: NSView {
 
     func open() {
         let rows: [MMenu.Item] = options.enumerated().map { i, t in
-            .row(MMenuRow(t, symbol: i == selectedIndex && !Look.akari ? "checkmark" : nil, checked: i == selectedIndex && Look.akari) { [weak self] in
+            .row(MMenuRow(t, symbol: i == selectedIndex && !Look.paper ? "checkmark" : nil, checked: i == selectedIndex && Look.paper) { [weak self] in
                 guard let self else { return }
                 self.selectedIndex = i
                 self.onChange?(i)
@@ -1719,7 +1719,7 @@ final class MSelect: NSView {
         }
         let menu = MMenu(rows, width: max(bounds.width, 200))
         menu.atLeast = bounds.width
-        menu.present(from: Look.akari ? button : self)
+        menu.present(from: Look.paper ? button : self)
     }
 }
 
@@ -1743,7 +1743,7 @@ final class MToast: NSView {
     @discardableResult
     static func show(_ text: String, symbol: String? = "checkmark.circle", action: (title: String, handler: () -> Void)? = nil,
                      in window: NSWindow, duration: TimeInterval = 4) -> MToast? {
-        if Look.akari { Toasts.old(text, symbol: symbol, action: action, in: window, duration: duration); return nil }
+        if Look.paper { Toasts.old(text, symbol: symbol, action: action, in: window, duration: duration); return nil }
         guard let root = window.contentView else { return nil }
         current?.close()
         let t = MToast(text: text, symbol: symbol, action: action)

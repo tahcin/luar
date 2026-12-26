@@ -74,7 +74,7 @@ diff -ruN a/Tests/SwiftTermTests/UnicodeTests.swift b/Tests/SwiftTermTests/Unico
      }
  
 -    @Test func testBengaliSpacingMarkWidensGrapheme() {
-+    // Mochi (patches/indic-width.patch): the common Indic dependent vowel signs are Mc but take no
++    // Luar (patches/indic-width.patch): the common Indic dependent vowel signs are Mc but take no
 +    // cell, as Claude Code's segmenter, Bun.stringWidth and macOS wcwidth() measure them.
 +    @Test func testBengaliVowelSignKeepsGraphemeOneCell() {
          let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }
@@ -97,7 +97,7 @@ diff -ruN a/Tests/SwiftTermTests/UnicodeTests.swift b/Tests/SwiftTermTests/Unico
          let harness = TerminalTestHarness.makeTerminal(cols: 4, rows: 3)
          let t = harness.terminal
 -        let grapheme = "\u{0995}\u{09BE}"
-+        // Mochi: the visarga is a spacing mark that still takes a cell (the Bengali vowel sign
++        // Luar: the visarga is a spacing mark that still takes a cell (the Bengali vowel sign
 +        // upstream used here no longer widens).
 +        let grapheme = "\u{0915}\u{0903}"
  
@@ -113,7 +113,7 @@ diff -ruN a/Tests/SwiftTermTests/UnicodeTests.swift b/Tests/SwiftTermTests/Unico
      }
  
 -    @Test func testBengaliViramaConjunctStaysTwoCellsWide() {
-+    // Mochi: an Indic cluster takes the sum of its consonants' cells (Claude Code measures
++    // Luar: an Indic cluster takes the sum of its consonants' cells (Claude Code measures
 +    // ক্ষ্য as 3). A cell holds two columns, so the third consonant starts a cell of its own.
 +    @Test func testBengaliThreeConsonantConjunctTakesThreeCells() {
          let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }
@@ -135,7 +135,7 @@ diff -ruN a/Tests/SwiftTermTests/UnicodeTests.swift b/Tests/SwiftTermTests/Unico
 +        #expect(t.buffer.x == 4)
      }
  
-+    // Mochi: the Javanese pangkon (U+A9C0) is a spacing mark that takes a cell, and the
++    // Luar: the Javanese pangkon (U+A9C0) is a spacing mark that takes a cell, and the
 +    // conjunct's consonant adds one more (Claude Code measures ꦏ꧀ as 2 and ꦏ꧀ꦔꦸ as 3). The
 +    // consonant that would make the cluster wider than two cells starts its own cell; the
 +    // line's text is unchanged.
@@ -172,7 +172,7 @@ diff -ruN a/Tests/SwiftTermTests/UnicodeTests.swift b/Tests/SwiftTermTests/Unico
      }
  
 -    @Test func testRepeatedIndicConjunctBreakSequenceStaysTwoCellsWide() {
-+    // Mochi: three Khmer consonants take three cells (Claude Code measures this as 3).
++    // Luar: three Khmer consonants take three cells (Claude Code measures this as 3).
 +    @Test func testRepeatedIndicConjunctBreakSequenceTakesThreeCells() {
          let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }
          let t = h.terminal!
@@ -190,7 +190,7 @@ diff -ruN a/Tests/SwiftTermTests/UnicodeTests.swift b/Tests/SwiftTermTests/Unico
      }
  
 -    @Test func testSpacingMarkViramaDoesNotWidenBase() {
-+    // Mochi: a spacing-mark virama takes a cell like any other cell-taking spacing mark
++    // Luar: a spacing-mark virama takes a cell like any other cell-taking spacing mark
 +    // (Claude Code measures this as 2).
 +    @Test func testSpacingMarkViramaWidensBase() {
          let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }

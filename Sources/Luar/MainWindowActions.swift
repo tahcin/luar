@@ -43,17 +43,17 @@ extension MainWindowController {
     /// own key equivalents before reaching the menu; a click on the menu item is forwarded to it here.
     @objc func findInTerminal(_ sender: Any?) {
         if panelHandlesFind("f", shift: false) { return }
-        if Look.akari { stage.showFind(); return }
+        if Look.paper { stage.showFind(); return }
         tabs.selected?.core.showFind()
     }
     @objc func findNext(_ sender: Any?) {
         if panelHandlesFind("g", shift: false) { return }
-        if Look.akari { stage.findStep(1); return }
+        if Look.paper { stage.findStep(1); return }
         terminalFind(.next)
     }
     @objc func findPrevious(_ sender: Any?) {
         if panelHandlesFind("g", shift: true) { return }
-        if Look.akari { stage.findStep(-1); return }
+        if Look.paper { stage.findStep(-1); return }
         terminalFind(.previous)
     }
     private func panelHandlesFind(_ ch: String, shift: Bool) -> Bool {
@@ -100,7 +100,7 @@ extension MainWindowController {
     @objc func focusSidebar(_ sender: Any?) {
         focusAttempt += 1
         setSidebarOpen(true)
-        if let akari { akari.sidebar.focusList(); return }
+        if let desk { desk.sidebar.focusList(); return }
         sidebar.focusList()
     }
     @objc func focusSidePanel(_ sender: Any?) {
@@ -117,7 +117,7 @@ extension MainWindowController {
         if pane.sidePanel.focusPrimary() { return }
         guard tries > 0, pane.sidePanel.currentId != "details" else {
             // Nothing on the page takes the keyboard: its tabs do, and ← → go through them.
-            if Look.akari, pane.sidePanel.focusTabs() { return }
+            if Look.paper, pane.sidePanel.focusTabs() { return }
             NSSound.beep()
             if window.firstResponder === window || window.firstResponder == nil { tabs.selected?.core.focus() }
             return
@@ -128,7 +128,7 @@ extension MainWindowController {
     }
     @objc func focusTerminal(_ sender: Any?) {
         focusAttempt += 1
-        if let page = akari?.page, tabs.selected == nil { _ = page.focusFirst(); return }
+        if let page = desk?.page, tabs.selected == nil { _ = page.focusFirst(); return }
         tabs.selected?.core.focus()
     }
     /// Rename Session (finding 17): the selected session's row turns into a field.
@@ -137,13 +137,13 @@ extension MainWindowController {
         sidebar.renameSelected()
     }
     @objc func toggleGrouping(_ sender: Any?) { sidebar.toggleGrouping() }
-    @objc func biggerText(_ sender: Any?) { MochiSettings.terminalFontSize += 1 }
-    @objc func smallerText(_ sender: Any?) { MochiSettings.terminalFontSize -= 1 }
-    @objc func actualSizeText(_ sender: Any?) { MochiSettings.terminalFontSize = 13 }
+    @objc func biggerText(_ sender: Any?) { LuarSettings.terminalFontSize += 1 }
+    @objc func smallerText(_ sender: Any?) { LuarSettings.terminalFontSize -= 1 }
+    @objc func actualSizeText(_ sender: Any?) { LuarSettings.terminalFontSize = 13 }
 
     // Spec 5.4: sessions in sidebar order.
     @objc func jumpToSession(_ sender: NSMenuItem) {
-        let order = Look.akari ? Commands.onScreen(self) : sidebar.orderedTabIds
+        let order = Look.paper ? Commands.onScreen(self) : sidebar.orderedTabIds
         guard sender.tag >= 1, sender.tag <= order.count else { return }
         select(order[sender.tag - 1])
     }
@@ -155,7 +155,7 @@ extension MainWindowController {
     private func step(_ delta: Int) {
         // With the new look, row by row what is on screen. (The numbers, ⌘1 to ⌘9, count the sessions alone: opening a shell
         // changes none of them.)
-        let order = Look.akari ? Commands.hooks.steps?() ?? Commands.onScreen(self) : sidebar.orderedTabIds
+        let order = Look.paper ? Commands.hooks.steps?() ?? Commands.onScreen(self) : sidebar.orderedTabIds
         guard !order.isEmpty else { return }
         let i = tabs.selectedID.flatMap { order.firstIndex(of: $0) } ?? (delta > 0 ? -1 : 0)
         select(order[(i + delta + order.count) % order.count])

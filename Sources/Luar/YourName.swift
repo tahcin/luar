@@ -14,9 +14,9 @@ import Foundation
 enum You {
     /// The name is another one now, or none.
     static let didChange = Notification.Name("luar.you.didChange")
-    static let key = "akari.yourName"
+    static let key = "luar.yourName"
     /// They said what to call them, or that they would rather not: Home doesn't ask (again).
-    static let answeredKey = "akari.yourNameAnswered"
+    static let answeredKey = "luar.yourNameAnswered"
     static let longest = 40
 
     static var name: String? {
@@ -26,7 +26,7 @@ enum You {
             if let new { UserDefaults.standard.set(new, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
             guard new != was else { return }
             NotificationCenter.default.post(name: didChange, object: nil)
-            MochiSettings.changed(key)
+            LuarSettings.changed(key)
         }
     }
     static var hasAnswered: Bool {

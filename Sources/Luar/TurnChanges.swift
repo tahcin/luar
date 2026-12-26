@@ -4,7 +4,7 @@ import CryptoKit
 // G5 (spec 9c): what Claude changed in its last turn, from Claude Code's own file history, and an Undo for it.
 // The Diff page's "This turn" mode (GitDiff.swift) shows it; this file reads the history, diffs it and restores.
 //
-// Claude Code's file history (mapped from 2.1.30x; read-only, Mochi never writes there):
+// Claude Code's file history (mapped from 2.1.30x; read-only, Luar never writes there):
 // - <configDir>/file-history/<sessionId>/<sha16>@v<N> is a full copy of one file at version N.
 // - The transcript gets {"type":"file-history-snapshot","messageId":<prompt uuid>,"snapshot":{"trackedFileBackups":
 //   {<path>: {"backupFileName": name|null, "version", "backupTime", "realParentDir"}}, "timestamp"}} right after
@@ -20,7 +20,7 @@ import CryptoKit
 // So the files Claude's own edit tools changed are the turn's deltas plus the tracked files its Edit / Write /
 // MultiEdit / NotebookEdit calls named after the prompt, each with its pre-turn backup. Subagents' edits aren't in
 // that history: they come from their transcripts (TurnEvidence.swift), and their pre-turn contents from the
-// transcript or from Mochi's own copies. Everything else that changed in the folder comes from Mochi's copies
+// transcript or from Luar's own copies. Everything else that changed in the folder comes from Luar's copies
 // alone (TurnSnapshots.swift). `fullTurn` puts the three together. Files that ended up as they started are left out.
 //
 // Two groups (R-1): `.claude` is certain (an edit tool of Claude's or a subagent's), `.also` changed during the
@@ -51,7 +51,7 @@ enum TurnChanges {
         enum Group { case claude, also }
         /// Claude's edit tools for certain, or only seen to change during the turn.
         var group = Group.claude
-        /// The pre-turn contents in Mochi's own copies, or read from a subagent's transcript.
+        /// The pre-turn contents in Luar's own copies, or read from a subagent's transcript.
         var copy: TurnSnapshots.Copy? = nil
         var text: Data? = nil
         /// Why there are no pre-turn contents to restore.
@@ -62,7 +62,7 @@ enum TurnChanges {
         var doubt: String? = nil
         /// SHA-256 of the contents Claude's edits alone lead to; nil when they can't be replayed.
         var expected: String? = nil
-        /// The file as the turn left it, when Mochi saw the turn end.
+        /// The file as the turn left it, when Luar saw the turn end.
         var after: After? = nil
 
         struct After: Equatable { var path: String; var version: TurnSnapshots.Version? }
@@ -80,7 +80,7 @@ enum TurnChanges {
         var shellCommands = 0
         /// What the list doesn't cover, in words for the page (QA R-1).
         var notes: [String] = []
-        /// Mochi compared the folder from the turn's start to its end, so shell changes are in the list.
+        /// Luar compared the folder from the turn's start to its end, so shell changes are in the list.
         var compared = false
         /// Why it didn't, without what follows from it.
         var unwatched: String?
@@ -267,7 +267,7 @@ enum TurnChanges {
         var temps: [String] = []
         defer { temps.forEach { unlink($0) } }
         func file(_ d: Data) -> String? {
-            let t = NSTemporaryDirectory() + "mochi-turn-" + UUID().uuidString
+            let t = NSTemporaryDirectory() + "luar-turn-" + UUID().uuidString
             guard fm.createFile(atPath: t, contents: d, attributes: [.posixPermissions: 0o600]) else { return nil }
             temps.append(t)
             return t
@@ -545,7 +545,7 @@ extension TurnChanges {
             changes.values.compactMap { c in c.before.flatMap { $0.oid == nil ? nil : TurnSnapshots.Copy(store: s, path: c.path, version: $0) } }
         } ?? []
         let missing = TurnSnapshots.missing(copies)
-        /// Takes the file's state at the turn's start from Mochi's copies.
+        /// Takes the file's state at the turn's start from Luar's copies.
         func fromCopies(_ c: TurnSnapshots.Change, _ e: inout Entry) {
             guard let b = c.before else { return }   // it wasn't there
             if b.oid == nil { e.lost = (b.why ?? .unknown).text }
@@ -612,7 +612,7 @@ extension TurnChanges {
         t.compared = report?.ended == true
     }
 
-    /// A file a subagent edited first: what it was before comes from the call's own record, else Mochi's copy.
+    /// A file a subagent edited first: what it was before comes from the call's own record, else Luar's copy.
     private nonisolated static func agentEntry(_ path: String, _ first: TurnEvidence.Touch, _ c: TurnSnapshots.Change?,
                                                _ fromCopies: (TurnSnapshots.Change, inout Entry) -> Void) -> Entry {
         var e = Entry(path: path, backup: nil)
@@ -626,7 +626,7 @@ extension TurnChanges {
         if let o = first.original { e.text = o; return e }
         guard let c else { e.lost = TurnSnapshots.Why.unknown.text; return e }
         fromCopies(c, &e)
-        // Mochi's copy is from the turn's start, not from right before the subagent's edit.
+        // Luar's copy is from the turn's start, not from right before the subagent's edit.
         if e.lost == nil { e.doubt = "\(AppName.shown) can't tell whether only the subagent changed it" }
         return e
     }
@@ -646,7 +646,7 @@ extension TurnChanges {
 
 // MARK: - Undoing the undo
 
-/// What an undo replaced, kept in ~/Library/Caches/Mochi/turns/undone/<time> so it can be put back: the files'
+/// What an undo replaced, kept in ~/Library/Caches/Luar/turns/undone/<time> so it can be put back: the files'
 /// contents (a clone, which takes no space on the same disk) and where the Trash put the rest. The last five, for a
 /// week.
 final class UndoLog {

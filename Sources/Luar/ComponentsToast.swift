@@ -1,6 +1,6 @@
 import AppKit
 
-// Akari's notices (app.js, "toasts"; ui.css `ui-toast`): a small stack in the window's lower right corner. The newest is in
+// Luar's notices (app.js, "toasts"; ui.css `ui-toast`): a small stack in the window's lower right corner. The newest is in
 // front and two more look out behind it; pointing at them spreads them out and stops their clocks. A notice never takes
 // the keyboard, and leaves when its matter is settled anywhere.
 
@@ -51,7 +51,7 @@ import AppKit
 @MainActor enum Toasts {
     /// In the main window unless told otherwise. Without one, nothing shows and `ended` is told at once.
     static func show(_ t: Toast, in window: NSWindow? = nil) {
-        guard Look.akari, let root = (window ?? MainWindowController.existing?.window)?.contentView else { t.ended?(.dismissed); return }
+        guard Look.paper, let root = (window ?? MainWindowController.existing?.window)?.contentView else { t.ended?(.dismissed); return }
         stack(in: root, make: true)?.show(t)
     }
 
@@ -638,7 +638,7 @@ import AppKit
             let from = layer.flatMap { MMotion.current($0, "opacity") }
             alphaValue = on ? 1 : 0
             guard MMotion.canAnimate(self), let layer else { return }
-            MMotion.run(layer, "opacity", from: from, to: Float(on ? 1 : 0), duration: DT.Motion.fast, key: "mochi.opacity")
+            MMotion.run(layer, "opacity", from: from, to: Float(on ? 1 : 0), duration: DT.Motion.fast, key: "luar.opacity")
         }
     }
 }

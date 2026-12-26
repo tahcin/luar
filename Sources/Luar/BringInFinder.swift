@@ -27,7 +27,7 @@ import PtydProto
     static func account(_ id: String) -> Account? { accounts.first { $0.id == id } }
 
     /// Every project with a place in the sidebar.
-    static var standing: Set<String> { Set(PinnedProjects.paths + book.paths + (wc?.sessions.snapshot.live.map(\.projectKey) ?? [])) }
+    static var standing: Set<String> { Set(PinnedProjects.paths + book.paths + StayBook.shared.paths + (wc?.sessions.snapshot.live.map(\.projectKey) ?? [])) }
 
     static var isReady: Bool { index.isReady && looked }
     private static var looked = false
@@ -36,7 +36,7 @@ import PtydProto
     static func look(then: (@MainActor () -> Void)? = nil) {
         syncPlaces()
         index.look(accounts) {
-            let cwds = Set(index.sessions.map(\.cwd))
+            let cwds = Set(index.sessions.map(\.cwd) + StayBook.shared.paths)
             DispatchQueue.global(qos: .userInitiated).async {
                 EarlierFolders.look(cwds)
                 DispatchQueue.main.async { MainActor.assumeIsolated { looked = true; still.key = ""; then?() } }
@@ -54,7 +54,7 @@ import PtydProto
 
     /// Once, when the window is quiet: then the sheet opens finished.
     static func begin(_ wc: MainWindowController) {
-        guard Look.akari, !begun else { return }
+        guard Look.paper, !begun else { return }
         begun = true
         if book.kept.looked == nil { book.change { $0.looked = Date() } }
         // a session that runs in here is no news from elsewhere
@@ -123,7 +123,7 @@ import PtydProto
             guard let pid = pid_t(n.dropLast(5)), let p = table[pid], let f = SessionFile.read(folder + "/" + n), f.sessionId == id else { continue }
             // another process with that number since
             if let ps = f.procStart, abs(ps.timeIntervalSince(p.startedAt)) > 2 { continue }
-            if ProcTable.isOurs(pid, mochi: getpid(), in: table) { continue }
+            if ProcTable.isOurs(pid, app: getpid(), in: table) { continue }
             return .init(app: f.jobId != nil ? "the background" : ProcTable.appGuess(pid: pid, entrypoint: f.entrypoint, table: table) ?? "another app", works: f.mappedStatus == .working,
                          since: f.startedAt, pid: ProcTable.hostApp(pid: pid, table: table))
         }
@@ -218,7 +218,7 @@ import PtydProto
 
     /// macOS asks now, if it hasn't yet; it answers for the whole place.
     static func ask(about p: BringProject, then: @escaping @MainActor (Bool) -> Void) {
-        let list = ProcessInfo.processInfo.environment["MOCHI_TEST_BLOCKED"], place = p.guarded
+        let list = ProcessInfo.processInfo.environment["LUAR_TEST_BLOCKED"], place = p.guarded
         func answer(_ ok: Bool) {
             if let place { ok ? book.allow(place) : book.refuse(place) }
             syncPlaces()

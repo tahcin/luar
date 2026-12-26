@@ -7,7 +7,7 @@ import os
 /// Cost in normal use: one `OSSignposter.emitEvent`, which is a cheap no-op unless a trace is
 /// recording. Timestamps are only kept inside a `--bench-child` process (`recording`).
 enum BenchProbe {
-    static let signposter = OSSignposter(subsystem: "mochi.perf", category: .pointsOfInterest)
+    static let signposter = OSSignposter(subsystem: "luar.perf", category: .pointsOfInterest)
     /// Set once, before any thread starts, by `Bench.run` in a bench child.
     nonisolated(unsafe) static var recording = false
 

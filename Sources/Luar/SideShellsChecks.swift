@@ -3,11 +3,11 @@ import AppKit
 #if DEBUG
 /// Shells in the sidebar: what a line is called and where it stands, and then real shells in the app's own window, off screen.
 ///
-///   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --component-png akari-side shells --debug-control
+///   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --component-png side shells --debug-control
 @MainActor
 enum SideShellsChecks {
     static func run() -> Never {
-        guard Look.akari, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs MOCHI_LOOK=akari and --debug-control"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs LUAR_LOOK=paper and --debug-control"); exit(2) }
         var failed = 0, n = 0
         func check(_ what: String, _ ok: Bool, _ got: Any = "") { n += 1; if !ok { failed += 1; print("FAIL \(what): \(got)") } }
         func wait(_ s: Double, _ done: () -> Bool = { false }) { let end = Date().addingTimeInterval(s); while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } }
@@ -47,7 +47,7 @@ enum SideShellsChecks {
 
         // The list
         var day = SideSample.make(busy: false)
-        AkariSidePreview.shells(&day, "many")
+        SidePreview.shells(&day, "many")
         let list = SideList.entries(day, .projects), harbor0 = list.filter { ($0.session?.project ?? $0.shell?.project) == "/demo/harbor" }
         check("after the sessions of their project", harbor0.map { $0.shell == nil } == [true, true, false, false, false, false])
         check("the string goes on to the last shell", harbor0.map { e in switch e.kind { case .session(_, let more, _), .shell(_, let more): more; default: false } } == [true, true, true, true, true, false])
@@ -58,13 +58,14 @@ enum SideShellsChecks {
         day.sessions = []
         check("and that a shell is busy when nothing else is", holds("/demo/ledger") == .shell)
 
-        // Real ones
+        // Real ones, as somebody has them whose login shell is bash: the shell is zsh all the same, and says what runs in it.
+        setenv("LUAR_LOGIN_SHELL", "/bin/bash", 0)
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         DT.registerFonts()
         MMotion.movesOffscreen = true
         MOverlayPaint.forceDraw = false
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-shells-\(getpid())"), fm = FileManager.default, before = Set(UserDefaults.standard.dictionaryRepresentation().keys)
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-shells-\(getpid())"), fm = FileManager.default, before = Set(UserDefaults.standard.dictionaryRepresentation().keys)
         for n in ["harbor/web", "orchard", "account", "elsewhere"] { try? fm.createDirectory(atPath: base + "/" + n, withIntermediateDirectories: true) }
         PtyHost.claudeCommandOverride = "stty raw -echo; cat -v"
         let wc = MainWindowController.shared
@@ -76,16 +77,16 @@ enum SideShellsChecks {
             print(failed == 0 ? "shells: all \(n) checks passed" : "shells: \(failed) of \(n) failed")
             exit(failed == 0 ? 0 : 1)
         }
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { print("no window"); exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
+        desk.shown(true)
         Pages.install()
         wc.sync()
-        let bar = akari.sidebar, harbor = base + "/harbor", orchard = base + "/orchard"
+        let bar = desk.sidebar, harbor = base + "/harbor", orchard = base + "/orchard"
         let account = Account(index: 1, name: "live", dir: URL(fileURLWithPath: base + "/account"), isPrimary: false)
         func claude(_ p: String) -> UUID {
             let id = wc.openTab(Launch(kind: .claude(resume: nil), cwd: p, configDir: account.dir.path), account: account)
@@ -120,6 +121,9 @@ enum SideShellsChecks {
         check("still in no count", DataSpine.shared?.wantsYou == count && bar.data.wantsYou == count)
         wc.select(s); wait(2) { say(s)?.news == false }
         check("looked at: a shell again", say(s)?.name == "Shell" && row(s)?.titleWeight == .regular, say(s) ?? "none")
+        let again = wc.tabs.tab(s)?.core.lastCommand
+        check("and it can be run again", again?.command == "sleep 4" && again.map { wc.tabs.tab(s)?.core.rerun($0) == true } == true, again?.command ?? "none")
+        wait(3) { say(s)?.runs == true }; wait(6) { say(s)?.runs == false }
         send(s, "sleep 1.2; false"); wait(0.6); wc.select(a); wait(4) { say(s)?.news == true }
         check("one that went wrong says so", say(s)?.end == "Failed", say(s) ?? "none")
         wc.select(s); wait(0.4)

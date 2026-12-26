@@ -7,7 +7,7 @@ extension MainWindowController {
     @objc func toggleSidebarPane(_ sender: Any?) { setSidebarOpen(!sidebarOpen) }
 
     func setSidebarOpen(_ open: Bool) {
-        if let akari { akari.fold(!open); return }
+        if let desk { desk.fold(!open); return }
         guard open != sidebarOpen else { return }
         // Hiding it while the keyboard is inside (the filter, the list, a rename): the terminal takes it, so
         // typing never goes nowhere (finding 8).
@@ -64,13 +64,13 @@ extension MainWindowController {
     // off-screen render: instant.
 
     enum SlideSide: String { case sidebar, panel }
-    private static let slideKey = "mochi.panelSlide"
+    private static let slideKey = "luar.panelSlide"
 
     private var canSlide: Bool { MMotion.canAnimate(pane.stage) && !MMotion.reduceMotion }
 
     /// Open, or on its way there: what a toggle flips, and what the menu and the title bar's icons show.
-    var sidebarOpen: Bool { if let akari { return !akari.isFolded }; return slides[.sidebar]?.opening ?? !sidebarItem.isCollapsed }
-    var panelOpen: Bool { if let akari { return akari.panelOpen }; return pane.panelOnScreen && slides[.panel]?.opening != false }
+    var sidebarOpen: Bool { if let desk { return !desk.isFolded }; return slides[.sidebar]?.opening ?? !sidebarItem.isCollapsed }
+    var panelOpen: Bool { if let desk { return desk.panelOpen }; return pane.panelOnScreen && slides[.panel]?.opening != false }
 
     private func startSlide(_ side: SlideSide, _ slide: PaneSlide) {
         var s = slide
@@ -113,7 +113,7 @@ extension MainWindowController {
     }
 
     func finishSlides() {
-        if let akari { akari.frame.finish(); return }
+        if let desk { desk.frame.finish(); return }
         finishSlide(.sidebar)
         finishSlide(.panel)
     }
@@ -158,10 +158,10 @@ extension MainWindowController {
     func openDiffPage() { openPanelPage("diff") }
 
     func setPanelOpen(_ open: Bool) {
-        if let akari { akari.panel(open); return }
+        if let desk { desk.panel(open); return }
         let leaving = !open && window.map { Self.focus(in: $0, isInside: pane.sidePanel.view) } == true
         // Screenshots leave the saved choice alone.
-        let remember = (window as? MochiWindow)?.snapshotMode != true
+        let remember = (window as? LuarWindow)?.snapshotMode != true
         // A sidebar on its way out is about to give the panel its room.
         if open, !pane.panelFits, !sidebarOpen { finishSlide(.sidebar) }
         if open, !pane.panelFits || !pane.hasSession {
@@ -225,7 +225,7 @@ extension MainWindowController {
 
     /// The title bar's page icons follow the panel: its pages, badges, and the page showing (none when closed).
     func refreshPanelTabs() {
-        if Look.akari { return }   // the panel draws its own
+        if Look.paper { return }   // the panel draws its own
         let panel = pane.sidePanel
         let selected = panelOpen ? panel.currentId : nil
         var tabs = panel.tabs

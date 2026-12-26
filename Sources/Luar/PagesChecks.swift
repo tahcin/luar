@@ -2,7 +2,7 @@ import AppKit
 
 #if DEBUG
 /// What the pages do, off screen, with a made-up day; nothing of the person's is read or started
-/// (`MOCHI_LOOK=akari Luar --component-png pages check --debug-control`).
+/// (`LUAR_LOOK=paper Luar --component-png pages check --debug-control`).
 @MainActor
 enum PagesChecks {
     static func run() -> Never {
@@ -52,7 +52,7 @@ enum PagesChecks {
         check("one that couldn't be read is a link", LiveWorld.prompt(p)?.text.contains(ref.url) == true)
         check("nothing written, nothing queued", LiveWorld.prompt(PageStart(project: "/", account: who)) == nil)
         let old = try? JSONDecoder().decode(FirstPrompt.Pending.self, from: Data(#"{"text":"a","label":"b","at":0}"#.utf8))
-        check("prompts saved by an older Mochi still open", old?.text == "a" && old?.send == nil)
+        check("prompts saved by an older version still open", old?.text == "a" && old?.send == nil)
 
         // Return only where the words stand
         let rule = String(repeating: "─", count: 20)
@@ -235,7 +235,7 @@ enum PagesChecks {
         check("a project whose sessions are still looked up says so", said(ProjectPage.standing(unread, now, waits: true)) == "Looking up its sessions." && said(ProjectPage.standing(unread, now)) == " ")
 
         // New project
-        let fm = FileManager.default, base = NSTemporaryDirectory() + "akari-pages-\(getpid())"
+        let fm = FileManager.default, base = NSTemporaryDirectory() + "luar-pages-\(getpid())"
         try? fm.createDirectory(atPath: base + "/taken", withIntermediateDirectories: true)
         try? fm.createDirectory(atPath: base + "/taken-2", withIntermediateDirectories: true)
         func sheet(_ name: String = "") -> NewProjectPage { let s = NewProjectPage(world: world, name: name, locations: [base]); put(s, NSSize(width: 640, height: s.preferredHeight)); return s }

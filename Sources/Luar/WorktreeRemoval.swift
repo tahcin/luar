@@ -208,7 +208,7 @@ extension GitWorktree {
                 // Closing may ask a question of its own, and can be undone for a few seconds. Until it is really over, nothing is touched.
                 waitUntilFree(until: Date().addingTimeInterval(waits), { !inUse(i, nil) && program(in: i.path) == nil }) { free in free ? go() : done("“\(session.name)” is still open") }
             }
-            if let ask { ask(q, yes) } else if Look.akari { Ask.show(q, from: view, in: hostWindow()) { _ in yes() } } else if let host = hostWindow()?.contentView {
+            if let ask { ask(q, yes) } else if Look.paper { Ask.show(q, from: view, in: hostWindow()) { _ in yes() } } else if let host = hostWindow()?.contentView {
                 PageDialog.present(in: host, title: q.title, message: q.message, buttons: [("Cancel", .secondary), ("Remove", .danger)]) { b, _ in if b == 1 { yes() } }
             }
         })
@@ -221,7 +221,7 @@ extension GitWorktree {
     }
 
     @MainActor static func said(_ error: String?) {
-        if Look.akari {
+        if Look.paper {
             if let error { Toasts.failed("Not removed", error) } else { Toasts.show(Toast("Worktree removed", "Its folder is in the Trash", lead: .icon("worktree"))) }
         } else if let w = hostWindow() { MToast.show(error.map { "Not removed. " + $0 } ?? "Removed the worktree. Its folder is in the Trash.", symbol: error == nil ? "checkmark.circle" : "exclamationmark.triangle", in: w, duration: 6) }
     }

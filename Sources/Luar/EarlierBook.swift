@@ -12,7 +12,7 @@ import os
 @MainActor final class EarlierBook {
     static let shared = EarlierBook()
     /// Posted on the main thread, also when a folder turns out to be somewhere else.
-    static let didChange = Notification.Name("MochiEarlierBookChanged")
+    static let didChange = Notification.Name("LuarEarlierBookChanged")
     private static let key = "earlier.book"
 
     /// A project that was brought in. `also`: other folders of the same repository, whose sessions stand with it.
@@ -199,6 +199,8 @@ enum EarlierFolders {
             facts.withLock { $0[c] = f }
         }
     }
+    /// Somebody else has looked, and it isn't there.
+    static func isMissed(_ path: String) { facts.withLock { $0[path] = Fact(gone: true, key: path) } }
     static func forget(_ cwds: [String]) { facts.withLock { f in for c in cwds { f[c] = nil } } }
 
     /// Up to the `.git`. A home folder that is itself a repository (somebody's dotfiles) holds no projects together.

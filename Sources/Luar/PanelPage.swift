@@ -2,7 +2,7 @@ import AppKit
 
 // The side panel in the new look (docs/redesign/HANDOVER.md, "Side panel"): its head with the six named tabs, and what
 // every page is built with. SidePanelController (SidePanel.swift) hosts both looks; today's panel uses nothing of this
-// file. The paper behind it is the window's (AkariFrame).
+// file. The paper behind it is the window's (SheetFrame).
 
 // MARK: - What a page tells the panel
 

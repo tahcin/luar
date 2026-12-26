@@ -59,7 +59,7 @@ import AppKit
         try? installer.write(toFile: home + "/install.sh", atomically: true, encoding: .utf8)
         try? claude.write(toFile: home + "/claude.py", atomically: true, encoding: .utf8)
         fm.createFile(atPath: home + "/fails", contents: nil)
-        for k in ["akari.newcomer"] { UserDefaults.standard.set(true, forKey: k) }
+        for k in ["luar.newcomer"] { UserDefaults.standard.set(true, forKey: k) }
         MMotion.movesOffscreen = true
         MOverlayPaint.forceDraw = false
         let wc = MainWindowController.shared
@@ -71,13 +71,13 @@ import AppKit
             for k in Set(UserDefaults.standard.dictionaryRepresentation().keys).subtracting(before) where !k.hasPrefix("NS") && !k.hasPrefix("Apple") { UserDefaults.standard.removeObject(forKey: k) }
             C.finish("onboarding live")
         }
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { print("no window"); exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
+        desk.shown(true)
         Pages.install()
         Hints.start()
         wc.sync()
@@ -131,14 +131,14 @@ import AppKit
         // The session itself runs a stand-in; the command it would have been started with is looked at.
         let command = { PtyHost.claudeCommand(resume: nil) }
         Return(1.4)
-        C.check("Home, with the lanterns over it", OnboardingView.current == nil && OnbHome.current != nil && akari.page is HomePage && !wc.hasOverlay)
-        C.check("and it greets them", (akari.page as? HomePage)?.parts.hello.said.contains(", Mira") == true, (akari.page as? HomePage)?.parts.hello.said ?? "")
+        C.check("Home, with the lanterns over it", OnboardingView.current == nil && OnbHome.current != nil && desk.page is HomePage && !wc.hasOverlay)
+        C.check("and it greets them", (desk.page as? HomePage)?.parts.hello.said.contains(", Mira") == true, (desk.page as? HomePage)?.parts.hello.said ?? "")
         C.check("sessions will ask first", command().hasSuffix("--permission-mode default"), command())
         // Brought in, not pinned: pinning is the person's own.
-        C.check("the project is in the sidebar", akari.sidebar.data.projects.contains { $0.path == home + "/Code/harbor" },
-                "pinned \(PinnedProjects.paths), shown \(akari.sidebar.data.projects.map(\.path)), home \(home)")
+        C.check("the project is in the sidebar", desk.sidebar.data.projects.contains { $0.path == home + "/Code/harbor" },
+                "pinned \(PinnedProjects.paths), shown \(desk.sidebar.data.projects.map(\.path)), home \(home)")
         PtyHost.claudeCommandOverride = "ONB_SENT='\(sent)' ONB_ARGS='x' /usr/bin/python3 '\(home)/claude.py'"
-        guard let page = akari.page as? HomePage else { leave() }
+        guard let page = desk.page as? HomePage else { leave() }
         page.box.choose(home + "/Code/harbor")
         // the accounts of this Mac are not the made-up ones: whichever stands there, the stand-in runs
         C.check("the message stands there", page.box.box.words.hasPrefix("Look around"), page.box.box.words)
@@ -147,7 +147,7 @@ import AppKit
         wait(12) { wc.tabs.selected.map { FirstPrompt.isParked($0.id) } ?? false }
         C.check("Claude asks whether to trust the folder, and the message waits", wc.tabs.selected.map { FirstPrompt.isParked($0.id) } == true)
         wait(2)
-        C.check("the set-up is over", OnbHome.current == nil && akari.page == nil && UserDefaults.standard.stringArray(forKey: "akari.hints") == [])
+        C.check("the set-up is over", OnbHome.current == nil && desk.page == nil && UserDefaults.standard.stringArray(forKey: "luar.hints") == [])
         wc.tabs.selected?.core.send("1\r")
         wait(12) { fm.fileExists(atPath: sent) }
         let first = (try? String(contentsOfFile: sent + ".before", encoding: .utf8)) ?? "none", got = (try? String(contentsOfFile: sent, encoding: .utf8)) ?? "none"
@@ -162,18 +162,18 @@ import AppKit
         C.key(w, 53, "\u{1B}"); wait(0.4)
         C.check("Escape: back in the session", t() == nil && wc.tabs.selectedID == was && was != nil)
         Welcome.show(); wait(1.2); t()?.walk(to: .away); wait(0.9); Return(1.4)
-        C.check("or on to Home", akari.page is HomePage && OnbHome.current != nil)
+        C.check("or on to Home", desk.page is HomePage && OnbHome.current != nil)
         Welcome.show(); wait(1.4)
         C.check("First steps again, with its lanterns still over Home", t()?.stop == .lanterns)
         t()?.walk(to: .away); wait(0.9); Return(1.4)
-        C.check("and on to Home again", t() == nil && akari.page is HomePage && OnbHome.current != nil)
+        C.check("and on to Home again", t() == nil && desk.page is HomePage && OnbHome.current != nil)
         wc.select(was!); wait(0.6)
-        C.check("going to a session ends it", OnbHome.current == nil && akari.page == nil)
+        C.check("going to a session ends it", OnbHome.current == nil && desk.page == nil)
 
         // Somebody who has had the app for long: Home asks once
         You.name = nil; UserDefaults.standard.removeObject(forKey: You.answeredKey); You.madeUp = "Mira Vale"
         Commands.run(.newSession); wait(0.6)
-        let hello = { (akari.page as? HomePage)?.parts.hello }
+        let hello = { (desk.page as? HomePage)?.parts.hello }
         C.check("Home asks what to call them", hello()?.parts.question != nil, hello()?.said ?? "no Home")
         hello()?.write(); wait(0.2); Return(0.6)
         C.check("and greets them", You.name == "Mira" && hello()?.said.contains(", Mira") == true, hello()?.said ?? "")

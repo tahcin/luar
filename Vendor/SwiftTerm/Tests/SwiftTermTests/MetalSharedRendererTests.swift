@@ -2,7 +2,7 @@
 //  MetalSharedRendererTests.swift
 //  SwiftTermTests
 //
-//  Mochi patch (metal-shared-renderer): rows taken from the content cache and glyphs taken from the shared atlas
+//  Luar patch (metal-shared-renderer): rows taken from the content cache and glyphs taken from the shared atlas
 //  must give the pixels a renderer that builds everything itself gives.
 //
 

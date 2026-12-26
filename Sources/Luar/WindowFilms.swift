@@ -14,7 +14,7 @@ enum WindowFilms {
 
     /// The real window off every screen, with made-up folders and something that prints like Claude in Claude's place.
     static func open() -> (window: NSWindow, close: () -> Void)? {
-        base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-film-\(getpid())")
+        base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-film-\(getpid())")
         let fm = FileManager.default, before = Set(UserDefaults.standard.dictionaryRepresentation().keys)
         for n in ["harbor", "orchard", "account"] { try? fm.createDirectory(atPath: base + "/" + n, withIntermediateDirectories: true) }
         try? "hello\n".write(toFile: harbor + "/readme.md", atomically: true, encoding: .utf8)
@@ -22,15 +22,17 @@ enum WindowFilms {
         // The window server can't photograph a Metal layer of a window that is off every screen. When it is timed, it stays on.
         SwiftTermCore.useMetal = SwiftTermCore.useMetal && CommandLine.arguments.contains("--metal")
         PtyHost.claudeCommandOverride = "stty raw -echo; printf '\(lines)\\r\\n'; cat -v"
+        // (what stands in for Claude is a command to CloseCheck: here a session is closed without the question)
+        LuarSettings.warnBeforeClosingBusy = false
         account = Account(index: 1, name: "live", dir: URL(fileURLWithPath: base + "/account"), isPrimary: false)
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { return nil }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { return nil }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
+        desk.shown(true)
         Pages.install()
         wc.sync()
         return (w, {
@@ -44,9 +46,9 @@ enum WindowFilms {
     @MainActor private struct Stage {
         let f: Film
         var wc: MainWindowController { f.wc }
-        var akari: AkariWindow { f.wc.akari! }
-        var bar: AkariSidebar { akari.sidebar }
-        var frame: AkariFrame { akari.frame }
+        var desk: WindowDesk { f.wc.desk! }
+        var bar: SideColumn { desk.sidebar }
+        var frame: SheetFrame { desk.frame }
 
         @discardableResult func session(_ folder: String, _ name: String) -> UUID {
             let id = wc.openTab(Launch(kind: .claude(resume: nil), cwd: folder, configDir: account.dir.path), account: account)
@@ -60,6 +62,8 @@ enum WindowFilms {
             return id
         }
         func row(_ id: UUID) -> SideSessionRow? { bar.list.rows[SideList.session(id)] as? SideSessionRow }
+        /// It has a row, and no gap in its place.
+        func stands(_ path: String) -> Bool { project(path).map { !$0.isGap && !$0.isHidden && $0.alphaValue > 0.9 } == true }
         func project(_ path: String) -> SideProjectRow? { bar.list.rows[SideList.project(path)] as? SideProjectRow }
         /// Every row of the list by its name.
         func rows() -> [String: NSView] {
@@ -69,6 +73,69 @@ enum WindowFilms {
         func drawings() -> [String: NSView] {
             let rows: [SideRow] = bar.top.starts + bar.list.rows.values.compactMap { $0 is SideShellRow ? nil : $0 as? SideRow }
             return Dictionary(rows.compactMap { r -> (String, NSView)? in if case .view(let l) = r.leading { return ("the drawing of " + r.title, l) }; return nil }, uniquingKeysWith: { a, _ in a })
+        }
+        /// Every ring at the sidebar's foot that has a place on the rail. (Activity and Settings have a larger cell there, which
+        /// nobody sees; `measure` follows their middles.)
+        func foot() -> [String: NSView] {
+            var all: [String: NSView] = [:]
+            for r in bar.shelf.ringsForChecks where r.onRail { all["the ring of " + r.name] = r.ring }
+            return all
+        }
+        /// Folds or unfolds and measures, many times on the way, how far everything has come: each ring's middle and size, the
+        /// buttons and the drawings of New session and Search must be as far on their way as the sheet is on its own, there all
+        /// the time and in one piece. `turn`: turned round after that long; then nothing may leap.
+        func measure(_ what: String, turn: Double? = nil, back: (@MainActor () -> Void)? = nil, _ act: @MainActor () -> Void) {
+            guard let top = f.window.contentView?.layer else { return }
+            struct Look { var t: Double, sheet: CGFloat, at: [String: (x: CGFloat, y: CGFloat, size: CGFloat, alpha: CGFloat)] }
+            func look(_ start: Double) -> Look {
+                func shown(_ v: NSView, _ art: CALayer?, _ part: CGFloat) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
+                    guard let l = art ?? v.layer, let p = l.presentation(), let q = top.presentation(), !v.isHiddenOrHasHiddenAncestor else { return (0, 0, 0, 0) }
+                    let r = p.convert(p.bounds, to: q)
+                    var a: CGFloat = 1, x: CALayer? = l
+                    while let c = x, c !== top { a *= CGFloat(c.presentation()?.opacity ?? c.opacity); x = c.superlayer }
+                    return (r.midX, r.midY, r.width * part, a)
+                }
+                var at: [String: (x: CGFloat, y: CGFloat, size: CGFloat, alpha: CGFloat)] = [:]
+                for r in bar.shelf.ringsForChecks where r.onRail { at["the ring of " + r.name] = shown(r.ring, r.ring.art, 1 / 1.5) }
+                for b in bar.shelf.buttonsForChecks { var s = shown(b, nil, 1); s.2 = 1; at[b.accessibilityText ?? ""] = s }
+                for r in bar.top.starts { var s = shown(r.mark, nil, 1); s.2 = 1; at[r.title] = s }
+                let q = top.presentation(), w = frame.work.back.layer.flatMap { $0.presentation() }
+                return Look(t: CACurrentMediaTime() - start, sheet: q.flatMap { q in w.map { $0.convert($0.bounds, to: q).minX } } ?? 0, at: at)
+            }
+            f.settle(); f.wait(0.1)
+            let start = CACurrentMediaTime(), was = look(start)
+            var all: [Look] = [], turned = turn == nil
+            act()
+            while CACurrentMediaTime() - start < 0.62 + (turn ?? 0) {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.004))
+                if let turn, !turned, CACurrentMediaTime() - start >= turn { turned = true; back?() }
+                all.append(look(start))
+            }
+            f.settle()
+            let end = look(start), way = end.sheet - was.sheet
+            var worst: CGFloat = 0
+            for (name, a) in was.at {
+                guard let z = end.at[name] else { f.fault("\(what): \(name) is gone"); continue }
+                var last: (x: CGFloat, y: CGFloat, size: CGFloat, alpha: CGFloat, t: Double) = (a.x, a.y, a.size, a.alpha, 0)
+                for l in all {
+                    guard let p = l.at[name] else { continue }
+                    let wants: CGFloat = name.hasPrefix("the ring") || bar.top.starts.contains { $0.title == name } ? 0.98 : 0.05
+                    if p.alpha < wants { f.fault("\(what): \(name) is at \(Int(p.alpha * 100)) % after \(Int(l.t * 1000)) ms"); break }
+                    if turn == nil, abs(way) > 20 {
+                        let k = (l.sheet - was.sheet) / way
+                        let off = max(abs(p.x - a.x - (z.x - a.x) * k), abs(p.y - a.y - (z.y - a.y) * k), abs(p.size - a.size - (z.size - a.size) * k))
+                        worst = max(worst, off)
+                        if off > 1 { f.fault("\(what): \(name) is \(String(format: "%.1f", off)) beside its way after \(Int(l.t * 1000)) ms"); break }
+                    }
+                    // at its fastest the curve makes 6.3 of the way in a second; two of them at once when it was turned round
+                    let far = max(abs(p.x - last.x), abs(p.y - last.y), abs(p.size - last.size)), most = max(abs(z.x - a.x), abs(z.y - a.y), 260) * 6.3 * CGFloat(l.t - last.t) * 2 + 2
+                    if far > most { f.fault("\(what): \(name) leaps \(Int(far)) at \(Int(l.t * 1000)) ms"); break }
+                    last = (p.x, p.y, p.size, p.alpha, l.t)
+                }
+            }
+            let midway = all.filter { abs(way) > 20 && (0.05...0.95).contains(($0.sheet - was.sheet) / way) }
+            if turn == nil { f.expect("\(what): it was looked at on its way", midway.count > 12, midway.count) }
+            print("  \(what): \(was.at.count) things, \(all.count) looks, \(midway.count) of them on the way\(turn == nil ? String(format: ", at most %.2f beside the sheet's way", worst) : "")")
         }
         func sidebarOnly(_ high: CGFloat = 400) { f.crop = NSRect(x: 0, y: 0, width: bar.frame.width, height: high); f.followAll { rows() } }
         func pane(_ id: UUID) -> NSView? { wc.stage.panes.first { $0.tabID == id }?.view }
@@ -81,9 +148,9 @@ enum WindowFilms {
             f.follow("the panel", mayLeave: true, changes: true) { frame.panelPaper.isHidden ? nil : frame.panelPaper.back }
         }
         func followHome() {
-            f.follow("the greeting", mayLeave: true) { (akari.page as? HomePage)?.parts.hello }
-            f.follow("the box", mayLeave: true) { (akari.page as? HomePage)?.box.box }
-            f.follow("the hills", mayLeave: true) { (akari.page as? HomePage)?.parts.hills }
+            f.follow("the greeting", mayLeave: true) { (desk.page as? HomePage)?.parts.hello }
+            f.follow("the box", mayLeave: true) { (desk.page as? HomePage)?.box.box }
+            f.follow("the hills", mayLeave: true) { (desk.page as? HomePage)?.parts.hills }
         }
     }
     private static func scene(_ name: String, _ says: String, _ run: @escaping @MainActor (Film, Stage) -> Void) -> Film.Scene {
@@ -98,15 +165,16 @@ enum WindowFilms {
     private static let sidebar: [Film.Scene] = [
         scene("side-last", "The only session is closed from its row, and taken back") { f, s in
             let a = s.session(harbor, "Queue uploads")
+            Commands.run(.home); f.wait(0.8)
             s.sidebarOnly()
             f.point(at: s.row(a))
             f.settle()
             f.take("closed, the pointer on it", for: 0.5) { if let r = s.row(a), let b = s.button(r, "Close session") { f.click(b) } }
             f.wait(0.6)
-            f.expect("the empty state is there", s.rows()["the empty state"] != nil, s.rows().keys.sorted())
+            f.expect("its project stays", s.stands(harbor) && s.row(a) == nil, s.rows().keys.sorted())
             f.take("Undo", for: 0.5) { Commands.run(.reopen) }
             f.wait(0.4)
-            f.expect("the row is back", s.row(a)?.isHidden == false && s.rows()["the empty state"] == nil, s.rows().keys.sorted())
+            f.expect("the row is back", s.row(a)?.isHidden == false && s.stands(harbor), s.rows().keys.sorted())
             f.take("closed and taken back at once", for: 0.5, at: [(0.09, { Commands.run(.reopen) })]) { s.wc.requestClose(a, from: nil) }
             s.bar.setStyle(.inbox, animated: false); f.point(at: s.row(a)); f.settle()
             f.take("in the inbox", for: 0.5) { s.wc.requestClose(a, from: nil) }
@@ -123,7 +191,57 @@ enum WindowFilms {
             f.wait(0.3)
             f.take("both, one after the other", for: 0.5, at: [(0.1, { s.wc.requestClose(b, from: nil) })]) { s.wc.requestClose(a, from: nil) }
             f.wait(0.3)
-            f.expect("the project went with its last session", s.project(harbor) == nil)
+            f.expect("the project stays without its last session", s.stands(harbor) && s.row(a) == nil && s.row(b) == nil, s.rows().keys.sorted())
+        },
+        scene("side-leave", "Everything in an unpinned project is closed, and one goes to another one") { f, s in
+            for inside in [true, false] {
+                let how = inside ? "the pointer on the list" : "the pointer elsewhere"
+                let c = s.session(orchard, "Load the archive"), a = s.session(harbor, "Queue uploads"), b = s.session(harbor, "Fix the calendar")
+                s.wc.select(b); s.sidebarOnly(420); f.point(at: inside ? s.row(b) : nil); f.settle()
+                f.take("\(how): the first is closed", for: 0.5) { s.wc.requestClose(b, from: nil) }
+                f.wait(0.3)
+                f.take("the last one", for: 0.5) { s.wc.requestClose(a, from: nil) }
+                f.wait(0.5)
+                f.expect("the project stays, lit, on its page", s.stands(harbor) && s.project(harbor)?.isSelected == true, s.rows().keys.sorted())
+                let stood = s.project(harbor)?.frame
+                f.take("to the other project's session", for: 0.6) { if inside, let r = s.row(c) { f.click(r) } else { s.wc.select(c) } }
+                f.wait(0.6)
+                f.expect("the project is still there", s.stands(harbor), s.rows().keys.sorted())
+                if inside {
+                    f.expect("and stands where it stood", s.project(harbor)?.frame == stood)
+                    f.take("the pointer leaves the list", for: 0.6) { f.point(at: nil) }
+                    f.wait(0.6)
+                    f.expect("nor does it go then", s.stands(harbor), s.rows().keys.sorted())
+                }
+                f.wait(7)   // Undo is over, and what was closed is ended
+                f.expect("nor after a while", s.stands(harbor), s.rows().keys.sorted())
+                s.wc.requestClose(c, from: nil); f.wait(0.4)
+                // both at once, and quickly on to Home
+                let d = s.session(harbor, "Queue uploads"), e = s.session(harbor, "Fix the calendar"); f.point(at: inside ? s.row(d) : nil); f.settle()
+                f.take("all of it at once, then Home", for: 0.7, at: [(0.12, { Commands.run(.home) })]) { s.desk.close([d, e]) }
+                f.wait(0.5)
+                f.expect("both projects stay", s.stands(harbor) && s.stands(orchard), s.rows().keys.sorted())
+                f.point(at: nil); f.wait(0.6)
+                f.expect("without the pointer too", s.stands(harbor) && s.stands(orchard), s.rows().keys.sorted())
+            }
+            f.point(at: s.project(harbor)); f.settle()
+            f.expect("it can be removed", Commands.facts(.init(project: harbor)).project?.removable == true)
+            f.take("Remove from sidebar, the pointer on it", for: 0.5) { Commands.run(.removeProject, on: .init(project: harbor)) }
+            f.wait(0.4)
+            f.expect("it is gone, and only it", !s.stands(harbor) && s.stands(orchard), s.rows().keys.sorted())
+            f.take("Undo", for: 0.5) { _ = Toasts.debug(press: true) }
+            f.wait(0.4)
+            f.expect("it is back", s.stands(harbor), s.rows().keys.sorted())
+            Commands.hooks.project?(harbor); f.wait(0.6)
+            f.take("removed on its own page: Home comes", for: 0.6) { Commands.run(.removeProject, on: .init(project: harbor)) }
+            f.wait(0.4)
+            f.expect("gone, Home is there", !s.stands(harbor) && (s.desk.page as? HomePage) != nil)
+            Commands.hooks.project?(harbor); f.wait(0.6)
+            f.expect("its page has a row while one looks at it", s.stands(harbor) && s.project(harbor)?.isSelected == true)
+            f.point(at: s.project(orchard)); f.settle()
+            f.take("and none after it, the pointer on the list", for: 0.5) { Commands.run(.home) }
+            f.wait(0.4)
+            f.expect("it went as one left", !s.stands(harbor), s.rows().keys.sorted())
         },
         scene("side-new", "A session arrives in the list") { f, s in
             s.session(orchard, "Load the archive")
@@ -134,22 +252,22 @@ enum WindowFilms {
         },
         scene("side-day", "A day in the list: words, lanterns, order, groups") { f, s in
             var d = SideSample.make(busy: true)
-            s.akari.sample = d; f.settle(); s.sidebarOnly()
+            s.desk.sample = d; f.settle(); s.sidebarOnly()
             f.take("Claude does something new and asks", for: 0.6) {
                 d.sessions[0].face.line = "Running the tests"; d.sessions[0].face.beats += 1
                 d.sessions[2].face.state = .needs; d.sessions[2].face.line = "Wants to change the totals"; d.sessions[2].unseen = true
-                s.akari.sample = d
+                s.desk.sample = d
             }
             f.crop = NSRect(x: 0, y: 0, width: s.bar.frame.width, height: 780)
-            f.take("a project moves up", for: 0.5) { d.projects.swapAt(2, 4); s.akari.sample = d }
-            f.take("turned round halfway", for: 0.5, at: [(0.1, { d.projects.swapAt(2, 4); s.akari.sample = d })]) { d.projects.swapAt(2, 4); s.akari.sample = d }
+            f.take("a project moves up", for: 0.5) { d.projects.swapAt(2, 4); s.desk.sample = d }
+            f.take("turned round halfway", for: 0.5, at: [(0.1, { d.projects.swapAt(2, 4); s.desk.sample = d })]) { d.projects.swapAt(2, 4); s.desk.sample = d }
             f.crop = NSRect(x: 0, y: 0, width: s.bar.frame.width, height: 400)
-            f.take("a new name", for: 0.4) { d.sessions[1].face.title = "Calendar"; s.akari.sample = d }
+            f.take("a new name", for: 0.4) { d.sessions[1].face.title = "Calendar"; s.desk.sample = d }
             s.bar.setStyle(.inbox, animated: false); f.settle()
-            f.take("inbox: from Working to Needs you", for: 0.6) { d.sessions[9].face.state = .needs; d.sessions[9].face.since = Date(); s.akari.sample = d }
+            f.take("inbox: from Working to Needs you", for: 0.6) { d.sessions[9].face.state = .needs; d.sessions[9].face.since = Date(); s.desk.sample = d }
         },
         scene("side-style", "Projects, Inbox and back") { f, s in
-            s.akari.sample = SideSample.make(busy: false); f.settle(); s.sidebarOnly()
+            s.desk.sample = SideSample.make(busy: false); f.settle(); s.sidebarOnly()
             f.take("to the inbox", for: 0.4) { pick(s, .inbox) }
             f.take("and back", for: 0.4) { pick(s, .projects) }
             f.take("twice quickly", for: 0.4, at: [(0.05, { pick(s, .projects) })]) { pick(s, .inbox) }
@@ -167,7 +285,7 @@ enum WindowFilms {
             f.take("turned round halfway", for: 0.4, at: [(0.1, { f.click(s.bar.top.flip) })]) { f.click(s.bar.top.flip) }
         },
         scene("side-fold", "A project is folded and unfolded in the list") { f, s in
-            s.akari.sample = SideSample.make(busy: false); f.settle(); s.sidebarOnly()
+            s.desk.sample = SideSample.make(busy: false); f.settle(); s.sidebarOnly()
             let row = s.project("/demo/harbor")
             f.point(at: row, row?.arrowForChecks); f.settle()
             @MainActor func arrow() { if let r = s.project("/demo/harbor") { f.click(r, r.arrowForChecks) } }
@@ -183,9 +301,9 @@ enum WindowFilms {
                 for i in d.projects.indices where names.contains(d.projects[i].name) { d.projects[i].pinned.toggle() }
                 let at = { (p: SideProject) in (p.pinned ? 0 : 100) + was.firstIndex(of: p.path)! }
                 d.projects.sort { at($0) < at($1) }
-                s.akari.sample = d; s.bar.showNow(d)
+                s.desk.sample = d; s.bar.showNow(d)
             }
-            s.akari.sample = d; f.settle(); s.sidebarOnly(780)
+            s.desk.sample = d; f.settle(); s.sidebarOnly(780)
             f.take("Kiln is pinned", for: 0.5) { pin("Kiln") }
             f.wait(0.3)
             f.expect("Kiln and its session stand under Pinned", s.project("/demo/kiln")!.frame.maxY < s.rows()["the heading Projects"]!.frame.minY)
@@ -231,8 +349,8 @@ enum WindowFilms {
             f.take("closed", for: 0.5) { s.wc.requestClose(id, from: nil) }
             f.wait(0.4)
             var d = SideSample.make(busy: false)
-            AkariSidePreview.shells(&d, "many")
-            s.akari.sample = d; s.bar.showNow(d); f.settle(); s.sidebarOnly(900)
+            SidePreview.shells(&d, "many")
+            s.desk.sample = d; s.bar.showNow(d); f.settle(); s.sidebarOnly(900)
             f.take("a project with shells is shut", for: 0.5) { s.bar.toggle("/demo/harbor") }
             f.take("and opened", for: 0.5) { s.bar.toggle("/demo/harbor") }
             f.forget()
@@ -243,17 +361,17 @@ enum WindowFilms {
         },
         scene("side-hand", "Hover, press and choosing") { f, s in
             let d = SideSample.make(busy: false)
-            s.akari.sample = d; f.settle(); s.sidebarOnly()
+            s.desk.sample = d; f.settle(); s.sidebarOnly()
             let one = s.bar.list.rows[SideList.session(d.sessions[1].id)]!, two = s.bar.list.rows[SideList.session(d.sessions[2].id)]!
             f.take("the pointer comes and goes on", for: 0.4, at: [(0.15, { f.point(at: two) })]) { f.point(at: one) }
             f.take("pressed and let go elsewhere", for: 0.35, at: [(0.12, { f.point(at: nil); f.release() })]) { f.press(one) }
             var e = d
-            f.take("another one is chosen", for: 0.35) { e.selected = d.sessions[1].id; s.akari.sample = e }
-            f.take("quickly down the list", for: 0.35, at: [(0.06, { e.selected = d.sessions[3].id; s.akari.sample = e })]) { e.selected = d.sessions[2].id; s.akari.sample = e }
+            f.take("another one is chosen", for: 0.35) { e.selected = d.sessions[1].id; s.desk.sample = e }
+            f.take("quickly down the list", for: 0.35, at: [(0.06, { e.selected = d.sessions[3].id; s.desk.sample = e })]) { e.selected = d.sessions[2].id; s.desk.sample = e }
         },
         scene("side-buttons", "Buttons come to rows with long names, and go") { f, s in
             let d = SideSample.make(busy: true)
-            s.akari.sample = d; f.settle(); s.wc.setSidebarOpen(true)
+            s.desk.sample = d; f.settle(); s.wc.setSidebarOpen(true)
             let one = s.bar.list.rows[SideList.session(d.sessions[2].id)] as! SideRow, project = s.project("/demo/orchard")!
             f.look(at: one, by: 6)
             f.take("a session", for: 0.35) { f.point(at: one) }
@@ -296,7 +414,7 @@ enum WindowFilms {
             s.wc.setPanelOpen(true); f.wait(1); s.followSheet(); s.followHome()
             f.take("⌘N", for: 0.6) { Commands.run(.newSession) }
             f.wait(1)
-            f.expect("the box has the keyboard", (s.akari.page as? HomePage).map { f.window.firstResponder === $0.box.box.text } == true)
+            f.expect("the box has the keyboard", (s.desk.page as? HomePage).map { f.window.firstResponder === $0.box.box.text } == true)
             f.take("Back", for: 0.6) { Commands.run(.back) }
             f.wait(1)
             f.take("again, and back halfway", for: 0.6, at: [(0.1, { s.wc.select(a) })]) { Commands.run(.home) }
@@ -308,31 +426,65 @@ enum WindowFilms {
             s.followHome()
             f.crop = NSRect(x: 0, y: 0, width: 1440, height: 560)
             f.take("the row over the list", for: 0.6) { f.click(s.bar.top.new) }
-            f.expect("it is no place, so it isn't lit", !s.bar.top.new.isSelected)
-            f.expect("the box has the keyboard", (s.akari.page as? HomePage).map { f.window.firstResponder === $0.box.box.text } == true)
+            f.expect("it is where one is, so it is lit", s.bar.top.new.isSelected && !s.bar.top.search.isSelected)
+            f.expect("the box has the keyboard", (s.desk.page as? HomePage).map { f.window.firstResponder === $0.box.box.text } == true)
+        },
+        scene("home-lit", "The slip goes from a session to New session and back") { f, s in
+            @MainActor func lit() -> [String] { (s.bar.top.starts + s.bar.list.rows.values.compactMap { $0 as? SideRow }).filter { $0.isSelected && !$0.isHidden }.map(\.title) }
+            f.stands = 0.72   // in debug code Home's first picture comes a tenth of a second late, and all of it goes by that
+            let a = s.session(harbor, "Queue uploads"); f.wait(0.5); s.sidebarOnly(300)
+            f.expect("the session is lit", lit() == ["Queue uploads"], lit())
+            f.take("to Home, by the row", for: 0.4) { f.click(s.bar.top.new) }
+            f.expect("New session is lit", lit() == ["New session"], lit())
+            f.take("back to the session", for: 0.4) { s.wc.select(a) }
+            f.expect("the session again", lit() == ["Queue uploads"], lit())
+            f.take("its project's page", for: 0.4) { Commands.hooks.project?(harbor) }
+            f.expect("the project", lit() == ["harbor"], lit())
+            f.take("⌘N there", for: 0.4) { Commands.run(.newSession) }
+            f.expect("still the project", lit() == ["harbor"], lit())
+            s.wc.select(a); f.wait(0.5)
+            for sheet in ["settings", "accounts", "activity"] { s.wc.presentSheet(sheet); f.wait(0.6); f.expect("\(sheet) over it changes nothing", lit() == ["Queue uploads"], lit()); s.wc.dismissSheet(); f.wait(0.5) }
+            s.wc.showLauncher(); f.wait(0.4); f.expect("nor does ⌘K", lit() == ["Queue uploads"], lit()); s.wc.dismissLauncher(focus: false); f.wait(0.4)
+            f.take("the last session is closed, and its project's page comes", for: 0.5) { s.wc.requestClose(a, from: nil) }
+            f.wait(0.5)
+            f.expect("the project stays as long as one is there", lit() == ["harbor"], lit())
+            f.take("Home, and the project stays", for: 0.5) { f.click(s.bar.top.new) }
+            f.wait(0.5)
+            f.expect("New session", lit() == ["New session"], lit())
+            s.bar.focusList(); f.wait(0.2)
+            f.expect("the arrow keys' list doesn't light anything else", lit() == ["New session"], lit())
+            f.take("folded with it", for: 0.7) { Commands.run(.sidebar) }
+            f.expect("on the rail too", lit() == ["New session"], lit())
+            f.take("and back", for: 0.7) { Commands.run(.sidebar) }
+            if let home = s.desk.page as? HomePage {
+                home.box.show(harbor); home.box.add("Make the harbour map load twice as fast"); f.wait(0.4)
+                f.take("the first session starts from Home", for: 0.6) { home.box.sendForFilm() }
+                f.wait(1)
+                f.expect("its row alone", lit().count == 1 && lit() != ["New session"], lit())
+            } else { f.fault("no Home") }
         },
         scene("home-send", "The first prompt becomes a session") { f, s in
             s.session(orchard, "Load the archive"); Commands.run(.home); f.wait(1)
-            guard let home = s.akari.page as? HomePage else { f.fault("no Home"); return }
+            guard let home = s.desk.page as? HomePage else { f.fault("no Home"); return }
             home.box.show(harbor)
             home.box.add("Make the harbour map load twice as fast"); f.wait(0.4)
             s.followSheet()
             f.take("sent", for: 0.9) { home.box.sendForFilm() }
             f.wait(1)
-            f.expect("a session has the sheet", s.akari.page == nil && s.wc.tabs.selectedID != nil)
+            f.expect("a session has the sheet", s.desk.page == nil && s.wc.tabs.selectedID != nil)
         },
         scene("project", "A project's page, from its row and its +") { f, s in
             s.session(orchard, "Load the archive"); let b = s.session(harbor, "Queue uploads"); s.wc.select(b)
             s.wc.setPanelOpen(true); f.wait(1); s.followSheet()
-            f.follow("its name", mayLeave: true) { (s.akari.page as? ProjectPage)?.nameForFilm }
-            f.follow("its box", mayLeave: true) { (s.akari.page as? ProjectPage)?.box.box }
+            f.follow("its name", mayLeave: true) { (s.desk.page as? ProjectPage)?.nameForFilm }
+            f.follow("its box", mayLeave: true) { (s.desk.page as? ProjectPage)?.box.box }
             f.point(at: s.project(harbor)); f.settle()
             f.take("+ on its row", for: 0.6) { if let r = s.project(harbor), let b = s.button(r, "New session in") { f.click(b) } }
             f.wait(0.6)
-            f.expect("its own page is there", s.akari.page?.place == .project(harbor), s.akari.page?.place ?? "none")
-            f.expect("its box has the keyboard", (s.akari.page as? ProjectPage).map { f.window.firstResponder === $0.box.box.text } == true)
+            f.expect("its own page is there", s.desk.page?.place == .project(harbor), s.desk.page?.place ?? "none")
+            f.expect("its box has the keyboard", (s.desk.page as? ProjectPage).map { f.window.firstResponder === $0.box.box.text } == true)
             f.take("⌘N while it is there", for: 0.6) { Commands.run(.newSession) }
-            f.expect("it stays", s.akari.page?.place == .project(harbor))
+            f.expect("it stays", s.desk.page?.place == .project(harbor))
             f.take("another project", for: 0.6) { if let r = s.project(orchard) { f.click(r) } }
             f.wait(0.6)
             f.take("back to the session", for: 0.6) { s.wc.select(b) }
@@ -343,7 +495,7 @@ enum WindowFilms {
         scene("project-pin", "The pin beside a project's name, and its row") { f, s in
             s.session(orchard, "Load the archive"); s.session(harbor, "Queue uploads")
             Commands.hooks.project?(harbor); f.wait(1)
-            guard let page = s.akari.page as? ProjectPage else { f.fault("no page"); return }
+            guard let page = s.desk.page as? ProjectPage else { f.fault("no page"); return }
             f.follow("the pin") { page.pin }
             f.follow("the name") { page.nameForFilm }
             f.followAll { s.rows() }
@@ -397,7 +549,7 @@ enum WindowFilms {
         },
         scene("fold-list", "Folding a long list, scrolled and not: rows, headings, New session and Search") { f, s in
             s.session(harbor, "Queue uploads")
-            s.akari.sample = SideSample.make(busy: true); f.settle(); s.sidebarOnly(900)
+            s.desk.sample = SideSample.make(busy: true); f.settle(); s.sidebarOnly(900)
             f.crop = NSRect(x: 0, y: 0, width: 300, height: 900)
             f.forget(); f.followAll { s.drawings() }
             f.take("folded", for: 0.7) { s.wc.setSidebarOpen(false) }
@@ -409,6 +561,53 @@ enum WindowFilms {
             f.take("scrolled", for: 0.7) { s.wc.setSidebarOpen(false) }
             f.wait(0.5)
             f.take("and back", for: 0.7) { s.wc.setSidebarOpen(true) }
+        },
+        scene("fold-accounts", "The accounts at the foot go to the rail and come back") { f, s in
+            s.session(harbor, "Queue uploads"); s.wc.setPanelOpen(false); f.wait(1)
+            @MainActor func accounts(_ n: Int) { s.desk.sample = SideSample.make(busy: n > 4, accounts: n); f.settle(); f.wait(0.2) }
+            f.crop = NSRect(x: 0, y: 560, width: 330, height: 340)
+            // (the first time the window server is still busy with the window)
+            for _ in 0..<2 { Commands.run(.sidebar); f.wait(0.8) }
+            for n in [4, 7] {
+                accounts(n); f.forget(); f.followAll { s.foot() }
+                f.take("\(n) accounts, folded", for: 0.7) { Commands.run(.sidebar) }
+                f.wait(0.3)
+                f.take("\(n), and back", for: 0.7) { Commands.run(.sidebar) }
+                f.wait(0.3)
+            }
+            f.take("turned round halfway", for: 0.8, at: [(0.14, { Commands.run(.sidebar) })]) { Commands.run(.sidebar) }
+            f.wait(0.3)
+        },
+        scene("fold-measure", "How far everything has come while the sidebar folds: every number of accounts, window and way to do it") { f, s in
+            s.session(harbor, "Queue uploads"); s.wc.setPanelOpen(false); f.wait(1)
+            f.crop = NSRect(x: 0, y: 0, width: 330, height: 200)
+            for high in [900, 600] as [CGFloat] {
+                f.window.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: high), display: true); f.wait(0.5)
+                for n in [0, 1, 2, 4, 5, 7] {
+                    s.desk.sample = SideSample.make(busy: n > 4, accounts: n); f.settle(); f.wait(0.2)
+                    let name = "\(n) accounts, \(Int(high)) high"
+                    s.measure("\(name), by the button") { f.click(s.bar.top.fold) }
+                    f.expect("\(name): it is folded", s.frame.isFolded)
+                    s.measure("\(name), back by the key") { Commands.run(.sidebar) }
+                    s.measure("\(name), turned round", turn: 0.13, back: { Commands.run(.sidebar) }) { Commands.run(.sidebar) }
+                    f.expect("\(name): it is open again", !s.frame.isFolded)
+                }
+                // by its edge: held, pulled in past the least width in one go, and let go
+                let e = s.frame.sideEdge
+                f.press(e, NSPoint(x: 6, y: 300)); f.drag(-30); f.wait(0.3)
+                s.measure("\(Int(high)) high, by its edge") { f.drag(-120) }
+                f.release(); f.wait(0.3)
+                f.expect("by its edge: it is folded", s.frame.isFolded)
+                Commands.run(.sidebar); f.wait(0.8)
+            }
+            // while it moves an account's usage changes: it takes the new one along
+            var d = SideSample.make(busy: false, accounts: 4); s.desk.sample = d; f.settle(); f.wait(0.2)
+            s.measure("usage changes on the way") {
+                Commands.run(.sidebar)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { d.accounts[0].used = 0.9; s.desk.sample = d } }
+            }
+            f.expect("the ring has the new usage", s.bar.shelf.ringsForChecks.first.map { abs($0.ring.used - 0.9) < 0.001 } == true)
+            f.take("(nothing)", for: 0.1) {}
         },
         scene("fold-edge", "The sidebar is pulled shut by its edge, pulled out again, and let go") { f, s in
             s.session(harbor, "Queue uploads"); s.wc.setPanelOpen(false); f.wait(1)
@@ -456,13 +655,13 @@ enum WindowFilms {
         },
         scene("panel-fill", "The side panel fills the window and goes back") { f, s in
             s.session(harbor, "Queue uploads"); s.wc.setPanelOpen(true); f.wait(1); s.followSheet()
-            f.take("fills the window", for: 0.7) { s.akari.widen(true) }
+            f.take("fills the window", for: 0.7) { s.desk.widen(true) }
             f.wait(0.6)
-            f.take("back beside the session", for: 0.7) { s.akari.widen(false) }
+            f.take("back beside the session", for: 0.7) { s.desk.widen(false) }
             f.wait(0.6)
-            f.take("turned round halfway", for: 0.7, at: [(0.1, { s.akari.widen(false) })]) { s.akari.widen(true) }
+            f.take("turned round halfway", for: 0.7, at: [(0.1, { s.desk.widen(false) })]) { s.desk.widen(true) }
             f.wait(0.6)
-            s.akari.widen(true); f.wait(0.8)
+            s.desk.widen(true); f.wait(0.8)
             f.take("closed from there", for: 0.7) { s.wc.setPanelOpen(false) }
         },
         scene("panes", "Beside each other, alone again, moved") { f, s in
@@ -506,7 +705,7 @@ enum WindowFilms {
                 f.take("\(name), away", for: 0.35) { MPopover.current?.dismiss() }
             }
             Commands.run(.home); f.wait(1)
-            let home = pickers(s.akari.page?.view)
+            let home = pickers(s.desk.page?.view)
             f.expect("Home has pickers", !home.isEmpty)
             home.prefix(3).forEach { through("Home", $0) }
             if home.count > 1 {
@@ -550,7 +749,7 @@ enum WindowFilms {
             f.expect("it is as wide as it may be", s.frame.sideWidth == RoomAsk.sideMax, s.frame.sideWidth)
         },
         scene("lights", "The lights leave for full screen, and come back") { f, s in
-            s.akari.sample = SideSample.make(busy: false); f.settle()
+            s.desk.sample = SideSample.make(busy: false); f.settle()
             let end = s.bar.top.lightsEnd
             f.crop = NSRect(x: 0, y: 0, width: 330, height: 300)
             f.follow("the first button") { s.bar.top.fold.isHidden ? s.bar.top.flip : s.bar.top.fold }
@@ -559,7 +758,7 @@ enum WindowFilms {
             s.wc.setSidebarOpen(false); f.wait(0.6); f.forget()
             f.follow("the switch") { s.bar.top.flip }
             f.take("on the rail", for: 0.4) { s.bar.setLights(end: nil, animated: true) }
-            f.expect("the first cell is level with the unfold button", s.bar.top.flip.convert(s.bar.top.flip.bounds, to: s.bar).midY == AkariTopRow.level)
+            f.expect("the first cell is level with the unfold button", s.bar.top.flip.convert(s.bar.top.flip.bounds, to: s.bar).midY == SideTopRow.level)
             f.take("back", for: 0.4) { s.bar.setLights(end: end, animated: true) }
         },
         scene("panes-drag", "A session is dragged over the sheet") { f, s in

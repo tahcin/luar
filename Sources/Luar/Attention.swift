@@ -34,7 +34,7 @@ enum AttentionPolicy {
     /// under `coalesceInterval` ago; or `skip` it (the user is looking at that session, or a bare shell bell).
     enum Decision: Equatable { case post, collapse, skip }
 
-    /// `onScreen`: the session shows in some pane of a visible Mochi window while Mochi is frontmost. That
+    /// `onScreen`: the session shows in some pane of a visible Luar window while Luar is frontmost. That
     /// counts as seen for the banner and sound; its waiting mark in the sidebar stays (SessionStore's).
     static func decide(tab: UUID, focusedTab: UUID?, onScreen: Bool = false, lastPosted: Date?, now: Date,
                        isClaude: Bool, reason: Reason, hasText: Bool) -> Decision {
@@ -141,7 +141,7 @@ enum AttentionPolicy {
 /// with the terminal window and sets `onOpenTab` to focus the window and tab.
 ///
 /// It takes over `sessions.onAttention` (chaining any earlier closure), `tabs.onFocus`, and the
-/// app-wide UNUserNotificationCenter delegate (Store's usage alerts then also show while Mochi is
+/// app-wide UNUserNotificationCenter delegate (Store's usage alerts then also show while Luar is
 /// frontmost; their clicks carry no tab and are ignored).
 @MainActor
 final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
@@ -172,14 +172,14 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
     /// The terminal window (`watch(window:)`).
     private weak var window: NSWindow?
 
-    /// Akari's own notices in the window, for what macOS would otherwise lay a banner over the app for.
+    /// Luar's own notices in the window, for what macOS would otherwise lay a banner over the app for.
     private lazy var notices = SessionNotices(open: { [weak self] in self?.onOpenTab?($0) }, inSight: { [weak self] in self?.isOnScreen($0) ?? false })
 
-    nonisolated static let userInfoKey = "mochiTabId"
+    nonisolated static let userInfoKey = "luarTabId"
     /// Set on a notification the window already shows as its own: macOS keeps it in its list and plays the sound, but
     /// shows no banner.
-    nonisolated static let shownKey = "mochiShownInWindow"
-    static func identifier(for tab: UUID) -> String { "mochi.tab.\(tab.uuidString)" }
+    nonisolated static let shownKey = "luarShownInWindow"
+    static func identifier(for tab: UUID) -> String { "luar.tab.\(tab.uuidString)" }
 
     init(tabs: TabsModel, sessions: SessionStore) {
         self.tabs = tabs
@@ -204,8 +204,8 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         if canNotify {
             let center = UNUserNotificationCenter.current()
             center.delegate = self
-            // Akari asks only when the person presses the button (NoticePermission).
-            if !AppCopy.opensBehind, !Look.akari { center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in } }
+            // Luar asks only when the person presses the button (NoticePermission).
+            if !AppCopy.opensBehind, !Look.paper { center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in } }
         }
         scheduleBadge()
     }
@@ -235,7 +235,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: Notifications
 
-    /// The tab shows in a pane (split or not) of the terminal window, and the user can see it: Mochi is the
+    /// The tab shows in a pane (split or not) of the terminal window, and the user can see it: Luar is the
     /// active app and the window is neither minimized nor fully covered. Asked only when an event arrives.
     private func isOnScreen(_ id: UUID) -> Bool {
         guard let window, window.isVisible, !window.isMiniaturized,
@@ -243,9 +243,9 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         return tabs.visibleTabIDs?().contains(id) ?? false
     }
 
-    /// Akari: the person is in the app and its window is in sight, so the notice goes into the window.
+    /// On paper: the person is in the app and its window is in sight, so the notice goes into the window.
     private var showsInWindow: Bool {
-        guard Look.akari, let window, window.isVisible, !window.isMiniaturized else { return false }
+        guard Look.paper, let window, window.isVisible, !window.isMiniaturized else { return false }
         return window.isKeyWindow || (NSApp.isActive && window.occlusionState.contains(.visible))
     }
 
@@ -261,7 +261,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         // and "Claude is done" are two switches in Settings.
         case .finished, nil: reason = s.blockedMidTurn ? .needsInput : .finished
         }
-        guard MochiSettings.notifies(reason) else { return }   // Settings › Notifications
+        guard LuarSettings.notifies(reason) else { return }   // Settings › Notifications
         let isClaude = s.isClaude || tab.isClaude
         let now = Date()
         let onScreen = isOnScreen(s.id)
@@ -279,13 +279,13 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
             let n = (eventCount[s.id] ?? 1) + 1
             eventCount[s.id] = n
             note("collapse \(s.name) reason=\(reason) count=\(n)")
-            if Look.akari { say(s, isClaude, reason, event?.text, count: n, inWindow: inWindow) }
+            if Look.paper { say(s, isClaude, reason, event?.text, count: n, inWindow: inWindow) }
             else { post(tab: s.id, title: c.title, body: c.body, subtitle: AttentionPolicy.collapsedSubtitle(count: n), quiet: true, inWindow: inWindow) }
         case .post:
             note("post \(s.name) reason=\(reason)")
             lastPosted[s.id] = now
             eventCount[s.id] = 1
-            if Look.akari { say(s, isClaude, reason, event?.text, count: 1, inWindow: inWindow) }
+            if Look.paper { say(s, isClaude, reason, event?.text, count: 1, inWindow: inWindow) }
             else { post(tab: s.id, title: c.title, body: c.body, subtitle: nil, quiet: false, inWindow: inWindow) }
         }
     }
@@ -334,7 +334,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         c.title = title
         c.body = body
         if let subtitle { c.subtitle = subtitle }
-        c.sound = quiet || !MochiSettings.notifySound ? nil : .default
+        c.sound = quiet || !LuarSettings.notifySound ? nil : .default
         c.interruptionLevel = quiet ? .passive : .active
         c.threadIdentifier = tab.uuidString
         c.userInfo = [Self.userInfoKey: tab.uuidString, Self.shownKey: inWindow]
@@ -366,11 +366,11 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         let c = UNMutableNotificationContent()
         c.title = title
         c.body = body
-        c.sound = MochiSettings.notifySound ? .default : nil
-        c.threadIdentifier = "mochi.git.\(key)"
+        c.sound = LuarSettings.notifySound ? .default : nil
+        c.threadIdentifier = "luar.git.\(key)"
         c.userInfo = [Self.shownKey: inWindow]
         if let tab { c.userInfo[Self.userInfoKey] = tab.uuidString }
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "mochi.git.\(key)", content: c, trigger: nil))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "luar.git.\(key)", content: c, trigger: nil))
     }
 
     private func removeDelivered(_ tab: UUID) {
@@ -378,7 +378,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.identifier(for: tab)])
     }
 
-    // While Mochi is frontmost the session's tab still may not be the one shown: show a banner, unless
+    // While Luar is frontmost the session's tab still may not be the one shown: show a banner, unless
     // it's a collapsed repeat (list only). Nothing is ever posted for a tab that's on screen.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -420,7 +420,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
     private func flushBadge() {
         badgePending = false
         lastBadgeWrite = Date()
-        let label = MochiSettings.dockBadge ? AttentionPolicy.badgeLabel(count: Look.akari ? DataSpine.shared?.wantsYou ?? 0 : tabs.tabs.filter { $0.state == .waiting }.count) : nil
+        let label = LuarSettings.dockBadge ? AttentionPolicy.badgeLabel(count: Look.paper ? DataSpine.shared?.wantsYou ?? 0 : tabs.tabs.filter { $0.state == .waiting }.count) : nil
         if label != badge {
             badge = label
             NSApp?.dockTile.badgeLabel = label
@@ -435,7 +435,7 @@ final class AttentionCenter: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
-// MARK: - Akari's notices about sessions
+// MARK: - Luar's notices about sessions
 
 /// What a session wants, as a toast in the window: "Harbor needs you" with the exact command, or that it is done. It
 /// follows the session while it shows (the command is known a moment after the question), and leaves as soon as the
@@ -776,8 +776,8 @@ enum AttentionPreview {
         let size = NSSize(width: 720, height: 300)
         let root = PreviewCanvas(frame: NSRect(origin: .zero, size: size))
 
-        let nora = Account(index: 1, name: "nora", dir: URL(fileURLWithPath: "/tmp/mochi-preview/nora"), isPrimary: true)
-        let claude = Account(index: 2, name: "claude", dir: URL(fileURLWithPath: "/tmp/mochi-preview/claude"), isPrimary: false)
+        let nora = Account(index: 1, name: "nora", dir: URL(fileURLWithPath: "/tmp/luar-preview/nora"), isPrimary: true)
+        let claude = Account(index: 2, name: "claude", dir: URL(fileURLWithPath: "/tmp/luar-preview/claude"), isPrimary: false)
         let now = Date()
         func usage(_ p: Double, _ minutes: Double) -> Usage {
             Usage(session: Limit(id: "session", label: "5-hour", percent: p, resetsAt: now.addingTimeInterval(minutes * 60 + 30)),

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftTerm
 
-// Reading Claude Code's own screen, so Mochi only types into Claude's input when it is sure where it stands
+// Reading Claude Code's own screen, so Luar only types into Claude's input when it is sure where it stands
 // (G7's first prompt from a GitHub issue, IssueStart.swift) and the sidebar can tell that a new folder's trust
 // question is waiting (TabsModel's start watch). Read-only: it never writes to the terminal.
 

@@ -7,7 +7,7 @@ import AppKit
 //
 // Every step shows its state in the sheet and every running step can be stopped. Nothing outward happens
 // without a click: commit, push and creating the pull request each wait for their button (spec 9c "Git
-// safety rules"). Mochi never force-pushes; pushing straight to main/master (or the remote's default
+// safety rules"). Luar never force-pushes; pushing straight to main/master (or the remote's default
 // branch) asks again; with nothing staged it offers "Stage all", which asks first.
 //
 // Drafts come from a one-shot `claude -p` under the session's account (CLAUDE_CONFIG_DIR), off the main
@@ -16,7 +16,7 @@ import AppKit
 // The session's own Claude is never touched.
 //
 // Checks are watched by PRWatch (GitPRPage.swift) only while this sheet or the Pull request page is open.
-// Test instances drive the sheet over MOCHI_SHIP_SOCK (ShipDebug at the end of the file).
+// Test instances drive the sheet over LUAR_SHIP_SOCK (ShipDebug at the end of the file).
 
 // MARK: - Processes the user can stop
 
@@ -89,7 +89,7 @@ enum ProcRunner {
         return Git.Output(status: p.terminationStatus, out: out, err: errData.get(), timedOut: timedOut.get())
     }
 
-    /// PATH for tools Mochi runs on the user's behalf (commit hooks, gh, claude): the app's own plus the usual
+    /// PATH for tools Luar runs on the user's behalf (commit hooks, gh, claude): the app's own plus the usual
     /// install places, since a Finder-launched app's PATH is only /usr/bin:/bin.
     static var userPath: String {
         let own = ProcessInfo.processInfo.environment["PATH"].map { $0 + ":" } ?? ""
@@ -145,8 +145,8 @@ enum ShipGit {
 // MARK: - Drafting with claude -p
 
 enum ShipClaude {
-    /// Small and quick is enough for a commit message; MOCHI_SHIP_MODEL overrides it.
-    static var model: String { ProcessInfo.processInfo.environment["MOCHI_SHIP_MODEL"] ?? "haiku" }
+    /// Small and quick is enough for a commit message; LUAR_SHIP_MODEL overrides it.
+    static var model: String { ProcessInfo.processInfo.environment["LUAR_SHIP_MODEL"] ?? "haiku" }
     static let timeout: TimeInterval = 90
 
     /// The claude binary: PATH first (a test instance puts a stub there), then the usual install places.
@@ -169,7 +169,7 @@ enum ShipClaude {
         guard let claude = executable else { return .failed("Claude Code isn't installed where \(AppName.shown) can find it.") }
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = ProcRunner.userPath
-        // A Mochi started from inside a Claude session must not look like a nested one.
+        // A Luar started from inside a Claude session must not look like a nested one.
         for k in ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_SSE_PORT"] { env.removeValue(forKey: k) }
         if let account, !account.isPrimary { env["CLAUDE_CONFIG_DIR"] = account.dir.path }
         let args = ["-p", prompt, "--model", model, "--tools", "", "--no-session-persistence", "--strict-mcp-config",
@@ -1305,7 +1305,7 @@ enum GitShip {
     static func present(context: SidePanelContext, in window: NSWindow, openPRPage: @escaping () -> Void) {
         guard let cwd = context.cwd else { return }
         // The new look has no sheet: committing happens at the top of the Changes page.
-        if Look.akari { GitPages.commit(context.tabId, .commit); return }
+        if Look.paper { GitPages.commit(context.tabId, .commit); return }
         if let open = sheetView, open.window != nil, MSheet.current != nil { return }
         let branch = GitStatusCenter.shared.state(forCwd: cwd)?.head.branch
         Git.background({ Git.repo(containing: cwd) }) { repo in
@@ -1348,7 +1348,7 @@ enum GitShip {
 
 // MARK: - Debug socket
 
-/// Drives the Ship sheet and the Pull request page from scripts in test instances (MOCHI_SHIP_SOCK=<path>,
+/// Drives the Ship sheet and the Pull request page from scripts in test instances (LUAR_SHIP_SOCK=<path>,
 /// with --debug-control). One command per connection, a one-line or multi-line reply:
 ///
 ///   ship [cwd] | state | press <button title> | dialog [button title] | set message|title|body <text> (\n unescaped)
@@ -1360,7 +1360,7 @@ enum ShipDebug {
 
     static func attach() {
         guard source == nil, CommandLine.arguments.contains("--debug-control"),
-              let path = ProcessInfo.processInfo.environment["MOCHI_SHIP_SOCK"] else { return }
+              let path = ProcessInfo.processInfo.environment["LUAR_SHIP_SOCK"] else { return }
         unlink(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return }

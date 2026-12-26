@@ -1,8 +1,8 @@
 import Foundation
 
-// What stands in the new sidebar and where (docs/redesign/HANDOVER.md, "Sidebar"; `items` and `make` in the prototype).
-// Plain values: the list is worked out here from what the data spine says, and AkariSideRows draws it.
-// `Luar --side-check` asks it everything (AkariSideChecks.swift).
+// What stands in the sidebar and where (docs/redesign/HANDOVER.md, "Sidebar"; `items` and `make` in the prototype).
+// Plain values: the list is worked out here from what the data spine says, and SideRows draws it.
+// `Luar --side-check` asks it everything (SideChecks.swift).
 
 enum SideStyle: String { case projects, inbox }
 
@@ -54,6 +54,9 @@ struct SideData: Equatable {
     /// Where a prompt box stands on the sheet now.
     enum Box { case none, home, project }
     var box = Box.none
+    /// Home itself is what lies on the sheet, so New session is lit. Nothing chosen alone doesn't say so: that is also how
+    /// it is before a restored session is back.
+    var atHome: Bool { box == .home && selected == nil && page == nil }
     /// Claude has sessions on this Mac that nobody has brought in yet.
     var hasOld = false
 }

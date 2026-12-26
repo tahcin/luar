@@ -22,6 +22,9 @@ class SettingsRowView: NSView, MOverhang {
     /// How high it is at this width.
     func height(_ width: CGFloat) -> CGFloat { 0 }
     func sync() {}
+    /// What is put on it a little later, when its page is made a piece at a time. Its height counts all of it from the start.
+    var rest: [() -> Void] = []
+    func takeRest() -> [() -> Void] { defer { rest = [] }; return rest }
     /// Its page is the open one, or no longer.
     func pageIsOpen(_ open: Bool) {}
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
@@ -229,14 +232,16 @@ final class SettingsWords: MTextField {
 final class SettingsCard: MInteractiveView {
     let title: String
     private let picture: CGFloat
-    private let paint: (NSRect, NSAppearance) -> Void
+    private let face: SettingsFace
     var onArrow: ((Int) -> Void)?
 
-    init(_ title: String, picture: CGFloat, paint: @escaping (NSRect, NSAppearance) -> Void) {
-        self.title = title; self.picture = picture; self.paint = paint
+    init(_ title: String, picture: CGFloat, shows: SettingsMiniature.Kind) {
+        self.title = title; self.picture = picture
+        face = SettingsFace(shows)
         super.init(frame: .zero)
         accessibilityText = title
         accessibilityRoleValue = .radioButton
+        addSubview(face)
     }
     required init?(coder: NSCoder) { fatalError() }
     static func height(_ picture: CGFloat) -> CGFloat { picture + DT.Space.s8 + DT.line(DT.font(.body).pointSize) }
@@ -255,7 +260,7 @@ final class SettingsCard: MInteractiveView {
     private lazy var ring: MLayerView = { let r = MLayerView(border: DT.ink, radius: DT.Radius.control + 4); r.borderWidth = 2; addSubview(r); return r }()
     override func selectionChanged() { syncRing() }
     override func hoverChanged() { super.hoverChanged(); syncRing() }
-    override func layout() { super.layout(); syncRing() }
+    override func layout() { super.layout(); face.frame = NSRect(x: 0, y: 0, width: bounds.width, height: picture); syncRing() }
     /// 2 clear, then 2 of ink when it is chosen, 1.5 of the palest under the pointer.
     private func syncRing() {
         ring.isHidden = !isSelected && !isHovered
@@ -267,13 +272,8 @@ final class SettingsCard: MInteractiveView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let r = NSRect(x: 0, y: 0, width: bounds.width, height: picture)
         NSGraphicsContext.saveGraphicsState()
         shrinkForPress()
-        NSGraphicsContext.saveGraphicsState()
-        MDraw.rounded(r, DT.Radius.control).addClip()
-        paint(r, effectiveAppearance)
-        NSGraphicsContext.restoreGraphicsState()
         let line = DT.line(DT.font(.body).pointSize), t = NSRect(x: 0, y: picture + DT.Space.s8 + (line - 16) / 2, width: 16, height: 16)
         if isSelected {
             DT.ink.setFill(); NSBezierPath(ovalIn: t).fill()
@@ -287,17 +287,53 @@ final class SettingsCard: MInteractiveView {
     }
 }
 
+/// The picture on a card. Its soft shadows take a while to draw, 5 ms each: on screen that is done on another thread, once
+/// for as long as Settings is open.
+@MainActor
+private final class SettingsFace: NSView {
+    private let kind: SettingsMiniature.Kind
+    private var shown: SettingsMiniature.Key?
+    init(_ k: SettingsMiniature.Kind) {
+        kind = k
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        setAccessibilityElement(false)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var wantsUpdateLayer: Bool { true }
+    override func setFrameSize(_ s: NSSize) { let new = s != frame.size; super.setFrameSize(s); if new { needsDisplay = true } }
+    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); needsDisplay = true }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    override func updateLayer() {
+        guard bounds.width > 1, bounds.height > 1, let layer else { return }
+        let k = SettingsMiniature.Key(kind, bounds.size, scale: window?.backingScaleFactor ?? 2, dark: effectiveAppearance.isDarkArt)
+        guard k != shown else { return }
+        layer.contentsScale = k.scale
+        if let s = SettingsMiniature.picture(k, wait: !MMotion.canAnimate(self), { [weak self] s in
+            guard let self, self.shown != k, let layer = self.layer else { return }
+            // plain paper until now
+            if self.shown == nil { MMotion.appear(self, duration: DT.Motion.fast) }
+            self.shown = k; layer.contents = s
+        }) { shown = k; layer.contents = s }
+    }
+    /// Only for `cacheDisplay`.
+    override func draw(_ dirtyRect: NSRect) { SettingsMiniature.paint(kind, in: bounds, dark: effectiveAppearance.isDarkArt) }
+}
+
 /// Cards beside one another, 16 apart.
 @MainActor
 class SettingsCards: SettingsRowView {
     var cards: [SettingsCard] = []
-    var picture: CGFloat { 122 }
+    var picture: CGFloat { 0 }
     var chosen: Int { 0 }
     func choose(_ i: Int) {}
 
-    func fill(_ titles: [String], _ paint: @escaping (Int, NSRect, NSAppearance) -> Void) {
-        cards = titles.enumerated().map { i, t in
-            let c = SettingsCard(t, picture: picture) { paint(i, $0, $1) }
+    func fill(_ all: [(title: String, shows: SettingsMiniature.Kind)]) {
+        cards = all.enumerated().map { i, x in
+            let c = SettingsCard(x.title, picture: picture, shows: x.shows)
             c.onClick = { [weak self] in self?.pick(i) }
             c.onArrow = { [weak self] d in
                 guard let self else { return }
@@ -316,84 +352,155 @@ class SettingsCards: SettingsRowView {
     private func pick(_ i: Int) { guard i != chosen else { return }; choose(i); page.changed() }
     override func sync() { for (i, c) in cards.enumerated() { c.isSelected = i == chosen } }
     override func height(_ width: CGFloat) -> CGFloat { DT.Space.s8 + SettingsCard.height(picture) + DT.Space.s4 }
+    private static func wide(_ room: CGFloat, _ n: Int) -> CGFloat { let n = CGFloat(max(1, n)); return (room - DT.Space.s16 * (n - 1)) / n }
+    /// Every picture there is, in a column this wide.
+    static func pictures(_ room: CGFloat, scale: CGFloat, dark: Bool) -> [SettingsMiniature.Key] {
+        func all(_ k: [SettingsMiniature.Kind], _ high: CGFloat) -> [SettingsMiniature.Key] {
+            k.map { SettingsMiniature.Key($0, CGSize(width: wide(room, k.count).rounded(), height: high), scale: scale, dark: dark) }
+        }
+        return all(LuarSettings.Theme.allCases.map { .theme($0) }, SettingsThemeCards.high) + all(SettingsBackdropCards.names.map { .backdrop($0) }, SettingsBackdropCards.high)
+    }
     override func layout() {
         super.layout()
-        let n = CGFloat(max(1, cards.count)), w = (bounds.width - DT.Space.s16 * (n - 1)) / n
+        let w = Self.wide(bounds.width, cards.count)
         for (i, c) in cards.enumerated() { c.frame = NSRect(x: ((w + DT.Space.s16) * CGFloat(i)).rounded(), y: DT.Space.s8, width: w.rounded(), height: SettingsCard.height(picture)) }
     }
 }
 
 @MainActor
 final class SettingsThemeCards: SettingsCards {
+    static let high: CGFloat = 122
+    override var picture: CGFloat { Self.high }
     override init(_ e: SettingsEntry, _ page: SettingsSheet) {
         super.init(e, page)
-        fill(["Same as macOS", "Light", "Dark"]) { i, r, _ in SettingsMiniature.theme(MochiSettings.Theme.allCases[i], in: r) }
+        fill(zip(["Same as macOS", "Light", "Dark"], LuarSettings.Theme.allCases).map { ($0, .theme($1)) })
     }
     required init?(coder: NSCoder) { fatalError() }
-    override var chosen: Int { MochiSettings.Theme.allCases.firstIndex(of: MochiSettings.theme) ?? 0 }
-    override func choose(_ i: Int) { MochiSettings.theme = MochiSettings.Theme.allCases[i]; MochiSettings.applyTheme() }
+    override var chosen: Int { LuarSettings.Theme.allCases.firstIndex(of: LuarSettings.theme) ?? 0 }
+    override func choose(_ i: Int) { LuarSettings.theme = LuarSettings.Theme.allCases[i]; LuarSettings.applyTheme() }
 }
 
 @MainActor
 final class SettingsBackdropCards: SettingsCards {
-    private static let names: [String?] = [nil] + Strip.backdrops
-    override var picture: CGFloat { 88 }
+    static let names: [String?] = [nil] + Strip.backdrops, high: CGFloat = 88
+    override var picture: CGFloat { Self.high }
     override init(_ e: SettingsEntry, _ page: SettingsSheet) {
         super.init(e, page)
-        fill(Self.names.map { $0?.capitalized ?? "Plain" }) { i, r, a in SettingsMiniature.backdrop(Self.names[i], in: r, a) }
-        if SettingsMiniature.isPainting {
-            SettingsMiniature.painted.append { [weak self] in self?.cards.dropFirst().forEach { MMotion.crossfade($0); $0.needsDisplay = true } }
-        }
+        fill(Self.names.map { ($0?.capitalized ?? "Plain", .backdrop($0)) })
     }
     required init?(coder: NSCoder) { fatalError() }
-    override var chosen: Int { Self.names.firstIndex(of: MochiSettings.backdrop) ?? 0 }
-    override func choose(_ i: Int) { MochiSettings.backdrop = Self.names[i] }
+    override var chosen: Int { Self.names.firstIndex(of: LuarSettings.backdrop) ?? 0 }
+    override func choose(_ i: Int) { LuarSettings.backdrop = Self.names[i] }
 }
 
 /// The small windows on the cards (sheets.js, `miniWin`): the real colours of each theme, whatever the app wears now.
-@MainActor
 enum SettingsMiniature {
-    private static func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ c: NSColor, _ h: CGFloat = 4) { c.setFill(); MDraw.rounded(NSRect(x: x, y: y, width: w, height: h), h / 2).fill() }
+    enum Kind: Hashable, Sendable { case theme(LuarSettings.Theme), backdrop(String?) }
+    struct Key: Hashable, Sendable {
+        let kind: Kind, size: CGSize, scale: CGFloat, dark: Bool
+        init(_ k: Kind, _ z: CGSize, scale s: CGFloat, dark d: Bool) {
+            kind = k; size = z; scale = s
+            if case .backdrop = k { dark = d } else { dark = false }   // a theme's window has its own colours in both
+        }
+    }
+
+    // MARK: Painted once
+
+    @MainActor private static var kept: [Key: IOSurface] = [:]
+    @MainActor private static var waiting: [Key: [@MainActor (IOSurface) -> Void]] = [:]
+    @MainActor private static var isWanted = false
+    /// One after the other: the papers are large.
+    private static let beside = DispatchQueue(label: "settings.cards", qos: .userInitiated)
+
+    /// The picture for a card, or nil and `then` once it is painted. `wait`: nobody sees it come, so it is painted here.
+    @MainActor static func picture(_ k: Key, wait: Bool, _ then: @escaping @MainActor (IOSurface) -> Void) -> IOSurface? {
+        if let s = kept[k] { return s }
+        if wait { return surface(k) }
+        if waiting[k] != nil { waiting[k]!.append(then); return nil }
+        waiting[k] = [then]
+        beside.async {
+            let s = surface(k)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let all = waiting.removeValue(forKey: k) ?? []
+                    guard let s else { return }
+                    if isWanted { kept[k] = s }
+                    all.forEach { $0(s) }
+                }
+            }
+        }
+        return nil
+    }
+    private static func surface(_ k: Key) -> IOSurface? {
+        ArtCanvas.surface(k.size, scale: k.scale) { c in
+            let was = NSGraphicsContext.current
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+            paint(k.kind, in: CGRect(origin: .zero, size: k.size), dark: k.dark, pixels: k.scale)
+            NSGraphicsContext.current = was
+        }
+    }
+    /// The sheet closed.
+    @MainActor static func forget() { isWanted = false; kept = [:] }
+    /// The sheet opened: all seven are painted before somebody turns to Appearance.
+    @MainActor static func begin(_ all: [Key]) {
+        isWanted = true
+        for k in all { _ = picture(k, wait: false) { _ in } }
+    }
+
+    // MARK: Painting, on any thread
+
+    /// `pixels` to a point, where the drawing doesn't know it by itself: a shadow is as soft as it is told in those.
+    static func paint(_ kind: Kind, in r: NSRect, dark: Bool, pixels: CGFloat = 1) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        rounded(r, DT.Radius.control).addClip()
+        switch kind {
+        case .theme(let t): theme(t, in: r, pixels)
+        case .backdrop(let n): backdrop(n, in: r, dark: dark, pixels)
+        }
+    }
+    private static func rounded(_ r: NSRect, _ k: CGFloat) -> NSBezierPath { NSBezierPath(roundedRect: r, xRadius: k, yRadius: k) }
+    private static func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ c: NSColor, _ h: CGFloat = 4) { c.setFill(); rounded(NSRect(x: x, y: y, width: w, height: h), h / 2).fill() }
     private static func dot(_ x: CGFloat, _ y: CGFloat, _ c: NSColor, _ z: CGFloat = 5) { c.setFill(); NSBezierPath(ovalIn: NSRect(x: x, y: y, width: z, height: z)).fill() }
 
-    static func theme(_ t: MochiSettings.Theme, in r: NSRect) {
+    private static func theme(_ t: LuarSettings.Theme, in r: NSRect, _ px: CGFloat) {
         let near = t == .dark ? PaperTable.dark : .light
-        window(near, dark: t == .dark, in: r)
+        window(near, dark: t == .dark, in: r, px)
         guard t == .system else { return }
         NSGraphicsContext.saveGraphicsState()
         let half = NSBezierPath()
         half.move(to: NSPoint(x: r.minX + r.width * 0.56, y: r.minY)); half.line(to: NSPoint(x: r.maxX, y: r.minY))
         half.line(to: NSPoint(x: r.maxX, y: r.maxY)); half.line(to: NSPoint(x: r.minX + r.width * 0.44, y: r.maxY)); half.close()
         half.addClip()
-        window(.dark, dark: true, in: r)
+        window(.dark, dark: true, in: r, px)
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private static func lifted(_ r: NSRect, _ radius: CGFloat, _ fill: NSColor, dark: Bool) {
+    private static func lifted(_ r: NSRect, _ radius: CGFloat, _ fill: NSColor, dark: Bool, _ px: CGFloat) {
         NSGraphicsContext.saveGraphicsState()
         let s = NSShadow(), l = DT.Lift.sheet.shadows(dark: dark)[1]
-        s.shadowColor = l.color; s.shadowBlurRadius = l.blur; s.shadowOffset = NSSize(width: 0, height: -l.y)
+        s.shadowColor = l.color; s.shadowBlurRadius = l.blur * px; s.shadowOffset = NSSize(width: 0, height: -l.y * px)
         s.set()
-        fill.setFill(); MDraw.rounded(r, radius).fill()
+        fill.setFill(); rounded(r, radius).fill()
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private static func window(_ p: PaperTable, dark: Bool, in r: NSRect) {
+    private static func window(_ p: PaperTable, dark: Bool, in r: NSRect, _ px: CGFloat) {
         p.desk2.setFill(); r.fill()
         let w = NSRect(x: r.minX + 14, y: r.minY + 14, width: r.width - 28, height: 168), side = (w.width * 0.34).rounded()
-        lifted(w, DT.Radius.control, p.desk, dark: dark)
+        lifted(w, DT.Radius.control, p.desk, dark: dark, px)
         for i in 0..<3 { dot(w.minX + 7 + CGFloat(i) * 8, w.minY + 8, p.ink4) }
         let line = side - 14, done = p.ink3
         var y = w.minY + 21
         for (inner, on, mark, long) in [(false, false, nil, 0.46), (true, true, p.ink, 0.58), (true, false, p.needsDot, 0.42), (false, false, nil, 0.38), (true, false, done, 0.52)] as [(Bool, Bool, NSColor?, CGFloat)] {
-            if on { p.desk2.setFill(); MDraw.rounded(NSRect(x: w.minX + 7, y: y, width: line, height: 12), 3).fill() }
+            if on { p.desk2.setFill(); rounded(NSRect(x: w.minX + 7, y: y, width: line, height: 12), 3).fill() }
             let x = w.minX + 7 + (inner ? 11 : 4)
-            if let mark { dot(x, y + 3.5, mark) } else { p.ink3.setFill(); MDraw.rounded(NSRect(x: x, y: y + 2.5, width: 7, height: 7), 2).fill() }
+            if let mark { dot(x, y + 3.5, mark) } else { p.ink3.setFill(); rounded(NSRect(x: x, y: y + 2.5, width: 7, height: 7), 2).fill() }
             bar(x + (mark == nil ? 11 : 9), y + 4, (line - (inner ? 15 : 8)) * long, p.ink4)
             y += 14
         }
         let m = NSRect(x: w.minX + side, y: w.minY + 5, width: w.width - side - 5, height: w.height - 10)
-        lifted(m, 5, p.sheet, dark: dark)
+        lifted(m, 5, p.sheet, dark: dark, px)
         words(p, m.insetBy(dx: 10, dy: 9), [0.34, 0.78, 0.62, 0.70])
     }
     private static func words(_ p: PaperTable, _ r: NSRect, _ long: [CGFloat]) {
@@ -405,50 +512,18 @@ enum SettingsMiniature {
     }
 
     /// The painted paper as it is seen: beside and below the work, with a corner of the sheet on it.
-    static func backdrop(_ name: String?, in r: NSRect, _ a: NSAppearance) {
-        let dark = a.isDarkArt, p = dark ? PaperTable.dark : .light
+    private static func backdrop(_ name: String?, in r: NSRect, dark: Bool, _ px: CGFloat) {
+        let p = dark ? PaperTable.dark : .light
         p.desk.setFill(); r.fill()
-        if let name, !isPainting, let c = NSGraphicsContext.current?.cgContext {
+        if let name, let c = NSGraphicsContext.current?.cgContext, let image = BackdropView.image(name, dark: dark, size: Hills.size, scale: 0.25) {
             // as high as 128% of the card, its left and lower part
             let h = r.height * 1.28, w = h * Hills.size.width / Hills.size.height
             let at = CGRect(x: r.minX, y: r.minY + (r.height - h) * 0.78, width: max(w, r.width), height: h)
-            BackdropCache.image(name, dark: dark)?.drawForPreview(in: at)
-            _ = c
+            image.drawFlipped(in: at, c)
         }
         let m = NSRect(x: r.minX + r.width * 0.54, y: r.minY + r.height * 0.2, width: r.width * 0.46 + 12, height: r.height * 0.64)
-        lifted(m, DT.Radius.tile, p.sheet, dark: dark)
+        lifted(m, DT.Radius.tile, p.sheet, dark: dark, px)
         words(p, NSRect(x: m.minX + 10, y: m.minY + 9, width: m.width - 32, height: 0), [0.46, 0.82])
-    }
-    /// The sheet closed.
-    static func forget() { isWanted = false; BackdropCache.kept = [:] }
-    /// The sheet opened: the three papers are painted on another thread (0.1 s) before somebody turns to Appearance.
-    static func begin(dark: Bool) {
-        guard !isPainting else { return }
-        isWanted = true; isPainting = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            let all = Strip.backdrops.map { BackdropView.image($0, dark: dark, size: Hills.size, scale: 0.25) }
-            DispatchQueue.main.async {
-                isPainting = false
-                guard isWanted else { return }
-                for (name, i) in zip(Strip.backdrops, all) { if let i { BackdropCache.keep(i, name, dark: dark) } }
-                painted.forEach { $0() }; painted = []
-            }
-        }
-    }
-    private static var isWanted = false
-    /// Until then nobody else begins to paint them: a card shows plain paper, and is told when they are there.
-    private(set) static var isPainting = false { didSet { if !isPainting, !isWanted { painted = [] } } }
-    static var painted: [() -> Void] = []
-    /// Small pictures of the three papers, one per theme, painted when a card first shows them.
-    private enum BackdropCache {
-        @MainActor static var kept: [String: CGImage] = [:]
-        @MainActor static func image(_ name: String, dark: Bool) -> CGImage? {
-            if let i = kept["\(name)|\(dark)"] { return i }
-            let i = BackdropView.image(name, dark: dark, size: Hills.size, scale: 0.25)
-            if let i { keep(i, name, dark: dark) }
-            return i
-        }
-        @MainActor static func keep(_ i: CGImage, _ name: String, dark: Bool) { kept["\(name)|\(dark)"] = i }
     }
 }
 
@@ -507,7 +582,7 @@ final class SettingsKeysTable: SettingsRowView {
             return (MWords(g.title, font: DT.font(.body, .semibold)), shown.map(Line.init))
         }
         super.init(e, page)
-        for p in parts { addSubview(p.head); p.lines.forEach(addSubview) }
+        rest = parts.map { p in { [unowned self] in addSubview(p.head); p.lines.forEach(addSubview) } }
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -534,7 +609,7 @@ final class SettingsKeysTable: SettingsRowView {
 
 // MARK: - What the app uses
 
-/// "Akari is using 214 MB of memory and 0.3% of the processor." Measured every two seconds, and only while its
+/// "Luar is using 214 MB of memory and 0.3% of the processor." Measured every two seconds, and only while its
 /// page is open.
 @MainActor
 final class SettingsUsage: SettingsRowView {

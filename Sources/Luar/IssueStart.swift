@@ -224,8 +224,8 @@ enum IssueStart {
 /// From then on it belongs to that tab until Claude starts working there (it, or something else, was sent) or the
 /// tab is closed. TabRestore saves it with the tab, so after a Mac restart it is offered again.
 ///
-/// Mochi puts it in Claude's input; sending is the user's. The one exception is `send`: words the user wrote in Home's or
-/// a project page's prompt box and sent there with Return. Those are sent on, once, by the Mochi they were written in.
+/// Luar puts it in Claude's input; sending is the user's. The one exception is `send`: words the user wrote in Home's or
+/// a project page's prompt box and sent there with Return. Those are sent on, once, by the Luar they were written in.
 /// What came from somewhere else (an issue's text) always waits for the user's own Return.
 @MainActor
 enum FirstPrompt {
@@ -235,7 +235,7 @@ enum FirstPrompt {
         var label: String
         var lead: String?
         var at: Date
-        /// It is in Claude's input (or on the clipboard), not sent as far as Mochi knows.
+        /// It is in Claude's input (or on the clipboard), not sent as far as Luar knows.
         var offered: Bool? = nil
         /// What to say once it's in the input, for `/login` (queueLogin): offered once, never kept or put on the clipboard.
         var toast: String? = nil
@@ -338,7 +338,7 @@ enum FirstPrompt {
         }
     }
 
-    /// Saved at once: a Mochi that restarts must not paste it a second time into a Claude that kept running.
+    /// Saved at once: a Luar that restarts must not paste it a second time into a Claude that kept running.
     private static func offered(_ id: UUID) {
         if held[id]?.prompt.toast != nil { held[id] = nil } else { held[id]?.prompt.offered = true }
         if let wc = MainWindowController.existing { TabRestore.save(wc) }
@@ -350,7 +350,7 @@ enum FirstPrompt {
     static func unsent(_ id: UUID) -> Pending? { held[id]?.prompt }
 
     /// A restored tab gets back the prompt saved with it. It is offered once Claude is up (`claudeStarted`).
-    /// Hours may have passed, so it is only offered: nothing is sent by a Mochi it wasn't written in.
+    /// Hours may have passed, so it is only offered: nothing is sent by a Luar it wasn't written in.
     static func restore(_ p: Pending, to id: UUID) {
         var p = p
         p.send = nil

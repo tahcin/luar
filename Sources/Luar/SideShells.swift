@@ -1,7 +1,7 @@
 import Foundation
 
 // Open shells in the sidebar: one quiet line each under its project, after the Claude sessions, with
-// a terminal for a lantern. This file says what the line reads and whether there is news; AkariSideRows draws it.
+// a terminal for a lantern. This file says what the line reads and whether there is news; SideRows draws it.
 //
 // A shell is called by what it does: a name the person gave it, else the command that runs once that has run for a second
 // (`ls` never shows), else "Shell". Its name is strong when a command ended or printed something while nobody looked

@@ -7,7 +7,7 @@ import AppKit
 // where the headings do, and the rail's first cell stands level with the sheet's own controls.
 
 @MainActor
-final class AkariTopRow: NSView {
+final class SideTopRow: NSView {
     static let height: CGFloat = 44, line: CGFloat = 22
     /// The middle of the unfold button, of a session's header and of a page's own controls, from the window's top.
     static var level: CGFloat { RoomAsk.gap + StageCorner.rect.midY }
@@ -39,7 +39,9 @@ final class AkariTopRow: NSView {
         search.onClick = { [weak self] in if let self { self.onSearch?(self.search) } }
         new.onClick = { [weak self] in if let self { self.onNew?(self.new) } }
         flip.onClick = { [weak self] in if let self { self.onStyle?(self.style == .inbox ? .projects : .inbox) } }
-        for v in [fold, flip] { v.wantsLayer = true }
+        for v in [fold, flip, count] as [NSView] { v.wantsLayer = true }
+        flip.drawsSelection = false   // chosen, it is in full ink, as in the switch
+        flip.isSelected = true
         for v in [fold, views, flip, count, new, search] as [NSView] { addSubview(v) }
         flip.livesIn = ["folder", "inbox"]
         flip.isHidden = true
@@ -52,8 +54,16 @@ final class AkariTopRow: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
 
-    func show(style s: SideStyle, wantsYou n: Int) {
+    /// `home`: it is on the sheet, so New session is where one is.
+    func show(style s: SideStyle, wantsYou n: Int, home: Bool = false) {
         style = s
+        if new.isSelected != home {
+            new.isSelected = home
+            #if DEBUG
+            // `LUAR_SAY_LIT=1`: when New session is lit and when not, for a look at the launch
+            if ProcessInfo.processInfo.environment["LUAR_SAY_LIT"] != nil { print("LIT New session \(home)"); fflush(stdout) }
+            #endif
+        }
         let i = s == .inbox ? 1 : 0
         if views.selectedIndex != i { views.selectedIndex = i }
         views.setCount(n, wants: true, at: 1)
@@ -61,7 +71,7 @@ final class AkariTopRow: NSView {
         flip.toolTip = s == .inbox ? "Show projects" : "Show inbox"
         flip.accessibilityText = n > 0 ? "\(flip.toolTip!), \(n) need you" : flip.toolTip
         if count.count != n { count.count = n }
-        count.isHidden = !folded || n == 0
+        count.isHidden = !folded && !travels || n == 0
         needsLayout = true
     }
 
@@ -71,23 +81,48 @@ final class AkariTopRow: NSView {
     func fold(_ on: Bool, animated: Bool) {
         guard on != folded else { return }
         folded = on
-        for v in [fold, views] as [NSView] { swap(v, shown: !on, animated) }
+        MMotion.show(views, !on, animated: animated)
         starts.forEach { $0.folded = on }
         needsLayout = true
-        swap(flip, shown: on, animated)
-        swap(count, shown: on && count.count > 0, animated)
+        trips += 1
+        travels = animated && !MMotion.reduceMotion
+        // the chosen icon and the count are the rail's first cell: they leave the switch and come back to it
+        views.lent = travels
+        flip.isSelected = !on
+        if on || travels { flip.isHidden = false }
+        if !on || travels { fold.isHidden = false }
+        guard travels else { arrive(); return }
+        let trip = trips
+        DispatchQueue.main.asyncAfter(deadline: .now() + DT.Motion.fold) { [weak self] in MainActor.assumeIsolated { if let self, self.trips == trip { self.arrive() } } }
     }
-    /// What goes to the rail's middle line and comes from it with the drawings.
-    var glides: [NSView] { [flip, count] }
-    private func swap(_ v: NSView, shown: Bool, _ animated: Bool) {
-        if shown, animated, v === flip || v === count { MMotion.showAfter(v) } else { MMotion.show(v, shown, animated: animated) }
+    private func arrive() {
+        travels = false
+        views.lent = false
+        flip.isHidden = !folded
+        fold.isHidden = folded   // the sheet has it now
+        count.isHidden = !folded || count.count == 0
+    }
+    private var travels = false, trips = 0
+    /// From where the button that folds stands to where the one that unfolds does.
+    var toCorner: CGSize {
+        let a = lightsEnd.map { $0 + DT.Space.s8 + DT.Size.iconButton / 2 } ?? SideList.Edge.x + fold.iconSize / 2
+        return CGSize(width: StageCorner.besideRail.x - a, height: StageCorner.besideRail.y - Self.line)
+    }
+    /// The middles of the chosen icon and of the count, wherever they stand now.
+    func spots(in v: NSView) -> [NSPoint] { layoutSubtreeIfNeeded(); return [flip, count, fold].map { $0.convert(NSPoint(x: $0.bounds.midX, y: $0.bounds.midY), to: v) } }
+    func glide(from old: [NSPoint], in v: NSView, over time: TimeInterval, key: String) {
+        for (x, (a, z)) in zip([flip, count, fold] as [NSView], zip(old, spots(in: v))) {
+            guard let l = x.layer else { continue }
+            MMotion.shift(l, to: NSPoint(x: a.x - z.x, y: a.y - z.y), over: time, key: key)
+        }
     }
 
     override func layout() {
         super.layout()
         let z = DT.Size.iconButton, y = Self.line - z / 2
         // without the lights its icon stands in line with the headings
-        fold.frame = NSRect(x: lightsEnd.map { $0 + DT.Space.s8 } ?? SideList.Edge.x - (z - fold.iconSize) / 2, y: y, width: z, height: z)
+        let open = NSRect(x: lightsEnd.map { $0 + DT.Space.s8 } ?? SideList.Edge.x - (z - fold.iconSize) / 2, y: y, width: z, height: z), there = StageCorner.besideRail
+        fold.frame = folded ? NSRect(x: there.x - z / 2, y: there.y - z / 2, width: z, height: z) : open
         // it ends where the rows under it do
         let s = views.intrinsicContentSize, side = SideList.Sizes.side
         views.frame = NSRect(x: bounds.width - side - s.width, y: Self.line - s.height / 2, width: s.width, height: s.height)
@@ -95,9 +130,16 @@ final class AkariTopRow: NSView {
             r.frame = folded ? SideList.Rail.rect(railTop + SideList.Rail.step * CGFloat(i + 1))
                 : NSRect(x: side, y: Self.height + DT.Size.field * CGFloat(i), width: max(0, bounds.width - side * 2), height: DT.Size.field)
         }
-        flip.frame = SideList.Rail.rect(railTop).offsetBy(dx: folded ? 0 : -SideList.Edge.toRail, dy: 0)
+        let c = count.intrinsicContentSize, cell = SideList.Rail.cell
+        guard folded else {
+            // out of sight, where they leave from and come back to
+            guard let at = views.spots.map({ (icon: convert($0.icon, from: views), count: convert($0.count, from: views)) }) else { return }
+            flip.frame = NSRect(x: at.icon.x - cell.width / 2, y: at.icon.y - cell.height / 2, width: cell.width, height: cell.height)
+            count.frame = NSRect(x: at.count.x - c.width / 2, y: at.count.y - c.height / 2, width: c.width, height: c.height)
+            return
+        }
+        flip.frame = SideList.Rail.rect(railTop)
         // on the shoulder of its drawing
-        let c = count.intrinsicContentSize
         count.frame = NSRect(x: flip.frame.midX + DT.Space.s4, y: flip.frame.midY - flip.iconSize / 2 - c.height / 2 - 1, width: c.width, height: c.height)
     }
 

@@ -89,9 +89,9 @@ enum LaunchPhase {
     }
 }
 
-/// When the user last did something in Mochi (key, click, scroll), for one-time warm-ups that
-/// must run on the main thread but never on top of input (spec 9b.6). Mochi's own input only: typing in
-/// another app doesn't hold Mochi's warm-ups back (a stall here can't delay it), which the system-wide
+/// When the user last did something in Luar (key, click, scroll), for one-time warm-ups that
+/// must run on the main thread but never on top of input (spec 9b.6). Luar's own input only: typing in
+/// another app doesn't hold Luar's warm-ups back (a stall here can't delay it), which the system-wide
 /// `CGEventSource` idle time did, so on a busy Mac they used to land after the first ⌘K. Main thread.
 @MainActor
 enum InputActivity {
@@ -104,7 +104,7 @@ enum InputActivity {
     static func quiet(_ seconds: TimeInterval) -> Bool { CACurrentMediaTime() - lastAt >= seconds }
 
     /// A local monitor (it sees events, never consumes them). Key presses into a terminal are also
-    /// noted by MochiTerminalView (events sent straight to a window skip the monitor).
+    /// noted by LuarTerminalView (events sent straight to a window skip the monitor).
     static func install() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) { event in
@@ -132,13 +132,13 @@ enum MetalWarmup {
     private static let lock = NSLock()
 
     /// The warm-up has finished (or there was nothing to warm). Until then a terminal that attaches can
-    /// draw with CoreGraphics and switch to Metal on `.mochiMetalWarm` instead of compiling on the main
+    /// draw with CoreGraphics and switch to Metal on `.metalWarm` instead of compiling on the main
     /// thread (on a cold shader cache that compile is ~1.5 s).
     static var isReady: Bool { lock.lock(); defer { lock.unlock() }; return done }
 
     private static func finish() {
         lock.lock(); done = true; lock.unlock()
-        DispatchQueue.main.async { NotificationCenter.default.post(name: .mochiMetalWarm, object: nil) }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .metalWarm, object: nil) }
     }
 
     static func start() {
@@ -147,7 +147,7 @@ enum MetalWarmup {
         started = true
         Thread.detachNewThread {
             Thread.current.qualityOfService = .userInitiated
-            Thread.current.name = "mochi.metal.warmup"
+            Thread.current.name = "luar.metal.warmup"
             BenchProbe.mark("metal.warm.begin")
             defer { finish() }
             guard let device = MTLCreateSystemDefaultDevice() else { return }
@@ -223,5 +223,5 @@ enum LaunchWarmup {
 
 extension Notification.Name {
     /// MetalWarmup finished: Metal's device, SwiftTerm's shader library and pipelines are cached.
-    static let mochiMetalWarm = Notification.Name("mochiMetalWarm")
+    static let metalWarm = Notification.Name("metalWarm")
 }

@@ -1,7 +1,7 @@
 //
 //  KittyImageFileTests.swift
 //
-//  Mochi patch (kitty-file-transfer): `t=f` with
+//  Luar patch (kitty-file-transfer): `t=f` with
 //  `KittyGraphicsConfiguration.regularFileImageLimitBytes` set accepts only a
 //  regular PNG or JPEG file within the limit, and refuses everything else with
 //  one reply.

@@ -12,6 +12,8 @@ enum CloseCheck {
         /// A program in front of a shell: a dev server, ssh, a build, an editor.
         case command(String)
     }
+    /// Something runs, and nothing says what.
+    static let unnamed = "A command"
 
     /// nil when closing loses nothing: a shell at its prompt, a Claude session between turns, an ended tab.
     @MainActor
@@ -20,7 +22,7 @@ enum CloseCheck {
         if tab.live?.blockedMidTurn == true { return .claudeAsking }
         guard let core = tab.core as? SwiftTermCore, core.isRunning else { return nil }
         // Claude itself is the program in front: between turns it holds nothing up.
-        if tab.state != .exited, tab.live?.isClaude == true || core.claudeActive { return nil }
+        if core.claudeInFront(known: tab.live?.claudePid) { return nil }
         return core.foregroundCommand.map { .command($0) }
     }
 
@@ -28,6 +30,7 @@ enum CloseCheck {
         switch b {
         case .claudeWorking: return "Claude is still working in this tab. Closing it ends the session."
         case .claudeAsking: return "Claude is in the middle of a turn, waiting for your answer. Closing this tab ends the session."
+        case .command(unnamed): return "A command is still running in this tab. Closing it stops the command."
         case .command(let c): return "“\(c)” is still running in this tab. Closing it stops the command."
         }
     }
@@ -45,33 +48,70 @@ enum CloseCheck {
 }
 
 extension SwiftTermCore {
-    /// What runs in front of the tab's shell right now, by its command line (shell integration) or its process
-    /// name; nil while a shell sits at its prompt. The pty's foreground process group is the shell's own at the
-    /// prompt and for the shell's builtins and loops; a prompt reads keys raw, a running command leaves the
-    /// terminal in line mode, which tells those two apart (and a nested shell's prompt from a script it runs).
-    var foregroundCommand: String? {
-        let fd = ptyMasterFd, shell = shellPid
-        guard fd >= 0, shell > 0 else { return nil }
-        let front = tcgetpgrp(fd)
-        guard front > 0 else { return nil }
-        var t = termios()
-        let lineMode = tcgetattr(fd, &t) == 0 && t.c_lflag & tcflag_t(ICANON) != 0
-        let typed = commandBlocks.last.flatMap { $0.isRunning ? CloseCheck.label($0.command) : nil }.flatMap { $0.isEmpty ? nil : $0 }
-        if front == shell { return lineMode ? typed : nil }
-        let program = Self.processName(front)
-        if CloseCheck.isShell(program), !lineMode { return nil }
-        // Something started from a nested shell: that shell's own command line says nothing about it.
-        if CloseCheck.isShell(typed), !CloseCheck.isShell(program), let program { return program }
-        return typed ?? program ?? "A command"
+    /// Who has the tab's terminal right now. Asked of macOS, never of what the shell's hooks or a program's marks said:
+    /// those may be switched off, lost (`exec bash`), or old.
+    enum Front: Equatable {
+        /// There is no process to ask: none yet, or its helper hasn't answered.
+        case unknown
+        /// A shell at its prompt: the tab's own, or one started in it.
+        case prompt
+        /// The tab's own shell is busy itself: its start files, a builtin, a loop.
+        case shell
+        /// Another process group. `raw`: it reads single keys, as a session of Claude's does and `claude -p` doesn't.
+        case program(pid_t, raw: Bool)
     }
 
-    private static func processName(_ pid: pid_t) -> String? {
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        var kp = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        guard sysctl(&mib, 4, &kp, &size, nil, 0) == 0, size > 0 else { return nil }
-        var c = kp.kp_proc.p_comm
-        let name = withUnsafeBytes(of: &c) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        return name.isEmpty ? nil : name
+    /// The pty's foreground process group is the shell's own at its prompt and for its builtins and loops. Shells edit a line
+    /// with the keys raw and the echo off; a running command finds the terminal in line mode, `read -k` leaves the echo on.
+    var front: Front {
+        let fd = ptyMasterFd, shell = shellPid
+        guard fd >= 0, shell > 0 else { return .unknown }
+        for _ in 0..<3 {
+            let group = tcgetpgrp(fd)
+            guard group > 0 else { return .unknown }
+            var t = termios()
+            let known = tcgetattr(fd, &t) == 0
+            let raw = known && t.c_lflag & tcflag_t(ICANON) == 0, edits = raw && t.c_lflag & tcflag_t(ECHO) == 0
+            if group == shell { return edits ? .prompt : .shell }
+            let all = PtyHost.members(ofGroup: group)
+            if all.isEmpty { continue }   // it ended between the two questions
+            // A script with a full-screen program in it leaves the terminal the same way, so the shell must be alone, and there for a person.
+            return edits && all.allSatisfy({ CloseCheck.isShell($0.comm) && PtyHost.isForAPerson($0.pid) }) ? .prompt : .program(group, raw: raw)
+        }
+        return .shell   // one short command after the other: a loop
+    }
+
+    /// What runs in front of the tab's shell right now, by its command line (shell integration) or its process
+    /// name; nil while a shell sits at its prompt. In doubt there is something.
+    var foregroundCommand: String? {
+        let typed = commandBlocks.last.flatMap { $0.isRunning ? CloseCheck.label($0.command) : nil }.flatMap { $0.isEmpty ? nil : $0 }
+        switch front {
+        case .prompt: return nil
+        // Being started, nothing has run in it yet. Being attached to, nobody knows.
+        case .unknown: return spawning && !replaying ? nil : typed ?? CloseCheck.unnamed
+        case .shell:
+            if let typed { return typed }
+            // Nobody has asked this shell for anything: it reads its start files. And one whose command has just ended is about to
+            // show its prompt.
+            if !entered || lastCommand?.finishedAt.map({ Date().timeIntervalSince($0) < 1 }) == true { return nil }
+            return CloseCheck.unnamed
+        case .program(let group, _):
+            let all = PtyHost.members(ofGroup: group)
+            let program = all.contains { PtyHost.isClaude($0.pid) } ? "claude" : (all.first { $0.pid == group } ?? all.min { $0.pid < $1.pid })?.comm
+            // Something started from a nested shell: that shell's own command line says nothing about it.
+            if CloseCheck.isShell(typed), !CloseCheck.isShell(program), let program { return program }
+            return typed ?? program ?? CloseCheck.unnamed
+        }
+    }
+
+    /// A session of Claude's is the program in front, ready for keys: between turns nothing is lost with it. `claude -p "…"`, which
+    /// works without a word, leaves the terminal in line mode and doesn't count; nor does one at the other end of ssh.
+    /// `known`: its process, as its sessions file says.
+    func claudeInFront(known: pid_t?) -> Bool {
+        guard case .program(let group, let raw) = front, raw || !entered else { return false }   // not entered: Luar's own start of it
+        return hasClaude(group, known: known)
+    }
+    func hasClaude(_ group: pid_t, known: pid_t? = nil) -> Bool {
+        PtyHost.members(ofGroup: group).contains { $0.pid == known || PtyHost.isClaude($0.pid) }
     }
 }

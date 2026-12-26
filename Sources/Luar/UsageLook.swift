@@ -41,13 +41,13 @@ enum UsageNote: Equatable {
 
 @MainActor
 final class UsageLook {
-    static let didChange = Notification.Name("MochiUsageLookChanged")
+    static let didChange = Notification.Name("LuarUsageLookChanged")
     private(set) static var shared: UsageLook?
 
     /// In the installed app and the preview. Test copies often run on made-up accounts: only when told to.
     static let runsHere = AppCopy.current != .test && !AppCopy.opensBehind || asked != nil
-    /// `MOCHI_USAGE_LOOK=1`: as in the app. `=now`: also on a low battery or short of memory.
-    private static let asked = ProcessInfo.processInfo.environment["MOCHI_USAGE_LOOK"].flatMap { $0.isEmpty || $0 == "0" ? nil : $0 }
+    /// `LUAR_USAGE_LOOK=1`: as in the app. `=now`: also on a low battery or short of memory.
+    private static let asked = ProcessInfo.processInfo.environment["LUAR_USAGE_LOOK"].flatMap { $0.isEmpty || $0 == "0" ? nil : $0 }
 
     private unowned let store: Store
     private var tried: [String: Date] = [:]
@@ -76,15 +76,15 @@ final class UsageLook {
         // The Mac or its display is awake again: somebody is there, and the network needs a moment.
         on(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification, after: 20)
         on(NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidWakeNotification, after: 20)
-        observers.append(nc.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] _ in
+        observers.append(nc.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.settingChanged() }
         })
     }
 
-    private var isOn = MochiSettings.keepUsageFresh
+    private var isOn = LuarSettings.keepUsageFresh
     private func settingChanged() {
-        guard isOn != MochiSettings.keepUsageFresh else { return }
-        isOn = MochiSettings.keepUsageFresh
+        guard isOn != LuarSettings.keepUsageFresh else { return }
+        isOn = LuarSettings.keepUsageFresh
         if !isOn { queue = []; wake?.cancel(); wake = nil; trouble = [:]; held = nil }
         changed()
         tick()
@@ -96,7 +96,7 @@ final class UsageLook {
         if l.looking == id || l.queue.contains(id) { return .looking }
         return (l.trouble[id] ?? l.held).map { .cannot($0.sentence, $0.short) }
     }
-    static var isOn: Bool { runsHere && MochiSettings.keepUsageFresh }
+    static var isOn: Bool { runsHere && LuarSettings.keepUsageFresh }
 
     // MARK: When
 
@@ -186,7 +186,7 @@ final class UsageLook {
             let n = (failures[a.id] ?? 0) + 1
             failures[a.id] = n
             trouble[a.id] = why == .noNumber(nil) ? .noNumber(Date().addingTimeInterval(LookRule.backOff[min(n, LookRule.backOff.count) - 1])) : why
-            NSLog("Mochi: no usage from Claude Code for one account (\(why.short))")
+            NSLog("Luar: no usage from Claude Code for one account (\(why.short))")
             store.lookFailed(a)
         }
         changed()
@@ -220,7 +220,7 @@ final class UsageLook {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
             guard try fm.contentsOfDirectory(atPath: folder.path).isEmpty else {
-                NSLog("Mochi: \(folder.path) is not empty, so usage is not looked up")
+                NSLog("Luar: \(folder.path) is not empty, so usage is not looked up")
                 return .failure(.notEmpty)
             }
         } catch { return .failure(.notEmpty) }
@@ -238,7 +238,7 @@ final class UsageLook {
         guard let answer else { return .failure(.noNumber(nil)) }
         guard answer.wasTheCommand else {
             UserDefaults.standard.set(claude.version, forKey: refusedKey)
-            NSLog("Mochi: this Claude Code answers /usage in another way, so it isn't asked again")
+            NSLog("Luar: this Claude Code answers /usage in another way, so it isn't asked again")
             return .failure(.otherVersion)
         }
         // What it saved just now, or a moment ago for somebody else. Older, and it had none and showed that again.

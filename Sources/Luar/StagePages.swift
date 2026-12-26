@@ -2,7 +2,7 @@ import AppKit
 
 // The seam between the window and what stands in it (package 6; docs/redesign/WAVE-B.md, "Interfaces").
 //
-//   AkariFrame (AkariFrame.swift)   the desk, the sidebar, the sheet of paper, the panel's paper; who gets how much room
+//   SheetFrame (SheetFrame.swift)   the desk, the sidebar, the sheet of paper, the panel's paper; who gets how much room
 //   TerminalStage (package 7)       fills the sheet with one to four panes; says what fits (`room`)
 //   SidePanelController (10)        fills the panel's paper
 //   StagePage (package 8)           Home and a project's page: fills the sheet instead of the panes
@@ -101,6 +101,32 @@ enum StageCorner {
         return NSRect(x: PaneMeasure.side, y: (PaneMeasure.head / 2 - z / 2).rounded(), width: z, height: z)
     }
     static var after: CGFloat { rect.maxX + DT.Space.s12 }
+    /// Its middle in the sidebar beside it: there the button that folds comes to stand.
+    static var besideRail: NSPoint { NSPoint(x: RoomAsk.rail + rect.midX, y: RoomAsk.gap + rect.midY) }
+    /// While the sidebar folds or unfolds: how far the button that did it has to go, and which way. The one in the sidebar and
+    /// the one on the sheet are then in one place of the window all the time, and the sheet's edge passes over them.
+    static var trip: (by: CGSize, folds: Bool)?
+}
+
+extension StageCorner {
+    /// The button on the sheet takes the way of the one in the sidebar. `riding`: how far what it lies in still is from its
+    /// place, because it goes with the sheet's edge; `sheet`: how far that edge is. Unfolding, it has no place any more and goes
+    /// at the end.
+    static func travel(_ b: NSView, riding: CGFloat, sheet: CGFloat, over time: TimeInterval, key: String, gone: @escaping () -> Void) {
+        guard let l = b.layer else { return }
+        for p in ["position.x", "position.y"] { l.removeAnimation(forKey: "corner.stay" + p) }
+        guard let trip else { MMotion.shift(l, "position.x", by: riding == 0 ? sheet : 0, over: time, key: key); return }
+        l.removeAnimation(forKey: MMotion.opacityKey)
+        let by = trip.folds ? CGSize(width: -trip.by.width, height: -trip.by.height) : trip.by
+        MMotion.shift(l, "position.x", by: by.width - riding, over: time, key: key)
+        MMotion.shift(l, "position.y", by: by.height, over: time, key: key)
+        guard !trip.folds else { return }
+        // its place is on the sheet, which has gone on: it stays behind, where the sidebar's own stands
+        for (path, d) in [("position.x", sheet - trip.by.width), ("position.y", -trip.by.height)] {
+            MMotion.run(l, path, from: Double(d), to: Double(d), duration: time, additive: true, hold: true, key: "corner.stay" + path)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) { MainActor.assumeIsolated { gone() } }
+    }
 }
 
 /// Who makes the pages. Until package 8 sets this, Home is the empty state and a project opens its sheet.

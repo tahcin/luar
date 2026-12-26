@@ -1,12 +1,12 @@
 import AppKit
 
-// The new window at work, off screen and behind everything, with `cat` in the place of Claude and made-up folders: what
+// The window at work, off screen and behind everything, with `cat` in the place of Claude and made-up folders: what
 // folds, what closes, what comes back, and that a terminal changes size once.
 //
-//   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --component-png akari-side live --debug-control [--pictures <folder>]
+//   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --component-png side live --debug-control [--pictures <folder>]
 #if DEBUG
 @MainActor
-enum AkariWindowChecks {
+enum WindowChecks {
     private final class Sheet: StagePage {
         let view: NSView = NSView(), title: String
         var place: StagePlace, visible = false
@@ -19,7 +19,7 @@ enum AkariWindowChecks {
     }
 
     static func run() -> Never {
-        guard Look.akari, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs MOCHI_LOOK=akari and --debug-control"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs LUAR_LOOK=paper and --debug-control"); exit(2) }
         var failed = 0, n = 0
         func check(_ what: String, _ ok: Bool, _ got: Any = "") { n += 1; if !ok { failed += 1; print("FAIL \(what) \(got)") } }
         func wait(_ s: Double, _ done: () -> Bool = { false }) {
@@ -32,7 +32,7 @@ enum AkariWindowChecks {
         DT.registerFonts()
         MMotion.movesOffscreen = true
         MOverlayPaint.forceDraw = false
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-window-\(getpid())"), fm = FileManager.default
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-window-\(getpid())"), fm = FileManager.default
         func leave(_ code: Int32) -> Never {
             for t in MainWindowController.shared.tabs.tabs + MainWindowController.shared.tabs.parked where t.core.isRunning { t.core.terminate() }
             wait(0.5)
@@ -42,16 +42,16 @@ enum AkariWindowChecks {
         for n in ["harbor", "orchard", "account"] { try? fm.createDirectory(atPath: base + "/" + n, withIntermediateDirectories: true) }
         PtyHost.claudeCommandOverride = "stty raw -echo; cat -v"
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { print("no window"); exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
+        desk.shown(true)
         wc.sync()
         wait(0.3)
-        let frame = akari.frame, bar = akari.sidebar
+        let frame = desk.frame, bar = desk.sidebar
         check("the window fills itself", frame.frame.size == w.contentView!.bounds.size, frame.frame)
 
         wc.setSidebarOpen(false); wait(0.4)
@@ -210,11 +210,11 @@ enum AkariWindowChecks {
         key(36, "\r"); wait(0.4)
         check("Return keeps the name, everywhere", DataSpine.shared?.face(a)?.title == "Queue uploads" && row(a).title == "Queue uploads" && typing(in: a), row(a).title)
         // A long name ends before the buttons that appear on its row, and before a project's arrow, at the narrowest and with the largest text.
-        let size = MochiSettings.uiTextSize, long = "Move every invoice to the 2027 tax rules without touching a single old one"
+        let size = LuarSettings.uiTextSize, long = "Move every invoice to the 2027 tax rules without touching a single old one"
         frame.state.sideWidth = RoomAsk.sideMin
-        akari.change(glides: false) { _ in }
+        desk.change(glides: false) { _ in }
         for big in [false, true] {
-            if big { MochiSettings.uiTextSize = .large; wait(0.4) }
+            if big { LuarSettings.uiTextSize = .large; wait(0.4) }
             for st in [SideStyle.projects, .inbox] {
                 bar.setStyle(st, animated: false)
                 SidebarNames.set(long, tabId: a, claudeSessionId: wc.sessions.snapshot.session(a)?.claudeSessionId)
@@ -235,11 +235,11 @@ enum AkariWindowChecks {
                 }
             }
         }
-        MochiSettings.uiTextSize = size
+        LuarSettings.uiTextSize = size
         SidebarNames.set("Queue uploads", tabId: a, claudeSessionId: wc.sessions.snapshot.session(a)?.claudeSessionId)
         bar.setStyle(.projects, animated: false)
         frame.state.sideWidth = 0
-        akari.change(glides: false) { _ in }
+        desk.change(glides: false) { _ in }
         wait(0.5)
 
         wc.focusSidebar(nil); wait(0.2)
@@ -266,15 +266,15 @@ enum AkariWindowChecks {
         // Closing, and thinking again
         let pid = core(a)?.shellPid ?? 0, start = core(a)?.shellStartedAt, order = wc.tabs.tabs.map(\.id)
         func alive() -> Bool { !PtyHost.members(ofSession: pid, startedAt: start).isEmpty }
-        akari.close([a]); wait(0.5)
+        desk.close([a]); wait(0.5)
         check("closed: out of the list and the panes", wc.tabs.tab(a) == nil && !bar.order.contains(a) && wc.stage.panes.count == 1 && wc.tabs.selectedID == c, bar.order.count)
         check("but it still runs", alive() && wc.tabs.parked.count == 1)
         check("⇧⌘T can bring it back", ClosedSessions.last?.tab == a)
         Commands.run(.reopen); wait(0.8)
         check("the very same one, where it was", wc.tabs.tabs.map(\.id) == order && wc.tabs.selectedID == a && wc.stage.shownTabIDs.compactMap { $0 } == [c, a] && alive(), wc.stage.shownTabIDs)
-        check("and it is on record as open", ClosedSessions.last == nil && wc.tabs.parked.isEmpty && akari.closing.isEmpty)
-        akari.close([a])
-        akari.finishClosing()
+        check("and it is on record as open", ClosedSessions.last == nil && wc.tabs.parked.isEmpty && desk.closing.isEmpty)
+        desk.close([a])
+        desk.finishClosing()
         wait(5) { !alive() }
         check("quitting in between ends it", !alive() && wc.tabs.parked.isEmpty)
         check("closed for good", wc.tabs.tabs.count == 2)
@@ -296,18 +296,19 @@ enum AkariWindowChecks {
         check("Back names the session", Commands.facts(.init()).back != nil)
         func unfold() -> MIconButton? { frame.inside.subviews.compactMap { $0 as? MIconButton }.first }
         check("no way back needed while the sidebar is there", unfold()?.isHidden == true && made?.corner == false)
-        wc.setSidebarOpen(false); wait(0.4)
+        wc.setSidebarOpen(false); wait(0.7)
         check("folded, every page has the button that brings it back", unfold()?.isHidden == false && unfold()?.frame == StageCorner.rect && frame.inside.subviews.last === unfold() && made?.corner == true, unfold()?.frame ?? .zero)
-        unfold()?.perform(); wait(0.4)
-        check("and it does", wc.sidebarOpen && unfold()?.isHidden == true && made?.corner == false)
+        unfold()?.perform(); wait(0.7)
+        check("and it does", wc.sidebarOpen && unfold()?.isHidden == true && made?.corner == false, [wc.sidebarOpen, unfold()?.isHidden ?? false, made?.corner ?? true])
         Commands.run(.back); wait(0.6)
-        check("and goes to it", wc.tabs.selectedID == c && akari.page == nil && !wc.stage.isHidden && made?.visible == false)
-        akari.show(.project(bar.data.projects[0].path)); wait(0.3)
+        check("and goes to it", wc.tabs.selectedID == c && desk.page == nil && !wc.stage.isHidden && made?.visible == false)
+        desk.show(.project(bar.data.projects[0].path)); wait(0.3)
         check("a project's row lies on paper while its page is open", (bar.list.rows[SideList.project(bar.data.projects[0].path)] as? SideRow)?.isSelected == true)
         wc.select(b); wait(0.5)
-        check("a session takes the sheet back", akari.page == nil && wc.stage.focusedTabID == b)
-        akari.close([b]); wait(0.5)
-        check("closing a project's last session shows its page", akari.page?.place == .project(bar.data.projects.first { $0.path.hasSuffix("harbor") }?.path ?? base + "/harbor"), akari.page?.place ?? "none")
+        check("a session takes the sheet back", desk.page == nil && wc.stage.focusedTabID == b)
+        desk.close([b]); wait(0.5)
+        check("closing a project's last session shows its page", desk.page?.place == .project(bar.data.projects.first { $0.path.hasSuffix("harbor") }?.path ?? base + "/harbor"), desk.page?.place ?? "none")
+        check("and the project is lit, with or without a session", (bar.list.rows.values.compactMap { $0 as? SideProjectRow }.filter(\.isSelected).map(\.title)) == ["harbor"] && !bar.top.new.isSelected, bar.data.page ?? "no page")
 
         // Pressed by VoiceOver or another helper, through the real interface: it says that it was done
         final class Said: @unchecked Sendable { var out: [String: Int32] = [:], over = false }
@@ -330,7 +331,7 @@ enum AkariWindowChecks {
         wc.dismissSheet(); wait(0.4)
 
         // At rest
-        akari.finishClosing(); wc.select(c); wait(1.5)
+        desk.finishClosing(); wc.select(c); wait(1.5)
         func moving(_ l: CALayer) -> Int { (l.animationKeys()?.count ?? 0) + (l.sublayers ?? []).reduce(0) { $0 + moving($1) } }
         check("nothing moves at rest", moving(bar.layer!) + moving(frame.work.back.layer!) == 0, moving(bar.layer!))
 
@@ -339,12 +340,12 @@ enum AkariWindowChecks {
     }
 }
 
-/// The whole window with the prototype's day in it: the real frame, sidebar, panes and panel, real terminals showing a
+/// A picture of the whole window with the prototype's day in it: the real frame, sidebar, panes and panel, real terminals showing a
 /// sample, a made-up repository for the panel. Off screen; nothing of the person's.
 ///
-///   MOCHI_LOOK=akari Luar --component-png akari-side whole --debug-control --samples <json> --to <file.png> [--light] [--busy] [--size 1440x900] [--folded] [--inbox] [--panel] [--page files] [--home | --project]
+///   LUAR_LOOK=paper Luar --component-png side whole --debug-control --samples <json> --to <file.png> [--light] [--busy] [--size 1440x900] [--folded] [--inbox] [--panel] [--page files] [--home | --project]
 @MainActor
-enum AkariWhole {
+enum WholeWindowPicture {
     private struct Sample: Decodable {
         struct File: Decodable { var path: String; var add: Int; var del: Int }
         struct Ring: Decodable { var name: String; var crest: String; var used: Double; var standing: String }
@@ -353,8 +354,8 @@ enum AkariWhole {
 
     static func run() -> Never {
         let args = CommandLine.arguments, busy = args.contains("--busy"), light = args.contains("--light")
-        guard Look.akari, MainWindowController.isTestInstance, let to = AkariSidePreview.value("--to"), let file = AkariSidePreview.value("--samples"), let data = FileManager.default.contents(atPath: file),
-              let all = try? JSONDecoder().decode([Sample].self, from: data) else { print("needs MOCHI_LOOK=akari, --debug-control, --samples and --to"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance, let to = SidePreview.value("--to"), let file = SidePreview.value("--samples"), let data = FileManager.default.contents(atPath: file),
+              let all = try? JSONDecoder().decode([Sample].self, from: data) else { print("needs LUAR_LOOK=paper, --debug-control, --samples and --to"); exit(2) }
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -364,16 +365,16 @@ enum AkariWhole {
         MMotion.enabled = false
         let panel = PanelSample(state: "working", busy: busy, empty: false)
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
-        w.setFrame(NSRect(origin: NSPoint(x: -5000, y: -5000), size: AkariSidePreview.size(NSSize(width: 1440, height: 900))), display: false)
+        w.setFrame(NSRect(origin: NSPoint(x: -5000, y: -5000), size: SidePreview.size(NSSize(width: 1440, height: 900))), display: false)
         var day = SideSample.make(busy: busy), ids: [UUID] = []
         for key in busy ? ["p0", "p1", "p2", "p3"] : ["s-queue"] {
             guard let s = all.first(where: { $0.key == key }) else { continue }
             let tab = wc.tabs.open(Launch(kind: .shell, cwd: NSTemporaryDirectory(), configDir: nil), account: nil, theme: wc.theme)
             tab.poseAsClaude = true
-            let f = NSTemporaryDirectory() + "akari-whole-\(tab.id.uuidString.prefix(8)).txt"
+            let f = NSTemporaryDirectory() + "luar-whole-\(tab.id.uuidString.prefix(8)).txt"
             try? s.text.write(toFile: f, atomically: true, encoding: .utf8)
             tab.core.send("clear; cat '\(f)'; rm -f '\(f)'; read -rs\r")
             var facts = PaneFacts(id: tab.id, title: s.title, project: s.project, projectPath: "/tmp", branch: s.branch, lantern: LanternState(rawValue: s.lantern) ?? .idle, isShell: false, wantsYou: s.wants, voice: s.voice)
@@ -392,8 +393,8 @@ enum AkariWhole {
             }
         }
         day.selected = ids[0]
-        akari.sample = day
-        if args.contains("--inbox") { akari.sidebar.setStyle(.inbox, animated: false) }
+        desk.sample = day
+        if args.contains("--inbox") { desk.sidebar.setStyle(.inbox, animated: false) }
         wc.isOpen = true
         w.orderFrontRegardless()
         wc.tabs.select(ids[0])
@@ -401,29 +402,29 @@ enum AkariWhole {
             wc.stage.putGrid(StageGrid(grid: PaneGrid([[ids[0], ids[2]], [ids[1], ids[3]]]), focused: ids[0]))
             wc.tabs.refresh()
         }
-        akari.change(glides: false) { s in
-            s.panelWanted = !akari.frame.isSmall || args.contains("--panel")
+        desk.change(glides: false) { s in
+            s.panelWanted = !desk.frame.isSmall || args.contains("--panel")
             s.panelAsked = args.contains("--panel")
             s.folded = args.contains("--folded")
         }
         if args.contains("--home") || args.contains("--project") {
             Pages.install()
-            akari.show(args.contains("--home") ? .home(project: nil) : .project(panel.root))
+            desk.show(args.contains("--home") ? .home(project: nil) : .project(panel.root))
         }
         wc.sync()
         wait(3.5)
         wc.pane.sidePanel.setContext(panel.context)
         for p in wc.stage.panes { p.blocksOverlay.isHidden = true }
-        if let page = AkariSidePreview.value("--page") { wc.pane.sidePanel.show(page) }
+        if let page = SidePreview.value("--page") { wc.pane.sidePanel.show(page) }
         // the window hands it the real session every time something changes
         for _ in 0..<20 { wc.pane.sidePanel.setContext(panel.context); wait(0.15) }
         for v in MainWindowController.terminalViews(in: w.contentView) { v.suspendsRenderingWhenNotVisible = false }
         wait(0.5)
-        akari.sidebar.reveal()
+        desk.sidebar.reveal()
         wc.pane.sidePanel.setContext(panel.context)
         w.contentView?.layoutSubtreeIfNeeded()
         let ok = MainWindowController.capture(w, to: to)
-        print(akari.frame.room, wc.stage.debugDescription(tabs: wc.tabs))
+        print(desk.frame.room, wc.stage.debugDescription(tabs: wc.tabs))
         for t in wc.tabs.tabs { t.core.terminate() }
         wait(0.3)
         panel.remove()

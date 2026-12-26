@@ -33,12 +33,12 @@ enum PreviewKit {
         MainActor.assumeIsolated {
             switch args[i + 1] {
             case "sidebar": SidebarPreview.render(to: path, dark: dark)
-            case "akari-side": AkariSidePreview.render(to: path, dark: dark)
+            case "side": SidePreview.render(to: path, dark: dark)
             case "launcher": LauncherPreview.render(to: path, dark: dark)
             case "inspector": InspectorPreview.render(to: path, dark: dark)
             case "attention": AttentionPreview.render(to: path, dark: dark)
             case "art": ArtSheets.run(to: path, args)
-            #if !MOCHI_LEAN
+            #if !LUAR_LEAN
             case "panel": PanelPreview.run(to: path, args)
             #endif
             case "parts": PartsSheet.run(to: path, args)

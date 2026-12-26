@@ -58,7 +58,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         var answer = false
     }
 
-    private static let answerEntry = Entry(url: URL(string: "mochi-answer:rendered")!, line: nil, answer: true)
+    private static let answerEntry = Entry(url: URL(string: "luar-answer:rendered")!, line: nil, answer: true)
 
     /// What identifies one version of a file on disk: an atomic save (rename over) changes the inode
     /// even when the time and size match.
@@ -86,7 +86,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
     private var focusesNext = false
     private let root = PreviewRootView()
     /// Today's header, or the new look's bar (PreviewBar.swift).
-    private let header: PreviewHead = Look.akari ? PreviewBar() : PreviewHeader()
+    private let header: PreviewHead = Look.paper ? PreviewBar() : PreviewHeader()
     private let findBar = PreviewFindBar()
     private let card = MCard(fill: DT.panel, border: DT.line)
     private let content = NSView()
@@ -121,7 +121,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
     /// Seconds the shared web view outlives the page being hidden or a non-Markdown file being shown,
     /// so flipping between pages or files doesn't rebuild it.
     private static let webGrace: TimeInterval = 20
-    private static let work = DispatchQueue(label: "mochi.preview", qos: .userInitiated)
+    private static let work = DispatchQueue(label: "luar.preview", qos: .userInitiated)
 
     private var quickLook: QLPreviewView?
     private var looks: [(url: URL, state: Any)] = []
@@ -169,7 +169,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         self.beside = beside
         view = root
         if let a = PreviewDebug.appearance { root.appearance = a }
-        if Look.akari {
+        if Look.paper {
             findBar.isHidden = true
             for v in [content, header, findBar, fade] { root.addSubview(v) }
             root.onLayout = { [weak self] in self?.place() }
@@ -203,7 +203,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         root.onKeyEquivalent = { [weak self] e in self?.keyEquivalent(e) ?? false }
         guard beside == nil else { showEmpty(.choose(beside?.suggestion())); refreshHeader(); return }
         installDebugHook()
-        answersWatch = NotificationCenter.default.addObserver(forName: .mochiRenderedAnswersChanged, object: nil, queue: .main) { [weak self] n in
+        answersWatch = NotificationCenter.default.addObserver(forName: .renderedAnswersChanged, object: nil, queue: .main) { [weak self] n in
             let arrived = n.userInfo?["arrived"] as? Bool ?? false
             MainActor.assumeIsolated { self?.answersChanged(arrived: arrived) }
         }
@@ -247,7 +247,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         guard v != visible else { return }
         visible = v
         if v {
-            if Look.akari, beside == nil { files.look(in: context.cwd) }
+            if Look.paper, beside == nil { files.look(in: context.cwd) }
             releaseWork?.cancel()
             releaseWork = nil
             warmList()
@@ -282,7 +282,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
 
     /// "Focus Side Panel": the document takes the keyboard, to scroll, to select and for ⌘F. Today's look has none.
     func focusPrimary() -> Bool {
-        guard Look.akari else { return false }
+        guard Look.paper else { return false }
         switch display {
         case .markdown: markdown?.focus()
         case .code: code?.focus()
@@ -295,7 +295,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
     }
 
     func setContext(_ context: SidePanelContext) {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         let moved = context.cwd != self.context.cwd, was = self.context.tabId
         self.context = context
         if beside == nil, context.tabId != was { turn(from: was, to: context.tabId) }
@@ -487,7 +487,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
     /// The first list of all pays for its field, its drawings and the caret: that is done once, while nobody waits for it.
     private static var isWarm = false
     private func warmList() {
-        guard Look.akari, beside == nil, !Self.isWarm else { return }
+        guard Look.paper, beside == nil, !Self.isWarm else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.visible, !Self.isWarm, let w = self.view.window else { return }
@@ -649,7 +649,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         // changes it in place.
         let want = wantedDisplay(kind)
         // The web view shows the new document in place, or fades in by itself over what was there.
-        if !keepScroll, want != .markdown || !Look.akari { MMotion.crossfade(content) }
+        if !keepScroll, want != .markdown || !Look.paper { MMotion.crossfade(content) }
         refreshHeader()
         switch want {
         case .empty:
@@ -831,9 +831,9 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         if mode == emptyMode, let emptyView { emptyView.isHidden = false; return }
         emptyMode = mode
         emptyView?.removeFromSuperview()
-        let v: NSView = Look.akari ? emptyPaper(mode) : emptyCard(mode)
+        let v: NSView = Look.paper ? emptyPaper(mode) : emptyCard(mode)
         // in the middle of the panel, as on the other pages: its head stands above this
-        pin(v, in: content, insets: NSEdgeInsets(top: 0, left: 0, bottom: Look.akari ? SidePanel.head : 0, right: 0))
+        pin(v, in: content, insets: NSEdgeInsets(top: 0, left: 0, bottom: Look.paper ? SidePanel.head : 0, right: 0))
         emptyView = v
     }
 
@@ -930,7 +930,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         ql.shouldCloseWithWindow = false
         let side = DT.look(0, SidePanel.rowInset)
         pin(ql, in: content, insets: NSEdgeInsets(top: DT.look(0, DT.Space.s12), left: side, bottom: side, right: side))
-        if Look.akari {
+        if Look.paper {
             // Quick Look brings its own ground, white for a table or a web page.
             ql.wantsLayer = true
             ql.layer?.cornerRadius = DT.Radius.control
@@ -943,7 +943,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
     private func releaseQuickLook() {
         guard let ql = quickLook else { return }
         // A PDF's page and zoom, for when it is shown again.
-        if Look.akari, let u = (ql.previewItem as? NSURL) as URL?, let s = ql.displayState { looks = Array((looks.filter { $0.url != u } + [(u, s)]).suffix(8)) }
+        if Look.paper, let u = (ql.previewItem as? NSURL) as URL?, let s = ql.displayState { looks = Array((looks.filter { $0.url != u } + [(u, s)]).suffix(8)) }
         ql.close()
         ql.removeFromSuperview()
         quickLook = nil
@@ -956,7 +956,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         pv.showsFullScreenToggleButton = false
         pv.allowsPictureInPicturePlayback = false
         pv.showsFrameSteppingButtons = false
-        if Look.akari { pin(PreviewMediaBox(pv), in: content) } else { pin(pv, in: content) }
+        if Look.paper { pin(PreviewMediaBox(pv), in: content) } else { pin(pv, in: content) }
         playerView = pv
         return pv
     }
@@ -1421,14 +1421,14 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
             m.outlineOpen = outlinePopover != nil
         }
         m.canLoadImages = display == .markdown && MarkdownView.canLoadWebImages
-        if Look.akari, let entry = current {
+        if Look.paper, let entry = current {
             m.isText = entry.answer || display == .code || display == .markdown || m.hasToggle
             let at = entry.answer ? Self.answerTime(shownAnswer?.at) : ""
             m.place = entry.answer ? at.isEmpty ? "Claude’s answer" : "Claude’s answer, " + at : PreviewMenus.place(of: entry.url.path, from: context.cwd)
         }
         if let beside, let u = file { m.isBeside = true; m.marks = beside.marks(u); m.isChanged = beside.isChanged(u) && !beside.isDeleted(u) }
         header.model = m
-        if Look.akari { root.needsLayout = true }
+        if Look.paper { root.needsLayout = true }
     }
 
     // MARK: Type detection
@@ -1446,7 +1446,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         if markdownExts.contains(ext) { return .markdown }
         if richTextExts.contains(ext) { return .richText }
         // macOS takes every .ts and .mts for a film (MPEG transport stream); TypeScript is text.
-        if Look.akari, SyntaxLang.byExtension[ext] != nil, !PreviewText.looksBinary(url) { return .code }
+        if Look.paper, SyntaxLang.byExtension[ext] != nil, !PreviewText.looksBinary(url) { return .code }
         let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType ?? UTType(filenameExtension: ext)
         if let t = type {
             if t.conforms(to: .audiovisualContent) { return .media }
@@ -1464,7 +1464,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
         return PreviewText.looksBinary(url) ? .quickLook : .code
     }
 
-    // MARK: Debug (MOCHI_PREVIEW_DEBUG_DIR)
+    // MARK: Debug (LUAR_PREVIEW_DEBUG_DIR)
 
     fileprivate var debugState: String {
         var lines = [
@@ -1483,15 +1483,15 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
     }
 
     /// Test instances only (`--debug-control`): drive find, outline, zoom and Quick Look without clicks.
-    ///   DistributedNotificationCenter post "mochi.preview.debug" object "<pid>:<command>"
+    ///   DistributedNotificationCenter post "luar.preview.debug" object "<pid>:<command>"
     /// Commands: find <text> | next | prev | closefind | outline | zoom <factor> | fit | ql <path> | dump
     /// | answer | answers <on|off> | pick <n|latest> (n = how many answers back) | back | source | rendered | scroll <y> | eval <js>
-    /// (eval writes $TMPDIR/mochi-preview-eval.txt)
-    /// (dump writes $TMPDIR/mochi-preview-dump.txt).
+    /// (eval writes $TMPDIR/luar-preview-eval.txt)
+    /// (dump writes $TMPDIR/luar-preview-dump.txt).
     private func installDebugHook() {
         guard CommandLine.arguments.contains("--debug-control") else { return }
         let me = "\(getpid()):"
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("mochi.preview.debug"), object: nil,
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("luar.preview.debug"), object: nil,
                                                             queue: .main) { [weak self] n in
             guard let obj = n.object as? String, obj.hasPrefix(me) else { return }
             let parts = obj.dropFirst(me.count).split(separator: " ", maxSplits: 1).map(String.init)
@@ -1508,7 +1508,7 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
                 case "fit": self.image?.fit()
                 case "ql": OpenRouter.quickLook([URL(fileURLWithPath: arg)], from: self.view)   // debug: never activates the app
                 case "answer": self.showAnswer()
-                case "answers": MochiSettings.renderedAnswers = arg != "off"   // the Settings switch
+                case "answers": LuarSettings.renderedAnswers = arg != "off"   // the Settings switch
                 case "pick": self.pickAnswer(arg.isEmpty || arg == "latest" ? nil : RenderedAnswers.shared.answers.reversed().dropFirst(Int(arg) ?? 0).first?.id)
                 case "back": self.goBack()
                 case "source": self.headerAction(.source)
@@ -1516,11 +1516,11 @@ final class PreviewPage: SidePanelPage, SidePanelFocusable {
                 case "scroll": self.markdown?.scroll(to: Double(arg) ?? 0)
                 case "eval":
                     self.markdown?.evaluate(arg) { out in
-                        try? (out + "\n").write(toFile: NSTemporaryDirectory() + "mochi-preview-eval.txt", atomically: true, encoding: .utf8)
+                        try? (out + "\n").write(toFile: NSTemporaryDirectory() + "luar-preview-eval.txt", atomically: true, encoding: .utf8)
                     }
                 case "dump":
                     let text = self.debugState + "\nfindResult=\(self.findBar.resultText) outlineOpen=\(self.outlinePopover != nil) qlOpen=\(OpenRouter.isQuickLookOpen)\n"
-                    try? text.write(toFile: NSTemporaryDirectory() + "mochi-preview-dump.txt", atomically: true, encoding: .utf8)
+                    try? text.write(toFile: NSTemporaryDirectory() + "luar-preview-dump.txt", atomically: true, encoding: .utf8)
                 default: break
                 }
             }
@@ -1546,7 +1546,7 @@ private final class PreviewRootView: NSView {
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); onLayout?() }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { return }   // the window's paper is behind it
+        if Look.paper { return }   // the window's paper is behind it
         DT.bg.setFill()
         bounds.fill()
     }
@@ -1769,8 +1769,8 @@ private final class PreviewSkeleton: NSView {
         let pad = DT.look(DT.Space.s12, SidePanel.textInset), bar = DT.Space.s12, gap = DT.Space.s8
         let widths: [CGFloat] = [0.42, 0.9, 0.84, 0.66, 0.0, 0.88, 0.72]
         var y = DT.Space.s12
-        if Look.akari { MDraw.words(says, in: NSRect(x: pad, y: y, width: max(0, bounds.width - pad * 2), height: 18), font: DT.font(.body), color: DT.ink3, line: 18); y += 18 + DT.Space.s12 }
-        for w in Look.akari ? Array(widths.dropFirst()) : widths {
+        if Look.paper { MDraw.words(says, in: NSRect(x: pad, y: y, width: max(0, bounds.width - pad * 2), height: 18), font: DT.font(.body), color: DT.ink3, line: 18); y += 18 + DT.Space.s12 }
+        for w in Look.paper ? Array(widths.dropFirst()) : widths {
             if w > 0 {
                 MDraw.shape(NSRect(x: pad, y: y, width: min(bounds.width - pad * 2, DT.look(.infinity, SidePanel.measure)) * w, height: bar), radius: DT.Radius.small, fill: DT.wash)
             }
@@ -1886,13 +1886,13 @@ final class PreviewCodeView: NSView {
         textView.isSelectable = true
         textView.isRichText = false
         textView.importsGraphics = false
-        textView.drawsBackground = !Look.akari
+        textView.drawsBackground = !Look.paper
         textView.backgroundColor = DT.panel
         textView.textColor = DT.text
         textView.font = DT.font(.mono)
         // No side inset: the scroll view starts 8 in, and on the right the clip already stops MScroll.reserve
         // short of the knob, so wrapped lines end 12 + 4 from the card edge instead of 8 more.
-        textView.textContainerInset = Look.akari ? PreviewTextView.paperInset : NSSize(width: 0, height: DT.Space.s8)
+        textView.textContainerInset = Look.paper ? PreviewTextView.paperInset : NSSize(width: 0, height: DT.Space.s8)
         textView.isVerticallyResizable = true
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
@@ -1902,9 +1902,9 @@ final class PreviewCodeView: NSView {
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
         scroll.autohidesScrollers = true
-        scroll.drawsBackground = !Look.akari
+        scroll.drawsBackground = !Look.paper
         scroll.backgroundColor = DT.panel
-        MScroll.install(scroll, reserve: !Look.akari)
+        MScroll.install(scroll, reserve: !Look.paper)
         scroll.borderType = .noBorder
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
@@ -1934,7 +1934,7 @@ final class PreviewCodeView: NSView {
     /// The fade shows only while there is more text to the right.
     @objc private func scrolled() {
         let clip = scroll.contentView.bounds
-        fade.isHidden = Look.akari || wraps || textView.frame.width <= clip.width + 1 || clip.maxX >= textView.frame.width - 1
+        fade.isHidden = Look.paper || wraps || textView.frame.width <= clip.width + 1 || clip.maxX >= textView.frame.width - 1
     }
 
     override func layout() {
@@ -1945,7 +1945,7 @@ final class PreviewCodeView: NSView {
     /// The new look: words that wrap are never wider than a page's words are, however wide the panel; code has all of it.
     /// The line at the top stays there when the wrapping changes.
     private func fitWords() {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         let w = scroll.contentSize.width, plain = PreviewTextView.paperInset, over = wraps ? max(0, w - plain.width * 2 - SidePanel.measure) : 0
         let inset = NSSize(width: plain.width + (over / 2).rounded(.up), height: plain.height), measure = wraps ? w - inset.width * 2 : 0
         let turned = measure != fitted && fitted > 0 && measure > 0 && scrollY > 0, at = turned ? visibleCharacterStart() : 0
@@ -1968,7 +1968,7 @@ final class PreviewCodeView: NSView {
         matchQuery = ""
         fitWords()
         textView.textStorage?.setAttributedString(styled.text)
-        if Look.akari { textView.number(upTo: styled.end, lit: styled.highlightRange) }
+        if Look.paper { textView.number(upTo: styled.end, lit: styled.highlightRange) }
         DispatchQueue.main.async { [weak self] in self?.scrolled() }
         // The file was written again: the line it was opened at stays lit, and the reader stays where they are.
         if keepScroll {
@@ -2012,7 +2012,7 @@ final class PreviewCodeView: NSView {
         }
         if matchIndex >= 0 {
             let m = matches[matchIndex]
-            if Look.akari {
+            if Look.paper {
                 // The one you are at in ink, as in rendered Markdown, instead of the system's yellow bubble.
                 mark(m, in: lm)
                 if scrolls { textView.scrollRangeToVisible(m) }
@@ -2117,7 +2117,7 @@ final class PreviewCodeView: NSView {
         guard wrap != wraps, let tc = textView.textContainer else { return }
         wraps = wrap
         scroll.hasHorizontalScroller = !wrap
-        MScroll.install(scroll, reserve: !Look.akari)   // Mochi's knob for the scroller just added (and the bottom band with it)
+        MScroll.install(scroll, reserve: !Look.paper)   // Luar's knob for the scroller just added (and the bottom band with it)
         textView.isHorizontallyResizable = !wrap
         tc.widthTracksTextView = wrap
         if wrap {
@@ -2144,10 +2144,10 @@ private final class PreviewTextView: NSTextView {
 
     /// The document begins where its clip does. A clip that changes its height while the text is being put in would push
     /// the text view off zero, and every place in it with it.
-    override func setFrameOrigin(_ p: NSPoint) { super.setFrameOrigin(Look.akari ? .zero : p) }
+    override func setFrameOrigin(_ p: NSPoint) { super.setFrameOrigin(Look.paper ? .zero : p) }
 
     override var textContainerOrigin: NSPoint {
-        Look.akari ? NSPoint(x: Self.left, y: Self.paperInset.height) : super.textContainerOrigin
+        Look.paper ? NSPoint(x: Self.left, y: Self.paperInset.height) : super.textContainerOrigin
     }
 
     /// Lines beginning before `end` get their number; the line someone jumped to a wash from edge to edge.
@@ -2161,7 +2161,7 @@ private final class PreviewTextView: NSTextView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { drawLines(dirtyRect) }
+        if Look.paper { drawLines(dirtyRect) }
         super.draw(dirtyRect)
     }
 
@@ -2265,7 +2265,7 @@ final class PreviewImageView: NSView {
         scroll.autohidesScrollers = true
         // A pannable canvas: the content is the picture itself, so no band (and the centring clip stays).
         MScroll.install(scroll, reserve: false)
-        scroll.drawsBackground = !Look.akari
+        scroll.drawsBackground = !Look.paper
         scroll.backgroundColor = DT.panel
         scroll.borderType = .noBorder
         imageView.imageScaling = .scaleAxesIndependently
@@ -2602,7 +2602,7 @@ enum SyntaxColor {
     }
     @MainActor static var fonts: Fonts {
         let code = DT.font(.mono), bold = DT.font(.mono, .semibold), note = DT.font(.caption)
-        guard Look.akari else { return Fonts(code: code, bold: bold, italic: code, note: note) }
+        guard Look.paper else { return Fonts(code: code, bold: bold, italic: code, note: note) }
         let italic = NSFont(descriptor: code.fontDescriptor.withSymbolicTraits(.italic), size: code.pointSize) ?? code
         let line = DT.step(DT.Space.s16 + 1, MCodeBlock.line, DT.Space.s16 + DT.Space.s4)
         return Fonts(code: code, bold: bold, italic: italic, note: DT.font(.footnote), line: line, lift: MCodeBlock.lift(code, line))
@@ -2644,7 +2644,7 @@ enum SyntaxColor {
         let out = NSMutableAttributedString(string: loaded.string, attributes: [.font: font, .foregroundColor: DT.text, .paragraphStyle: para])
         let ns = loaded.string as NSString
         out.beginEditing()
-        if Look.akari {
+        if Look.paper {
             out.addAttribute(.baselineOffset, value: fonts.lift, range: NSRange(location: 0, length: ns.length))
             for (range, role) in tokens(Array(loaded.string.utf16), lang: lang) {
                 if role == .keyword, quiet.contains(ns.substring(with: range)) { continue }
@@ -2664,12 +2664,12 @@ enum SyntaxColor {
             }
             if n == line, start <= ns.length {
                 let r = ns.lineRange(for: NSRange(location: min(start, ns.length), length: 0))
-                if !Look.akari { out.addAttribute(.backgroundColor, value: lineHighlight, range: r) }   // the text view draws it from edge to edge
+                if !Look.paper { out.addAttribute(.backgroundColor, value: lineHighlight, range: r) }   // the text view draws it from edge to edge
                 hl = r
             }
         }
         out.endEditing()
-        if loaded.truncated, Look.akari {
+        if loaded.truncated, Look.paper {
             out.append(NSAttributedString(string: "\n\nOnly the first \(PreviewText.maxLines.formatted()) lines or 2 MB are shown here. Your editor has the rest.\n",
                                           attributes: [.font: noteFont, .foregroundColor: DT.ink3, .paragraphStyle: para]))
         } else if loaded.truncated {
@@ -2827,25 +2827,25 @@ enum SyntaxColor {
 
 // MARK: - Debug hooks (test instances only)
 
-/// MOCHI_PREVIEW_DEBUG_DIR=<dir>: after each load writes <dir>/state.txt (what's shown, which views
+/// LUAR_PREVIEW_DEBUG_DIR=<dir>: after each load writes <dir>/state.txt (what's shown, which views
 /// exist, player rate), and after each Markdown render <dir>/markdown-<dark|light>.png from the web
 /// view's own snapshot (WKWebView doesn't appear in cacheDisplay captures).
-/// MOCHI_PREVIEW_APPEARANCE=light|dark forces the page's appearance. MOCHI_PREVIEW_WEB_GRACE=<s>
-/// shortens the web view's release grace. MOCHI_PREVIEW_PLAY=1 starts media playing when opened.
+/// LUAR_PREVIEW_APPEARANCE=light|dark forces the page's appearance. LUAR_PREVIEW_WEB_GRACE=<s>
+/// shortens the web view's release grace. LUAR_PREVIEW_PLAY=1 starts media playing when opened.
 @MainActor
 enum PreviewDebug {
     private static let env = ProcessInfo.processInfo.environment
-    static let dir: URL? = env["MOCHI_PREVIEW_DEBUG_DIR"].map { URL(fileURLWithPath: $0) }
-    static let appearance: NSAppearance? = env["MOCHI_PREVIEW_APPEARANCE"].flatMap {
+    static let dir: URL? = env["LUAR_PREVIEW_DEBUG_DIR"].map { URL(fileURLWithPath: $0) }
+    static let appearance: NSAppearance? = env["LUAR_PREVIEW_APPEARANCE"].flatMap {
         $0 == "light" ? NSAppearance(named: .aqua) : $0 == "dark" ? NSAppearance(named: .darkAqua) : nil
     }
-    static let webGrace: TimeInterval? = env["MOCHI_PREVIEW_WEB_GRACE"].flatMap(Double.init)
+    static let webGrace: TimeInterval? = env["LUAR_PREVIEW_WEB_GRACE"].flatMap(Double.init)
     private static var renders = 0
 
     static func write(_ page: PreviewPage) {
         guard let dir else { return }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if env["MOCHI_PREVIEW_PLAY"] == "1", page.visibleForDebug, let p = page.playerForDebug, p.rate == 0 {
+        if env["LUAR_PREVIEW_PLAY"] == "1", page.visibleForDebug, let p = page.playerForDebug, p.rate == 0 {
             p.play()
         }
         try? (page.debugState + "\n").write(to: dir.appendingPathComponent("state.txt"), atomically: true, encoding: .utf8)
@@ -2878,7 +2878,7 @@ enum PreviewDebug {
 
 // MARK: - Pictures (PanelPreview)
 
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 extension PreviewPage: PanelPosable {
     /// `--open files | more | outline | source | check`, `--find words`.
     func pose(open: String?, find words: String?) {
@@ -2901,7 +2901,7 @@ extension PreviewPage: PanelPosable {
         if let words { openFind(); findBar.setQuery(words); find(words, 0) }
     }
 
-    /// `MOCHI_PREVIEW_WEB_GRACE=0.5 … --open check`: what the page does over time, on the stand-in project.
+    /// `LUAR_PREVIEW_WEB_GRACE=0.5 … --open check`: what the page does over time, on the stand-in project.
     private func check() {
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
         func say(_ name: String, _ ok: Bool) { print(ok ? "ok    \(name)" : "WRONG \(name)") }
@@ -2928,7 +2928,7 @@ extension PreviewPage: PanelPosable {
         markdown?.evaluate("document.documentElement.dataset.look + document.querySelectorAll('.call, mark').length") { look = $0 }
         wait(0.5)
         say("rendered again, with its outline", display == .markdown && heads == 5)
-        say("notes and marked words", look == "akari2")
+        say("notes and marked words", look == "paper2")
         say("no script but the page's own", scripts == "4")
         setVisible(false); wait(2)
         say("hidden: the web view is gone", !MarkdownView.isAlive && watch == nil)

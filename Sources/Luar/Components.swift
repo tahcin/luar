@@ -1,6 +1,6 @@
 import AppKit
 
-// The Mochi component set (docs/DESIGN.md, spec 9b.0). Screens build only from these: every role has one
+// The Luar component set (docs/DESIGN.md, spec 9b.0). Screens build only from these: every role has one
 // shape, one height and one set of states, all from DT's scales. This file has the drawing helpers, the focus
 // model and the interactive base; the parts are in ComponentsButtons, Chips, Rows, Controls, Fields, Surfaces, Tabs
 // and Box; overlays (sheet, popover, menu, select, toast) in ComponentsOverlay.swift; the rendered catalogue is
@@ -35,8 +35,8 @@ enum MDraw {
 
     /// The keyboard focus ring: 2 pt of the focus colour, drawn inside the shape so it never clips.
     static func focusRing(_ rect: NSRect, radius: CGFloat) {
-        // Akari's ring lies outside the control: MInteractiveView.syncFocus draws it.
-        if Look.akari { return }
+        // Luar's ring lies outside the control: MInteractiveView.syncFocus draws it.
+        if Look.paper { return }
         let w = DT.Size.focusRing
         DT.focus.setStroke()
         let p = rounded(rect.insetBy(dx: w / 2, dy: w / 2), max(0, radius - w / 2))
@@ -125,7 +125,7 @@ enum MDraw {
     /// `middle`: a path keeps its folder and its file name, the middle goes (review r3 P3-10).
     static func text(_ text: String, in rect: NSRect, font: NSFont, color: NSColor, align: NSTextAlignment = .left, middle: Bool = false) -> CGFloat {
         guard !text.isEmpty, rect.width > 0 else { return 0 }
-        if Look.akari { return words(text, in: rect, font: font, color: color, align: align, overflow: middle ? .middle : .dots) }
+        if Look.paper { return words(text, in: rect, font: font, color: color, align: align, overflow: middle ? .middle : .dots) }
         let s = size(text, font)
         let w = min(s.width, rect.width)
         let x: CGFloat
@@ -241,7 +241,7 @@ enum MDraw {
 /// draw a keyboard-only state of their own (the sidebar cursor row, a split pane) observe `didChange`.
 @MainActor
 enum KeyboardNav {
-    static let didChange = Notification.Name("MochiKeyboardNavChanged")
+    static let didChange = Notification.Name("LuarKeyboardNavChanged")
     private(set) static var active = false
     /// Set by an in-process event harness while it delivers a synthesised mouse-down straight to a view
     /// (the window's own routing needs an active app). Real clicks are seen through `NSApp.currentEvent`.
@@ -387,8 +387,10 @@ extension MOverhang {
 /// What is in the window and not to be used, with all that is in it.
 @MainActor protocol MShut: NSView { var isShut: Bool { get } }
 extension NSView {
-    /// It is in such a thing (a page of Settings made ahead of the click): no key gets there.
+    /// It is in such a thing (a page of Settings made ahead of the click): no key gets there, and it doesn't change the pointer.
     var isShutAway: Bool { sequence(first: superview, next: { $0?.superview }).contains { ($0 as? MShut)?.isShut == true } }
+    /// It has been opened, or shut: the pointer's shape over what is in it is another now.
+    func cursorsAgain() { window?.invalidateCursorRects(for: self); subviews.forEach { $0.cursorsAgain() } }
 }
 
 /// Hover, pressed, selected, disabled and keyboard focus for every clickable component. Clicks fire on
@@ -398,7 +400,7 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
     var onClick: (() -> Void)? { didSet { if isPointedAt { light() } } }
     /// Lit. `Hover` says when; only a menu's arrow keys and pictures set it themselves.
     var isHovered = false { didSet { if isHovered != oldValue { hoverChanged(); updateWash() } } }
-    var isPressed = false { didSet { if isPressed != oldValue { if !Look.akari || !washIsLayer { needsDisplay = true }; updateWash(); if Look.akari { pressMoved() } } } }
+    var isPressed = false { didSet { if isPressed != oldValue { if !Look.paper || !washIsLayer { needsDisplay = true }; updateWash(); if Look.paper { pressMoved() } } } }
     /// What it opened stands: it looks pressed (a row: hovered) from the moment that comes until it goes, and fades with it.
     /// `MPopover` says so, and nobody else.
     var menuIsOpen = false { didSet { if menuIsOpen != oldValue { hoverChanged(); updateWash(fade: menuIsOpen ? nil : DT.Motion.menuOut) } } }
@@ -406,7 +408,7 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
     var litForParts: Bool { false }
     var looksPressed: Bool { isPressed || menuIsOpen }
     var isSelected = false { didSet { if isSelected != oldValue { needsDisplay = true; selectionChanged(); updateWash() } } }
-    var isEnabled = true { didSet { if isEnabled != oldValue { if Look.akari { MMotion.crossfade(self, duration: DT.Motion.fast) }; needsDisplay = true; updateWash(animated: false); if isPointedAt { light() } } } }
+    var isEnabled = true { didSet { if isEnabled != oldValue { if Look.paper { MMotion.crossfade(self, duration: DT.Motion.fast) }; needsDisplay = true; updateWash(animated: false); if isPointedAt { light() } } } }
     /// Draws the focus ring regardless of first responder or input mode (catalogue and tests).
     var forceFocusRing = false { didSet { needsDisplay = true; syncFocus() } }
     /// A keyboard cursor owned by a list (the sidebar's cursor row): shows the ring only while the user
@@ -483,16 +485,16 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
     override func viewDidHide() { super.viewDidHide(); cancelPress(); pointerIs(at: nil); Hover.stale() }
     override func viewDidUnhide() { super.viewDidUnhide(); Hover.stale() }
 
-    // MARK: Akari: focus, press, tooltip
+    // MARK: On paper: focus, press, tooltip
 
     /// The ring's corners, when they are not the wash's; `nil` for a view that draws its own (rows).
     var focusRadius: CGFloat? { washRadius }
     private var focusRing: MLayerView?
 
-    /// Akari's focus ring: 2 pt of ink, 1 pt outside the shape. It is there only while it shows, so a control at rest
+    /// Luar's focus ring: 2 pt of ink, 1 pt outside the shape. It is there only while it shows, so a control at rest
     /// is one layer, as before. Today's look draws its ring in draw(_:).
     func syncFocus() {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         guard showsFocus, let radius = focusRadius else { focusRing?.removeFromSuperview(); focusRing = nil; return }
         let out = DT.Size.focusRing + 1
         let ring = focusRing ?? MLayerView(border: DT.focus)
@@ -509,11 +511,11 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
     }
     /// The window has its new first responder only once this turn is over.
     private func focusSoon() {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.syncFocus() } }
     }
 
-    /// How much the control shrinks under the finger (Akari); 1 for what doesn't.
+    /// How much the control shrinks under the finger (on paper); 1 for what doesn't.
     var pressScale: CGFloat { 1 }
     private func pressMoved() {
         guard pressScale != 1, !opensMenu else { return }
@@ -521,24 +523,25 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
     }
     /// Off-screen renders: the same in draw(_:). On screen Core Animation has the scale.
     func shrinkForPress() {
-        guard Look.akari, isPressed, !washIsLayer, pressScale != 1, !opensMenu, let c = NSGraphicsContext.current?.cgContext else { return }
+        guard Look.paper, isPressed, !washIsLayer, pressScale != 1, !opensMenu, let c = NSGraphicsContext.current?.cgContext else { return }
         c.translateBy(x: bounds.midX, y: bounds.midY)
-        c.scaleBy(x: pressScale, y: pressScale)
+        let k = MMotion.pressed(bounds.size, pressScale)
+        c.scaleBy(x: k, y: k)
         c.translateBy(x: -bounds.midX, y: -bounds.midY)
     }
 
-    /// Akari has its own tooltip (MTip): it waits once, then goes along with the pointer from control to control.
+    /// Luar has its own tooltip (MTip): it waits once, then goes along with the pointer from control to control.
     /// Setting `toolTip` is all a control does for it. "Close (⌘W)" shows the keys apart from the words.
     private var tip: String?
     /// Why it can't be used right now ("Waiting for browser tests"): the tooltip while it is disabled. Where there is room
     /// the page says it beside the control instead.
-    var disabledReason: String? { didSet { if Look.akari { MTip.changed(self) } } }
+    var disabledReason: String? { didSet { if Look.paper { MTip.changed(self) } } }
     /// Pressed although it can't be used, where the page has a better answer than the reason as a tip: the caret in the field
     /// that is missing, the line that says it.
     var onRefused: (() -> Void)?
     /// A press on what is off is never met with silence: its reason, at once.
     func refuse() {
-        guard Look.akari, !isEnabled else { return }
+        guard Look.paper, !isEnabled else { return }
         if let onRefused { onRefused(); return }
         guard let why = toolTip, !why.isEmpty else { return }
         // (it goes with the pointer, also when that came before there was anything to say)
@@ -547,8 +550,8 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
         if NSWorkspace.shared.isVoiceOverEnabled, let window { NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [.announcement: why, .priority: NSAccessibilityPriorityLevel.high.rawValue]) }
     }
     override var toolTip: String? {
-        get { Look.akari ? isEnabled ? tip : disabledReason ?? tip : super.toolTip }
-        set { if Look.akari { tip = newValue; MTip.changed(self) } else { super.toolTip = newValue } }
+        get { Look.paper ? isEnabled ? tip : disabledReason ?? tip : super.toolTip }
+        set { if Look.paper { tip = newValue; MTip.changed(self) } else { super.toolTip = newValue } }
     }
 
     /// Called when the pointer (not a key loop) hovers this control: lists that also highlight rows from the
@@ -570,12 +573,12 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
         if there != isPointedAt { isPointedAt = there; pointedAtChanged() }
         if there {
             // A list that scrolls under a still pointer shows no tips.
-            if Look.akari, !tipAsked, Hover.why == .moved, toolTip != nil { tipAsked = true; MTip.enter(self) }
+            if Look.paper, !tipAsked, Hover.why == .moved, toolTip != nil { tipAsked = true; MTip.enter(self) }
             light()
         } else {
             isHovered = false
             isPressed = false
-            if Look.akari, tipAsked { MTip.leave(self) }
+            if Look.paper, tipAsked { MTip.leave(self) }
             tipAsked = false
         }
     }
@@ -594,7 +597,7 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
     /// It opens a menu or a list. Then it does so when the button goes down, as everywhere on the Mac, and nothing has to
     /// come of the release; it doesn't shrink, because what comes out of it is the answer. Known by its look (a choice, ⋯, a
     /// chevron down); what looks like an ordinary button says it.
-    var opensMenu: Bool { get { Look.akari && (saysMenu ?? looksLikeMenu) } set { saysMenu = newValue } }
+    var opensMenu: Bool { get { Look.paper && (saysMenu ?? looksLikeMenu) } set { saysMenu = newValue } }
     private var saysMenu: Bool?
     var looksLikeMenu: Bool { accessibilityRoleValue == .popUpButton }
     /// The press that opened it, until the button is let go.
@@ -604,11 +607,11 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
 
     /// A finger on a trackpad slips as it lifts: let go this far beside a small control still counts. In a list the next row
     /// begins there.
-    var slack: CGFloat { Look.akari && min(bounds.width, bounds.height) <= DT.Size.control ? DT.Space.s4 : 0 }
+    var slack: CGFloat { Look.paper && min(bounds.width, bounds.height) <= DT.Size.control ? DT.Space.s4 : 0 }
     private func isOn(_ event: NSEvent) -> Bool { bounds.insetBy(dx: -slack, dy: -slack).contains(convert(event.locationInWindow, from: nil)) }
 
     override func mouseDown(with event: NSEvent) {
-        if Look.akari { guard isEnabled else { refuse(); return }; MTip.hide() }
+        if Look.paper { guard isEnabled else { refuse(); return }; MTip.hide() }
         guard isEnabled, isActionable else { return }
         guard !opensMenu else {
             opening = event
@@ -646,7 +649,7 @@ class MInteractiveView: NSView, MHoverAware, MOpener {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         // space, return, enter. Held down, it is still pressed once
-        case 49, 36, 76: if !Look.akari || !event.isARepeat { perform() }
+        case 49, 36, 76: if !Look.paper || !event.isARepeat { perform() }
         default: super.keyDown(with: event)
         }
     }

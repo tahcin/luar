@@ -68,6 +68,7 @@ import AppKit
             x.iconSize = 12
             question = q; cross = x
             for v in [q, x] as [NSView] { addSubview(v) }
+            warmSoon()
         case .writes:
             let f = NameField(You.suggested ?? "", size: Self.sizes[0]), d = MIconButton("check", label: "Done (↩)", size: .row) { [weak self] in self?.keep() }
             f.onSubmit = { [weak self] _ in self?.keep() }
@@ -83,6 +84,16 @@ import AppKit
         if m == .writes { field?.focus(); field?.field.currentEditor()?.selectAll(nil) }
     }
     func write() { if mode == .asks { turn(.writes) } }
+    /// While they read the question: as soon as nobody has typed or clicked for a moment.
+    private func warmSoon() {
+        guard !NameField.isWarm else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.mode == .asks, let w = self.window, w.isVisible else { return }
+                if InputActivity.quiet(0.5) { NameField.warm() } else { self.warmSoon() }
+            }
+        }
+    }
     private func keep() {
         guard mode == .writes, let f = field else { return }
         f.onLeave = nil
@@ -140,7 +151,7 @@ import AppKit
             cross.frame = NSRect(x: question.frame.maxX, y: (question.frame.midY - b / 2).rounded(), width: b, height: b)
         }
         if let field, let done {
-            let from = beside ? x + MType.line(", ", DT.serif(34, .semibold)).width : 0, to = beside ? w - Self.end : min(w - Self.end, 320)
+            let from = beside ? x + MType.line(", ", DT.display()).width : 0, to = beside ? w - Self.end : min(w - Self.end, 320)
             field.size = beside ? 34 : 22
             field.base = beside ? Self.base(34) : 24
             field.frame = NSRect(x: from.rounded(), y: beside ? 0 : Self.line, width: to - from - b - DT.Space.s4, height: beside ? Self.line + 4 : Self.second - DT.Space.s4)
@@ -148,7 +159,7 @@ import AppKit
         }
     }
     /// Its baseline in the first line, the same for every size.
-    static func base(_ z: CGFloat) -> CGFloat { MType.baseline(MType.line("x", DT.serif(34, .semibold)), top: 0, height: line).rounded() }
+    static func base(_ z: CGFloat) -> CGFloat { MType.baseline(MType.line("x", DT.display()), top: 0, height: line).rounded() }
 
     private func set(_ p: inout Piece, _ text: String, _ size: CGFloat, x: CGFloat, spoken: String?, moves: Bool, still: Bool = false) {
         let old = p
@@ -208,7 +219,7 @@ import AppKit
     /// "What should I call you?", in the greeting's own hand, paler and smaller.
     final class Question: MInteractiveView {
         static let words = "What should I call you?", air = DT.Space.s4
-        static var font: NSFont { DT.serif(20) }
+        static var font: NSFont { DT.aside() }
         static var width: CGFloat { ceil(MType.line(words, font).width) + air * 2 }
         static var size: NSSize { NSSize(width: width, height: 28) }
         /// From its top to its baseline.
@@ -271,6 +282,29 @@ import AppKit
         NSRect(x: 0, y: bounds.height - 1.5, width: bounds.width, height: 1.5).fill()
     }
     override func focusChanged() { if !isFocused { onLeave?() } }
+
+    /// The first field a program writes in has a good deal to fetch from macOS. Done in a window nobody sees, while nothing
+    /// moves and before anybody presses, so that the keyboard, and whoever listens to the page, stay where they are.
+    private(set) static var isWarm = false
+    static func warm() {
+        guard !isWarm else { return }
+        isWarm = true
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LUAR_COLD"] == "1" { return }
+        let began = CACurrentMediaTime()
+        defer { warmed = CACurrentMediaTime() - began }
+        #endif
+        let w = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 320, height: 60), styleMask: [.borderless], backing: .buffered, defer: true)
+        w.isReleasedWhenClosed = false
+        let f = NameField("", size: 24, placeholder: "Your name")
+        f.frame = NSRect(x: 0, y: 0, width: 300, height: 44)
+        w.contentView?.addSubview(f)
+        f.focus()
+        w.makeFirstResponder(nil)
+    }
+    #if DEBUG
+    static var warmed = 0.0
+    #endif
     override func controlTextDidChange(_ obj: Notification) {
         wasWritten = true
         // no longer than is kept; a letter still being put together is left alone

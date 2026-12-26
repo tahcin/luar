@@ -1,10 +1,10 @@
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// The side panel off screen, on the window's paper, with a stand-in session: a real folder with a real git repository
 /// and a real transcript, written for the picture and thrown away after it.
 ///
-///     MOCHI_LOOK=akari .build/debug/Luar --component-png panel <file.png> [--page details|diff|files|preview|tasks|pr]
+///     LUAR_LOOK=paper .build/debug/Luar --component-png panel <file.png> [--page details|diff|files|preview|tasks|pr]
 ///         [--light] [--width 518] [--height 884] [--state working|needs|done|idle|ended|shell] [--busy] [--empty]
 ///         [--where plain|bare|gone|waits|detached|elsewhere: the folder without git, without files, deleted, not trusted, off its branch, kept on another server]
 ///         [--file docs/release-2.4.md | --add <picture, film … copied into its docs>] [--answer] [--line 12] [--open <step or folder>] [--find words] [--wide] [--draw]
@@ -12,7 +12,7 @@ import AppKit
 /// The picture is the window server's own (`--draw`: what draw(_:) paints), so shadows, washes and lanterns are in it.
 @MainActor enum PanelPreview {
     static func run(to path: String, _ args: [String]) {
-        guard Look.akari else { print("run it with MOCHI_LOOK=akari"); exit(2) }
+        guard Look.paper else { print("run it with LUAR_LOOK=paper"); exit(2) }
         func value(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         let page = value("--page") ?? "details", dark = !args.contains("--light")
         let size = NSSize(width: Double(value("--width") ?? "518") ?? 518, height: Double(value("--height") ?? "884") ?? 884)
@@ -184,7 +184,7 @@ import AppKit
     init(state: String, busy: Bool, empty: Bool) {
         isEmpty = empty
         // the folder's real name, which is what file events speak of
-        base = (NSTemporaryDirectory().hasPrefix("/var/") ? "/private" : "") + NSTemporaryDirectory() + "akari-panel-\(getpid())"
+        base = (NSTemporaryDirectory().hasPrefix("/var/") ? "/private" : "") + NSTemporaryDirectory() + "luar-panel-\(getpid())"
         root = base + "/harbor"
         let fm = FileManager.default, id = UUID(), now = Date()
         func put(_ path: String, _ text: String) {

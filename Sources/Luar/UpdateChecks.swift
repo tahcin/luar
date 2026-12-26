@@ -53,7 +53,7 @@ import AppKit
         check("once a day", UpdateNotice.isDue(last: nil, now: now) && !UpdateNotice.isDue(last: now.addingTimeInterval(-23 * 3600), now: now) && UpdateNotice.isDue(last: now.addingTimeInterval(-25 * 3600), now: now))
         check("a clock set back doesn't silence it", UpdateNotice.isDue(last: now.addingTimeInterval(40 * 86400), now: now))
         check("asked once, on the third day", !UpdateNotice.mayAsk(days: 1, asked: false, on: false) && UpdateNotice.mayAsk(days: 3, asked: false, on: false) && !UpdateNotice.mayAsk(days: 3, asked: true, on: false) && !UpdateNotice.mayAsk(days: 3, asked: false, on: true))
-        check("off until somebody says yes", UserDefaults.standard.object(forKey: MochiSettings.Key.tellNewVersions.rawValue) != nil || !MochiSettings.tellNewVersions)
+        check("off until somebody says yes", UserDefaults.standard.object(forKey: LuarSettings.Key.tellNewVersions.rawValue) != nil || !LuarSettings.tellNewVersions)
 
         PublicHome.staged = ""
         check("no address: nothing is there", !PublicHome.isKnown && PublicHome.releases == nil && ReportProblem.form(app: "a", system: "b") == nil && !ReportProblem.isPossible && UpdateNotice.found == nil)

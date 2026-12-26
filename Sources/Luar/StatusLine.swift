@@ -2,14 +2,14 @@ import Foundation
 
 // How the app learns what is used of a plan: Claude Code tells its status line command, when a session
 // starts and with every answer (`rate_limits`, https://code.claude.com/docs/en/statusline). So each Claude session started here gets a small command
-// of ours as its status line (Sources/mochi-status): it notes the two percentages and their resets in a file, and then
+// of ours as its status line (Sources/luar-status): it notes the two percentages and their resets in a file, and then
 // becomes the person's own status line, which looks and behaves as always. For somebody without one nothing shows, but
 // Claude Code then leaves out its "? for shortcuts", as beside any status line.
 //
 // It is given to that session alone, on its command line (`claude --settings <our file>`): nobody's settings are written.
 // A session that began before, or in another terminal, gives no numbers.
 //
-//   <support>/status/mochi-status      the helper, a copy: sessions outlive an app that is updated, moved or removed
+//   <support>/status/luar-status      the helper, a copy: sessions outlive an app that is updated, moved or removed
 //   <support>/status/session.json      what `--settings` points to
 //   <support>/status/session-own.json  the same without the theme, for an account with a theme of its own
 //   <support>/status/limits/*.json     one small file per session, written by the helper, read here
@@ -24,7 +24,7 @@ enum StatusLine {
     /// Contents/Helpers in the app, next to the binary in a `swift build` tree.
     static let bundled: URL? = {
         let dir = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent()
-        return [dir.deletingLastPathComponent().appendingPathComponent("Helpers/" + AppIdentity.current.statusHelper), dir.appendingPathComponent("mochi-status")]
+        return [dir.deletingLastPathComponent().appendingPathComponent("Helpers/" + AppIdentity.current.statusHelper), dir.appendingPathComponent("luar-status")]
             .first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }()
 
@@ -66,7 +66,7 @@ enum StatusLine {
             try fm.createDirectory(at: limits, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             if fm.contents(atPath: helper.path) != program || !fm.isExecutableFile(atPath: helper.path) {
                 // Fresh bytes, so no quarantine mark comes along; renamed into place, so a session never runs half of it.
-                let draft = folder.appendingPathComponent(".mochi-status.\(getpid())")
+                let draft = folder.appendingPathComponent(".luar-status.\(getpid())")
                 try program.write(to: draft)
                 try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: draft.path)
                 guard rename(draft.path, helper.path) == 0 else { try? fm.removeItem(at: draft); return false }
@@ -77,7 +77,7 @@ enum StatusLine {
             }
             return true
         } catch {
-            NSLog("Mochi: no usage numbers from new sessions (\(error.localizedDescription))")
+            NSLog("Luar: no usage numbers from new sessions (\(error.localizedDescription))")
             return false
         }
     }

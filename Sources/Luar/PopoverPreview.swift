@@ -1,14 +1,14 @@
 import AppKit
 
-/// `MOCHI_LOOK=akari Luar --component-png menubar <folder> [--light] [--only name,name]`: the menu bar item in every state,
+/// `LUAR_LOOK=paper Luar --component-png menubar <folder> [--light] [--only name,name]`: the menu bar item in every state,
 /// the popover on a quiet, a normal and a busy day, the first steps' five cards and the card about access, with the
 /// prototype's sample data. `--check`: what they say and what is asked of macOS, without pictures.
 @MainActor enum PopoverPictures {
     static func run(to path: String, _ args: [String]) {
-        #if MOCHI_LEAN
+        #if LUAR_LEAN
         print("Dev builds only."); exit(2)
         #else
-        guard Look.akari else { print("The new look: run it with MOCHI_LOOK=akari."); exit(2) }
+        guard Look.paper else { print("The new look: run it with LUAR_LOOK=paper."); exit(2) }
         if args.contains("--check") { exit(check() ? 0 : 1) }
         func value(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         let dark = !args.contains("--light"), only = value("--only").map { Set($0.split(separator: ",").map(String.init)) }
@@ -49,14 +49,12 @@ import AppKit
         }
         let access = AccessPaper(open: {}, microphone: {}, dismiss: {})
         shoot("access", access.frame.size, on: DT.pop) { $0.addSubview(access) }
-        let again = AccessPaper(AccessPaper.again, open: {}, microphone: {}, dismiss: {})
-        shoot("access-again", again.frame.size, on: DT.pop) { $0.addSubview(again) }
         items(path, dark: dark, only)
         exit(0)
         #endif
     }
 
-    #if !MOCHI_LEAN
+    #if !LUAR_LEAN
     private final class Ground: NSView {
         let fill: NSColor
         init(_ f: NSColor) { fill = f; super.init(frame: .zero); wantsLayer = true }
@@ -203,7 +201,9 @@ import AppKit
         expect("every account's own number beside the lantern, five of them in \(Int(wide)) points", wide > StatusLantern.image(item(0, 1), dark: true).size.width + 100 && wide < 300 && five.text.isEmpty)
         expect("and in the tooltip, a line each", five.tip.components(separatedBy: "\n").count == 6 && five.tip.contains("Mountain: 69% used"))
         let asks = StatusFacts.make(waiting: 1, working: 1, shows: .each, used: nil, marks: few, awake: false, isPreview: false)
-        expect("the lantern still glows beside them", asks.kind == .glowing && !StatusLantern.image(asks, dark: false).isTemplate && StatusLantern.image(five, dark: false).isTemplate)
+        let calm = StatusFacts.make(waiting: 0, working: 1, shows: .each, used: nil, marks: few.filter { ($0.used ?? 0) < UsageWarmth.tells }, awake: false, isPreview: false)
+        expect("the lantern still glows beside them", asks.kind == .glowing && !StatusLantern.image(asks, dark: false).isTemplate)
+        expect("a number has a colour of its own only once it is high", StatusLantern.image(calm, dark: false).isTemplate && !StatusLantern.image(five, dark: false).isTemplate)
         expect("only the glowing one has its own colours", StatusLantern.image(item(0, 1), dark: true).isTemplate && !StatusLantern.image(item(1, 1), dark: true).isTemplate)
         expect("the preview's is wider and says so", StatusLantern.image(item(0, 0, preview: true), dark: true).size.width > StatusLantern.image(item(0, 0), dark: true).size.width && item(0, 0, preview: true).tip.hasPrefix(AppName.shown + " Preview"))
         lantern(expect)

@@ -1,14 +1,14 @@
 import AppKit
 
-// The window in the new look: what it knows, what fits, what the sidebar asks for, pages on the sheet, and closing with an
-// Undo. MainWindowController stays the one owner of sessions and the way in for menus and keys; with `Look.akari` on it
-// hands the parts about looks to `AkariWindow`. What the old look does is untouched beside it.
+// What lies on the window's desk and who gets how much room: the sidebar, the sheet with the panes or a page on it, the side
+// panel; and closing with an Undo. MainWindowController stays the one owner of sessions and the way in for menus and keys,
+// and hands everything about where things lie to its `WindowDesk` (none in the old look, which is untouched beside it).
 
 @MainActor
-final class AkariWindow {
+final class WindowDesk {
     private unowned let wc: MainWindowController
-    let frame: AkariFrame
-    let sidebar = AkariSidebar(frame: NSRect(x: 0, y: 0, width: 284, height: 820))
+    let frame: SheetFrame
+    let sidebar = SideColumn(frame: NSRect(x: 0, y: 0, width: 284, height: 820))
     /// What stands on the sheet instead of the panes.
     private(set) var page: StagePage?
     /// Where Back goes.
@@ -24,22 +24,22 @@ final class AkariWindow {
         #if DEBUG
         if !EveryWorld.home.isEmpty { return true }   // a home and settings of its own
         #endif
-        return (wc.window as? MochiWindow)?.snapshotMode != true && !MainWindowController.isTestInstance
+        return (wc.window as? LuarWindow)?.snapshotMode != true && !MainWindowController.isTestInstance
     }
     /// Pictures only: shown instead of what there is.
     var sample: SideData? { didSet { refresh() } }
 
     private enum Key {
-        static let folded = "akari.sidebar.folded", sideWidth = "akari.sidebar.width", style = "akari.sidebar.style", panelWidth = "akari.panel.width"
+        static let folded = "luar.sidebar.folded", sideWidth = "luar.sidebar.width", style = "luar.sidebar.style", panelWidth = "luar.panel.width"
         /// Settings › Appearance: "dawn", "moss" or "dusk"; none when unset.
-        static let backdrop = "akari.backdrop"
+        static let backdrop = "luar.backdrop"
         /// Both looks have these two.
         static let shut = "sidebarCollapsedProjects", panel = "inspectorShown"
     }
 
     init(_ wc: MainWindowController) {
         self.wc = wc
-        frame = AkariFrame(sidebar: sidebar, stage: wc.pane.stage, panel: wc.pane.sidePanel.view)
+        frame = SheetFrame(sidebar: sidebar, stage: wc.pane.stage, panel: wc.pane.sidePanel.view)
         DataSpine.start(sessions: wc.sessions, store: wc.store, tabs: wc.tabs)
         let d = UserDefaults.standard
         frame.state.folded = d.bool(forKey: Key.folded)
@@ -74,7 +74,9 @@ final class AkariWindow {
         for n in [DataSpine.didChange, ProjectOrderBook.didChange, ProjectFaces.didChange, AccountPrefs.didChange, PinnedProjects.didChange, EarlierBook.didChange] {
             observers.append(nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSoon() } })
         }
-        observers.append(nc.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.wc.attention?.badgeMoved(); self?.paint() } })
+        // another app is in front: what has been quiet for a day may go now
+        observers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSoon() } })
+        observers.append(nc.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.wc.attention?.badgeMoved(); self?.paint() } })
         paint()
         PinnedProjects.refreshExistence()
         BringIn.begin(wc)
@@ -102,7 +104,10 @@ final class AkariWindow {
 
     func refresh(mine: Bool = false) {
         guard !inOneGo else { return }
-        sidebar.show(sample ?? collect(), mine: mine)
+        let d = sample ?? collect()
+        // One that was removed and only looked at goes as one leaves its page, not when the pointer leaves the list.
+        let left = sidebar.data.page.map { p in d.page != p && !d.projects.contains { $0.path == p } } ?? false
+        sidebar.show(d, mine: mine || left)
         wc.attention?.badgeMoved()
         // A question may take the panel's room in a small window, and give it back.
         let was = (frame.state.isShell, frame.state.wantsYou)
@@ -129,9 +134,12 @@ final class AkariWindow {
             d.sessions.append(SideSession(face: f, project: p, projectName: SessionStore.projectName(p), account: s.account.id,
                                           unseen: s.attention && (f.state == .done || f.wantsYou)))
         }
-        // the ones brought in stand here with or without a session
-        known += EarlierBook.shared.paths.filter { !known.contains($0) }
-        let pins = PinnedProjects.paths, all = spine.order.order.arrange(pinned: pins, others: known)
+        // The ones brought in stand here with or without a session, the one whose page is on the sheet (the sidebar always
+        // shows where one is), and every other one that had a row: closing the last of it doesn't take it away.
+        var on: String?
+        if case .project(let p)? = page?.place { on = p }
+        let rows = StayBook.shared.rows(open: known, page: on, held: EarlierBook.shared.paths, stamps: spine.order.order.stamps, unseen: !NSApp.isActive || !wc.isOpen, now: now)
+        let pins = PinnedProjects.paths, all = spine.order.order.arrange(pinned: pins, others: rows)
         ProjectFaces.shared.ensure(all.pinned + all.others)
         let pinned = Set(all.pinned)
         d.projects = (all.pinned + all.others).map { p in
@@ -199,10 +207,10 @@ final class AkariWindow {
         }
         let panel = wc.pane.sidePanel, on = now.panel && !frame.state.isPage
         if was.covers != now.covers { panel.isWide = frame.state.wide || now.covers }
-        guard wc.pane.akariPanel != on else { return }
+        guard wc.pane.deskPanel != on else { return }
         // The keyboard never stays in something that leaves.
         if !on, let w = wc.window, MainWindowController.focus(in: w, isInside: panel.view), !wc.hasOverlay { wc.tabs.selected?.core.focus() }
-        wc.pane.akariPanel = on
+        wc.pane.deskPanel = on
         // it comes with this session's content, never with the last one's or with none
         if on, wc.isOpen { wc.updateInspector(); panel.setVisible(true) }
         DispatchQueue.main.async { [weak wc] in MainActor.assumeIsolated { wc?.updateInspector() } }
@@ -210,7 +218,7 @@ final class AkariWindow {
     /// What was opened by hand gives its room back. Without a layout: that comes with what is about to change.
     private func letGo() { frame.state.panelAsked = false; frame.state.sideAsked = false; frame.state.wide = false; wc.pane.sidePanel.isWide = false }
     private func settled() {
-        let panel = wc.pane.sidePanel, on = wc.pane.akariPanel && wc.isOpen
+        let panel = wc.pane.sidePanel, on = wc.pane.deskPanel && wc.isOpen
         // it kept what it showed until it was out of sight
         if !on, wc.tabs.selected == nil { wc.clearPanel() }
         if panel.isVisible != on { panel.setVisible(on) }
@@ -227,7 +235,7 @@ final class AkariWindow {
     }
     private var filled = false, lent = false
 
-    func change(glides: Bool = true, _ body: (inout AkariFrame.State) -> Void) {
+    func change(glides: Bool = true, _ body: (inout SheetFrame.State) -> Void) {
         look()
         body(&frame.state)
         wc.pane.sidePanel.isWide = frame.state.wide || frame.room.covers
@@ -453,7 +461,7 @@ final class AkariWindow {
         guard let order = DataSpine.shared?.order else { return }
         let changes = order.sort != .own, before = order.drag(group: group, shown: shown)
         sidebar.showNow(collect())
-        Toasts.undo(changes ? "Projects now keep your own order" : "Project moved", changes ? "They no longer sort by most recent." : "", lead: .icon("sort"), key: "akari.order") { [weak self] in
+        Toasts.undo(changes ? "Projects now keep your own order" : "Project moved", changes ? "They no longer sort by most recent." : "", lead: .icon("sort"), key: "luar.order") { [weak self] in
             order.undo(before)
             if let self { self.sidebar.showNow(self.collect()) }
         }
@@ -522,7 +530,7 @@ final class AkariWindow {
         }
         for g in gone { closing.append((g.id, undo)) }
         // Settings › Sessions: without the six seconds.
-        guard MochiSettings.undoAfterClosing else {
+        guard LuarSettings.undoAfterClosing else {
             closing.removeAll { was.contains($0.id) }
             was.forEach(wc.tabs.endParked)
             return
@@ -534,7 +542,7 @@ final class AkariWindow {
             was.forEach(self.wc.tabs.endParked)
         })
     }
-    private func key(_ id: UUID) -> String { "akari.close." + id.uuidString }
+    private func key(_ id: UUID) -> String { "luar.close." + id.uuidString }
 
     /// ⇧⌘T while it still runs: the same as its Undo.
     func takeBack(_ id: UUID) -> Bool {
@@ -570,23 +578,23 @@ final class AkariWindow {
 
 extension MainWindowController {
     /// How everything stands, for the panes' own rules.
-    var roomAsk: RoomAsk? { akari?.frame.ask }
+    var roomAsk: RoomAsk? { desk?.frame.ask }
 
     /// The person split, closed, moved or replaced a pane: what they opened by hand before gives its room back.
-    func gridChanged() { akari?.change { s in s.panelAsked = false; s.sideAsked = false; s.wide = false } }
+    func gridChanged() { desk?.change { s in s.panelAsked = false; s.sideAsked = false; s.wide = false } }
 
     /// A question came or was answered.
-    func roomChanged() { akari?.change { _ in } }
+    func roomChanged() { desk?.change { _ in } }
 
-    var panelWide: Bool { akari?.panelWide ?? false }
-    func setPanelWide(_ on: Bool) { akari?.widen(on) }
+    var panelWide: Bool { desk?.panelWide ?? false }
+    func setPanelWide(_ on: Bool) { desk?.widen(on) }
 
     /// The sheet of paper with the work, in the window.
-    var workRect: NSRect { akari.map { $0.frame.work.convert($0.frame.work.bounds, to: nil) } ?? pane.view.convert(pane.view.bounds, to: nil) }
+    var workRect: NSRect { desk.map { $0.frame.work.convert($0.frame.work.bounds, to: nil) } ?? pane.view.convert(pane.view.bounds, to: nil) }
 
     /// Pages were made known after the window was.
-    func pagesArrived() { akari?.wirePages(); akari?.sidebar.restyle(); if isOpen { sync() } }
+    func pagesArrived() { desk?.wirePages(); desk?.sidebar.restyle(); if isOpen { sync() } }
 
-    func takeBack(_ id: UUID) -> Bool { akari?.takeBack(id) ?? false }
-    func finishClosing() { akari?.finishClosing() }
+    func takeBack(_ id: UUID) -> Bool { desk?.takeBack(id) ?? false }
+    func finishClosing() { desk?.finishClosing() }
 }

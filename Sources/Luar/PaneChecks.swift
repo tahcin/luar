@@ -3,7 +3,7 @@ import AppKit
 import SwiftTerm
 
 /// `Luar --pane-check`: the rules of the grid and the room, the slips and the sentences, in a moment and without a window.
-/// `MOCHI_LOOK=akari Luar --pane-png <folder> --samples <json> [--dark]`: panes as pictures, with real terminals in a window
+/// `LUAR_LOOK=paper Luar --pane-png <folder> --samples <json> [--dark]`: panes as pictures, with real terminals in a window
 /// that is never on screen. The samples say what each session is and what stands in its terminal.
 @MainActor enum PaneChecks {
     static func run(_ args: [String]) -> Bool {
@@ -171,7 +171,7 @@ extension PaneChecks {
         app.finishLaunching()
         DT.registerFonts()
         failed = 0; passed = 0
-        guard Look.akari else { return liveToday() }
+        guard Look.paper else { return liveToday() }
         let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 1440, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
         let desk = NSView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900)), stage = TerminalStage(emptyView: NSView()), tabs = TabsModel()
         window.contentView = desk
@@ -353,7 +353,7 @@ private struct Sample: Decodable {
 
 @MainActor private enum PanePictures {
     static func run(to folder: String, samples: String, dark: Bool, only: String?) {
-        guard Look.akari, let data = FileManager.default.contents(atPath: samples), let all = try? JSONDecoder().decode([Sample].self, from: data) else { print("needs MOCHI_LOOK=akari and readable samples"); exit(2) }
+        guard Look.paper, let data = FileManager.default.contents(atPath: samples), let all = try? JSONDecoder().decode([Sample].self, from: data) else { print("needs LUAR_LOOK=paper and readable samples"); exit(2) }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -413,7 +413,7 @@ private struct Sample: Decodable {
                 let real = s.key == "shell"
                 let tab = tabs.open(Launch(kind: .shell, cwd: NSTemporaryDirectory(), configDir: nil), account: nil, theme: theme)
                 tab.poseAsClaude = !s.shell
-                let file = NSTemporaryDirectory() + "akari-pane-\(tab.id.uuidString.prefix(8)).txt"
+                let file = NSTemporaryDirectory() + "luar-pane-\(tab.id.uuidString.prefix(8)).txt"
                 if real {
                     tab.core.send("PROMPT='harbor %% '; clear\r")
                     // One at a time, as a person would: typed ahead, zsh marks the lines it had to break.

@@ -35,9 +35,9 @@ enum SheetRowChecks {
         }
         func shot(_ name: String) {
             guard let i = CommandLine.arguments.firstIndex(of: "--shots"), i + 1 < CommandLine.arguments.count else { return }
-            let was = MochiSettings.theme
-            for t in [MochiSettings.Theme.light, .dark] { MochiSettings.theme = t; wait(0.4); _ = MainWindowController.capture(w, to: CommandLine.arguments[i + 1] + "/\(name)-\(t == .light ? "light" : "dark").png") }
-            MochiSettings.theme = was; wait(0.3)
+            let was = LuarSettings.theme
+            for t in [LuarSettings.Theme.light, .dark] { LuarSettings.theme = t; wait(0.4); _ = MainWindowController.capture(w, to: CommandLine.arguments[i + 1] + "/\(name)-\(t == .light ? "light" : "dark").png") }
+            LuarSettings.theme = was; wait(0.3)
         }
         close()
 

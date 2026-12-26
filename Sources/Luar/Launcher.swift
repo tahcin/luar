@@ -23,7 +23,7 @@ import SwiftTerm
 // MARK: - What the window holds
 
 /// ⌘K as the window and its sheet know it: the callbacks, the size, the keyboard. Inside is one of two: today's launcher
-/// (`LauncherToday`, below) or Akari's (`PaletteView`, Palette*.swift). It has a preferred size (`fittingSize`,
+/// (`LauncherToday`, below) or Luar's (`PaletteView`, Palette*.swift). It has a preferred size (`fittingSize`,
 /// `preferredHeight(maxHeight:)`), focuses its own field, and reports outcomes through the callbacks.
 final class LauncherContent: NSView {
     var onStart: ((_ account: Account, _ folder: String) -> Void)? { didSet { today?.onStart = onStart } }
@@ -43,10 +43,10 @@ final class LauncherContent: NSView {
     let palette: PaletteView?
     private var body: NSView { today ?? palette! }
 
-    /// `project`: today that folder is chosen, in Akari its second step is open. `resumeProject`: that folder's past sessions.
+    /// `project`: today that folder is chosen, on paper its second step is open. `resumeProject`: that folder's past sessions.
     init(data: LauncherData, project: String? = nil, resumeProject: String? = nil) {
-        today = Look.akari ? nil : LauncherToday(data: data, project: project, resumeProject: resumeProject)
-        palette = Look.akari ? PaletteView() : nil
+        today = Look.paper ? nil : LauncherToday(data: data, project: project, resumeProject: resumeProject)
+        palette = Look.paper ? PaletteView() : nil
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: DT.Space.s32 * 16))
         body.frame = bounds
         body.autoresizingMask = [.width, .height]
@@ -82,7 +82,7 @@ final class LauncherContent: NSView {
 /// The launcher as sheet content: search row, list, "Run on" cards (palette only) and footer. It has a
 /// preferred size (`fittingSize`, `intrinsicContentSize`, `preferredHeight(maxHeight:)`), focuses its own
 /// search field, and reports outcomes through the callbacks. Present it with
-/// `MSheet.present(content, in: window, width: LauncherContent.width)` (no title). Today's look only; Akari's is PaletteView.
+/// `MSheet.present(content, in: window, width: LauncherContent.width)` (no title). Today's look only; Luar's is PaletteView.
 ///
 /// Esc clears the query first, then goes back from a resume list opened from the palette, then calls
 /// `onCancel` (when nil, Esc travels up the responder chain and the sheet dismisses itself).
@@ -729,13 +729,13 @@ final class LauncherToday: NSView, NSTextFieldDelegate {
 
     // MARK: test-instance script
 
-    /// Test instances only (`--debug-control` with MOCHI_LAUNCHER_SCRIPT=<file>): while the launcher is up, lines
+    /// Test instances only (`--debug-control` with LUAR_LAUNCHER_SCRIPT=<file>): while the launcher is up, lines
     /// written to the file drive it as the keyboard would — `type <text>`, `cmd <key>`, `enter`, `esc`, `down`,
     /// `branch <name>`, `account <index>`, `state` (appends the palette's state to <file>.out). A test instance is never activated, so
     /// synthesised key events can't reach the search field.
     private static let scriptFile: String? = {
         guard CommandLine.arguments.contains("--debug-control") else { return nil }
-        return ProcessInfo.processInfo.environment["MOCHI_LAUNCHER_SCRIPT"]
+        return ProcessInfo.processInfo.environment["LUAR_LAUNCHER_SCRIPT"]
     }()
     private var scriptTimer: Timer?
 

@@ -4,16 +4,16 @@ import AppKit
 /// The Settings sheet off every screen, over a picture of a window, with the prototype's own accounts and sessions so that
 /// the two can be laid side by side. Nothing of the person's is read or written: run it from a copy of the binary.
 ///
-///     MOCHI_LOOK=akari <copy> --component-png settings <file.png> --page general|appearance|… [--light] [--size 1384x796] [--back <window.png>] [--busy]
+///     LUAR_LOOK=paper <copy> --component-png settings <file.png> --page general|appearance|… [--light] [--size 1384x796] [--back <window.png>] [--busy]
 ///         [--search <words>] [--open <words>]     what the search finds; the first of it opened
 ///         [--unfold <version>] [--scroll <points>] [--accounts 7] [--set theme=dark,backdrop=moss,own=1,size=large,…]
 ///     … --component-png settings <folder> --check  the list against today's page, every row in place, search, keys, clocks
-///     MOCHI_PTYD=0 MOCHI_SUPPORT_DIR=<scratch> … --component-png settings live --debug-control     in the app's own window with a real shell
+///     LUAR_PTYD=0 LUAR_SUPPORT_DIR=<scratch> … --component-png settings live --debug-control     in the app's own window with a real shell
 @MainActor enum SettingsPreview {
     static func run(to path: String, _ args: [String]) {
-        guard Look.akari else { print("This shows the new look: run it with MOCHI_LOOK=akari."); exit(2) }
+        guard Look.paper else { print("This shows the new look: run it with LUAR_LOOK=paper."); exit(2) }
         // It clears settings: never the app's own, nor those of a debug build someone uses.
-        guard Bundle.main.bundleIdentifier == nil, ProcessInfo.processInfo.processName != "Mochi" else { print("Run it from a copy of the binary under another name."); exit(2) }
+        guard Bundle.main.bundleIdentifier == nil, ProcessInfo.processInfo.processName != "Luar" else { print("Run it from a copy of the binary under another name."); exit(2) }
         func value(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         MOverlayPaint.forceDraw = false
         Calm.pretend = .reduced
@@ -21,22 +21,22 @@ import AppKit
         app.setActivationPolicy(.accessory)
         let dark = !args.contains("--light")
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("settings.") || k.hasPrefix("akari.") { UserDefaults.standard.removeObject(forKey: k) }
-        MochiSettings.skipPermissions = false
-        MochiSettings.theme = dark ? .dark : .light
+        for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("settings.") || k.hasPrefix("luar.") { UserDefaults.standard.removeObject(forKey: k) }
+        LuarSettings.skipPermissions = false
+        LuarSettings.theme = dark ? .dark : .light
         for pair in (value("--set") ?? "").split(separator: ",") {
             let p = pair.split(separator: "=").map(String.init)
             guard p.count == 2 else { continue }
             switch p[0] {
-            case "theme": MochiSettings.theme = .init(rawValue: p[1]) ?? .system
-            case "backdrop": MochiSettings.backdrop = p[1]
+            case "theme": LuarSettings.theme = .init(rawValue: p[1]) ?? .system
+            case "backdrop": LuarSettings.backdrop = p[1]
             case "you": You.name = p[1]
             case "own": OwnColour.on = p[1] == "1"
-            case "size": MochiSettings.uiTextSize = .init(rawValue: p[1]) ?? .standard
+            case "size": LuarSettings.uiTextSize = .init(rawValue: p[1]) ?? .standard
             case "unread": UserDefaults.standard.set(p[1] == "1", forKey: "story.unread")
-            case "sound": MochiSettings.notifySound = p[1] == "1"
-            case "wait": MochiSettings.notifyWaiting = p[1] == "1"
-            case "done": MochiSettings.notifyFinished = p[1] == "1"
+            case "sound": LuarSettings.notifySound = p[1] == "1"
+            case "wait": LuarSettings.notifyWaiting = p[1] == "1"
+            case "done": LuarSettings.notifyFinished = p[1] == "1"
             default: break
             }
         }

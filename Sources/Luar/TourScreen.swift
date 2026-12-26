@@ -29,6 +29,20 @@ import AppKit
     // MARK: Rows
 
     private var font: NSFont { DT.terminalFont(13) }
+    private static func bold(_ f: NSFont) -> NSFont { NSFont(descriptor: f.fontDescriptor.withSymbolicTraits(.bold), size: f.pointSize) ?? f }
+    /// These words written once on another thread: who comes here before any terminal was open would wait for the fonts of
+    /// their signs in the middle of the first movement.
+    static func warm(_ words: String) {
+        let f = DT.terminalFont(13), b = bold(f)
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = ArtCanvas.image(CGSize(width: 64, height: 32), scale: 2) { c in
+                for font in [f, b] {
+                    c.textPosition = CGPoint(x: 0, y: 16)
+                    CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: words, attributes: [.font: font])), c)
+                }
+            }
+        }
+    }
     private var row: CGFloat { let f = font as CTFont; return ceil(CTFontGetAscent(f) + CTFontGetDescent(f) + CTFontGetLeading(f)) }
     private var one: CGFloat { MType.line("0", font).width }
     private struct Row { var line: Int; var runs: [TourLine.Run]; var rule = false }
@@ -69,7 +83,7 @@ import AppKit
 
     override func setFrameSize(_ s: NSSize) { let new = s != frame.size; super.setFrameSize(s); if new { needsDisplay = true } }
     override func draw(_ dirtyRect: NSRect) {
-        let theme = DT.terminalTheme(for: effectiveAppearance), f = font, h = row, w = one, bold = NSFont(descriptor: f.fontDescriptor.withSymbolicTraits(.bold), size: f.pointSize) ?? f
+        let theme = DT.terminalTheme(for: effectiveAppearance), f = font, h = row, w = one, bold = Self.bold(f)
         func ink(_ i: TourLine.Ink) -> NSColor {
             switch i {
             case .plain: return theme.foreground
@@ -107,7 +121,7 @@ import AppKit
     func pointerIs(at p: NSPoint?) { hovered = p.flatMap { act(at: $0)?.line } }
     override func mouseDown(with e: NSEvent) { onClick?() }
     override func mouseUp(with e: NSEvent) { if let a = act(at: convert(e.locationInWindow, from: nil)) { onAct?(a.act) } }
-    override func resetCursorRects() { let h = row; for (r, y) in seen() where lines[r.line].act != nil { addCursorRect(NSRect(x: 0, y: y, width: bounds.width, height: h), cursor: .pointingHand) } }
+    override func resetCursorRects() { if isShutAway { return }; let h = row; for (r, y) in seen() where lines[r.line].act != nil { addCursorRect(NSRect(x: 0, y: y, width: bounds.width, height: h), cursor: .pointingHand) } }
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         lines.compactMap { l in l.act.map { a in NSAccessibilityCustomAction(name: a == .yes ? "Yes" : "No") { [weak self] in self?.onAct?(a); return true } } }
     }

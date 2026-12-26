@@ -38,21 +38,21 @@ import AppKit
 // "Show Diff" hands over to the Diff page through `DiffPage.show(file:from:)` (see GitDiff.swift).
 
 /// Test hooks for debug instances (no effect unless set):
-/// MOCHI_FILES_EXPAND="src,src/utils" expands those folders once the tree loads; MOCHI_FILES_FILTER=<text>
-/// fills the filter; MOCHI_FILES_TOUCHED=1 turns "Touched by Claude" on; MOCHI_FILES_TRANSCRIPT=<jsonl>
+/// LUAR_FILES_EXPAND="src,src/utils" expands those folders once the tree loads; LUAR_FILES_FILTER=<text>
+/// fills the filter; LUAR_FILES_TOUCHED=1 turns "Touched by Claude" on; LUAR_FILES_TRANSCRIPT=<jsonl>
 /// stands in for the session's transcript when the tab has none (plain shell tabs);
-/// MOCHI_FILES_REVEAL=<path> reveals that file once the tree loads; MOCHI_FILES_BENCH=<out.txt> times the
-/// index, searches, typing and folder listing and writes the numbers there; MOCHI_FILES_NOGIT=1 behaves as
-/// if git weren't installed; MOCHI_DIFF_FILE=<path> preselects a file in the Diff page.
+/// LUAR_FILES_REVEAL=<path> reveals that file once the tree loads; LUAR_FILES_BENCH=<out.txt> times the
+/// index, searches, typing and folder listing and writes the numbers there; LUAR_FILES_NOGIT=1 behaves as
+/// if git weren't installed; LUAR_DIFF_FILE=<path> preselects a file in the Diff page.
 enum FilesDebug {
     private static let env = ProcessInfo.processInfo.environment
-    static let expand: [String] = env["MOCHI_FILES_EXPAND"].map { $0.split(separator: ",").map(String.init) } ?? []
-    static let filter = env["MOCHI_FILES_FILTER"]
-    static let touched = env["MOCHI_FILES_TOUCHED"] == "1"
-    static let transcript = env["MOCHI_FILES_TRANSCRIPT"]
-    static let reveal = env["MOCHI_FILES_REVEAL"]
-    static let bench = env["MOCHI_FILES_BENCH"]
-    static let diffFile = env["MOCHI_DIFF_FILE"]
+    static let expand: [String] = env["LUAR_FILES_EXPAND"].map { $0.split(separator: ",").map(String.init) } ?? []
+    static let filter = env["LUAR_FILES_FILTER"]
+    static let touched = env["LUAR_FILES_TOUCHED"] == "1"
+    static let transcript = env["LUAR_FILES_TRANSCRIPT"]
+    static let reveal = env["LUAR_FILES_REVEAL"]
+    static let bench = env["LUAR_FILES_BENCH"]
+    static let diffFile = env["LUAR_DIFF_FILE"]
 }
 
 /// One row in the tree (or in the flat filter results).
@@ -127,15 +127,15 @@ final class FilesPage: NSObject, SidePanelPage {
     /// A dash over the chip's count until Claude's transcript has been read: unknown, not 0.
     private lazy var touchedUnknown = TouchedUnknownMark(over: touchedChip)
     /// The new look's page; nil in today's.
-    private lazy var sheet: FilesSheet? = Look.akari
+    private lazy var sheet: FilesSheet? = Look.paper
         ? FilesSheet(search: search, scroll: scroll, outline: outline, empty: emptyHost,
                      touched: MButton("Touched by Claude", style: .ghost) { [weak self] in self?.setTouchedOnly(!(self?.touchedOnly ?? false)) }) : nil
-    /// Akari, in a wide panel: the chosen file beside the tree (FilesWide.swift), shown by Preview's own page.
+    /// On paper, in a wide panel: the chosen file beside the tree (FilesWide.swift), shown by Preview's own page.
     private var beside: PreviewPage?
     /// For the checks.
     var fileBeside: PreviewPage? { beside }
     private var isWide: Bool { sheet?.isWide == true }
-    /// Akari: the file chosen by hand; what stands beside the tree. A row lit only because it is the first result isn't.
+    /// On paper: the file chosen by hand; what stands beside the tree. A row lit only because it is the first result isn't.
     private var chosenRel: String?
     /// The one chosen among results, to be found in the tree when the search is cleared.
     private var chosenResult: String?
@@ -203,7 +203,7 @@ final class FilesPage: NSObject, SidePanelPage {
     private var dirCounts: [String: Int] = [:]
     private var deletedByParent: [String: [String]] = [:]
     private var deletedDirsByParent: [String: [String]] = [:]
-    /// Akari: lines added and removed per changed file; nil until they are counted.
+    /// On paper: lines added and removed per changed file; nil until they are counted.
     private var lines: [String: FileLines]?
     /// Per folder: the lines of everything below it, and how many files that is.
     private var dirLines: [String: (lines: FileLines, files: Int)] = [:]
@@ -247,14 +247,14 @@ final class FilesPage: NSObject, SidePanelPage {
             startWatching()
         } else {
             stopWatching()
-            if Look.akari { rememberTree() }   // the page may be built anew the next time
+            if Look.paper { rememberTree() }   // the page may be built anew the next time
             late.cancel()
         }
     }
 
     func setContext(_ c: SidePanelContext) {
         // What was looked for was looked for in the other session.
-        let another = Look.akari && context.tabId != nil && c.tabId != context.tabId && !filterText.isEmpty
+        let another = Look.paper && context.tabId != nil && c.tabId != context.tabId && !filterText.isEmpty
         context = c
         beside?.setContext(c)
         if another { clearFilter() }
@@ -299,8 +299,8 @@ final class FilesPage: NSObject, SidePanelPage {
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = false
         scroll.autohidesScrollers = true
-        // Akari: the rows end 16 from the paper's edge, clear of the knob, which runs down that margin.
-        if Look.akari { MScroll.install(scroll, endInset: DT.Space.s4, reserve: false) } else { MScroll.install(scroll) }
+        // On paper: the rows end 16 from the paper's edge, clear of the knob, which runs down that margin.
+        if Look.paper { MScroll.install(scroll, endInset: DT.Space.s4, reserve: false) } else { MScroll.install(scroll) }
         scroll.borderType = .noBorder
         scroll.automaticallyAdjustsContentInsets = false
 
@@ -401,7 +401,7 @@ final class FilesPage: NSObject, SidePanelPage {
         deriveLines()
         chosenRel = nil; chosenResult = nil
         late.cancel()
-        opensChanged = Look.akari && newRoot.map { memory[$0] == nil } == true
+        opensChanged = Look.paper && newRoot.map { memory[$0] == nil } == true
         loadedDirs = [:]
         flatResults = nil
         stashed = []
@@ -491,7 +491,7 @@ final class FilesPage: NSObject, SidePanelPage {
         }
     }
 
-    /// Akari: folders that hold changed files start open, up to forty of them, the outer ones first. A folder that is
+    /// On paper: folders that hold changed files start open, up to forty of them, the outer ones first. A folder that is
     /// new itself opens too once its files are counted, when they are few.
     private func openChanged() {
         guard opensChanged, status.ok, flatResults == nil, rootNode?.children != nil else { return }
@@ -683,11 +683,11 @@ final class FilesPage: NSObject, SidePanelPage {
                 self.deriveStatus()
                 self.statusApplied()
             }
-            if Look.akari { self.countLines(st, root: root, done) } else { done() }
+            if Look.paper { self.countLines(st, root: root, done) } else { done() }
         }
     }
 
-    /// Akari: the lines each changed file gained and lost, in the same run as the status they belong to.
+    /// On paper: the lines each changed file gained and lost, in the same run as the status they belong to.
     private func countLines(_ st: Git.Status, root: String, _ done: @escaping @MainActor () -> Void) {
         Git.background({ FilesCount.read(root: root, status: st) }) { [weak self] counted in
             defer { done() }
@@ -782,7 +782,7 @@ final class FilesPage: NSObject, SidePanelPage {
 
     func isTouched(_ node: FileNode) -> Bool { node.isDir ? touchedDirs.contains(node.rel) : touched[node.rel] != nil }
 
-    /// Akari: what stands at the end of a row. An open folder says nothing: its files do.
+    /// On paper: what stands at the end of a row. An open folder says nothing: its files do.
     func marks(_ node: FileNode, expanded: Bool) -> FileMarks.Facts {
         var f = FileMarks.Facts(), say: [String] = []
         if node.isDir {
@@ -917,7 +917,7 @@ final class FilesPage: NSObject, SidePanelPage {
             }
             results = session?.run(q) ?? []
         }
-        if Look.akari, flatResults == nil { stashed = openFolders() }
+        if Look.paper, flatResults == nil { stashed = openFolders() }
         let before = fresh ? nil : flatResults, chosen = fresh ? nil : node(atRow: outline.selectedRow)?.rel
         let known = Dictionary((before ?? []).map { ($0.rel, $0) }, uniquingKeysWith: { a, _ in a })
         flatResults = results.map { rel in
@@ -957,7 +957,7 @@ final class FilesPage: NSObject, SidePanelPage {
         open(u)
     }
 
-    // MARK: Beside the tree (Akari, a wide panel)
+    // MARK: Beside the tree (on paper, a wide panel)
 
     private func makeBeside() -> NSView {
         let p = PreviewPage(beside: PreviewBeside(
@@ -1028,7 +1028,7 @@ final class FilesPage: NSObject, SidePanelPage {
         return true
     }
 
-    /// Akari: the outline forgets which folders were open while it lists results, so they are kept here meanwhile.
+    /// On paper: the outline forgets which folders were open while it lists results, so they are kept here meanwhile.
     private var stashed: [String] = []
     private func openFolders() -> [String] {
         loadedDirs.values.filter { $0 !== rootNode && !$0.flat && outline.isItemExpanded($0) }
@@ -1056,7 +1056,7 @@ final class FilesPage: NSObject, SidePanelPage {
     /// Saves the current root's expanded folders, selection and scroll (before the root changes).
     private func rememberTree() {
         guard let root, rootNode != nil, !rootPending else { return }
-        let expanded = Look.akari && flatResults != nil ? stashed : openFolders()
+        let expanded = Look.paper && flatResults != nil ? stashed : openFolders()
         let m = TreeMemory(expanded: Array(expanded.prefix(64)), selected: lastSelectedRel,
                            scrollY: flatResults == nil ? scroll.contentView.bounds.origin.y : 0, chosen: chosenRel)
         if let cwd, let kids = rootNode?.children, Self.known[cwd] != nil {
@@ -1071,7 +1071,7 @@ final class FilesPage: NSObject, SidePanelPage {
     /// Re-applies what `rememberTree` saved for this root, once its listing is in.
     private func restoreTree() {
         guard let root, rootNode != nil, let m = memory[root], flatResults == nil else {
-            if Look.akari, let root, let m = memory[root] { stashed = m.expanded; chosenRel = m.chosen }   // for when the search is cleared
+            if Look.paper, let root, let m = memory[root] { stashed = m.expanded; chosenRel = m.chosen }   // for when the search is cleared
             lastSelectedRel = nil
             return
         }
@@ -1272,7 +1272,7 @@ final class FilesPage: NSObject, SidePanelPage {
             e.translatesAutoresizingMaskIntoConstraints = false
             emptyHost.addSubview(e)
             NSLayoutConstraint.activate([
-                // Akari: the quiet rows stand where the real ones will.
+                // On paper: the quiet rows stand where the real ones will.
                 e.leadingAnchor.constraint(equalTo: emptyHost.leadingAnchor, constant: sheet != nil && key == "loading" ? DT.Space.s8 : 0),
                 e.trailingAnchor.constraint(equalTo: emptyHost.trailingAnchor),
                 e.topAnchor.constraint(equalTo: emptyHost.topAnchor),
@@ -1438,7 +1438,7 @@ final class FilesPage: NSObject, SidePanelPage {
     fileprivate func selectionChanged() {
         // Chosen with the arrow keys counts like chosen with a click: it is what comes back after a search.
         if flatResults == nil, let node = node(atRow: outline.selectedRow), !node.flat { lastSelectedRel = node.rel }
-        if Look.akari {
+        if Look.paper {
             // A folder leaves what is beside the tree where it is.
             guard let node = node(atRow: outline.selectedRow) else { late.cancel(); return }
             if node.isDir { late.cancel() } else if outline.isByKey { choose(node, after: Self.pause) } else { passBy(node, after: flatResults == nil ? Self.pause : Self.pause * 2) }
@@ -1461,7 +1461,7 @@ final class FilesPage: NSObject, SidePanelPage {
         guard let n = node(atRow: row), let u = url(n),
               let anchor = outline.view(atColumn: 0, row: row, makeIfNecessary: false) else { return }
         // (the row is lit for as long as its menu is open; chosen it would be lit afterwards too)
-        if !Look.akari { outline.selectRowIndexes([row], byExtendingSelection: false) }
+        if !Look.paper { outline.selectRowIndexes([row], byExtendingSelection: false) }
         var items: [MMenu.Item] = []
         let live = !n.phantom
         if !n.isDir {
@@ -1494,7 +1494,7 @@ final class FilesPage: NSObject, SidePanelPage {
         MMenu(items).present(from: anchor, of: n)
     }
 
-    /// Akari: what can be done with the folder itself, from its name or from the empty part of the tree. The file Preview
+    /// On paper: what can be done with the folder itself, from its name or from the empty part of the tree. The file Preview
     /// shows is found from here (today's header has a button for it), and Changes opens (today's branch chip).
     private func showProjectMenu() {
         guard let sheet, let root else { return }
@@ -1522,7 +1522,7 @@ final class FilesPage: NSObject, SidePanelPage {
         if let w = view.window { MToast.show("Copied path", symbol: "checkmark.circle", in: w, duration: 2) }
     }
 
-    // MARK: Bench (MOCHI_FILES_BENCH)
+    // MARK: Bench (LUAR_FILES_BENCH)
 
     private func runBench(out: String, listMs: Double, packMs: Double) {
         guard let index else { return }
@@ -1645,7 +1645,7 @@ extension FilesPage {
 }
 #endif
 
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 extension FilesPage: PanelPosable {
     func pose(open: String?, find: String?) {
         #if DEBUG
@@ -1971,7 +1971,7 @@ final class SecondClick {
 
 // MARK: - Views
 
-/// Akari: one quiet line where the tree would begin ("No file has “x” in its name.").
+/// On paper: one quiet line where the tree would begin ("No file has “x” in its name.").
 @MainActor final class FilesQuietLine: NSView {
     let words: MWords
     init(_ text: String) {
@@ -2002,7 +2002,7 @@ final class FilesOutline: NSOutlineView {
     /// The selection changes because of a key the person pressed here.
     private(set) var isByKey = false
 
-    /// Akari: rows stand this far from the edges and are never wider than `measure`; the knob has the margin.
+    /// On paper: rows stand this far from the edges and are never wider than `measure`; the knob has the margin.
     var inset: CGFloat = 0
     /// At the right, when it is another one there.
     var endInset: CGFloat? { didSet { if endInset != oldValue { needsLayout = true; tile() } } }
@@ -2045,7 +2045,7 @@ final class FileRow: MListCell {
 
     private var level = 0
 
-    // Akari: indent lines, the arrow, a folder or a page, the name (after its folder in results), then the marks.
+    // On paper: indent lines, the arrow, a folder or a page, the name (after its folder in results), then the marks.
     private lazy var fold = MFoldMark()
     private lazy var marks = FileMarks()
     private var isIgnored = false
@@ -2061,7 +2061,7 @@ final class FileRow: MListCell {
     private var isFolder = false { didSet { if isFolder != oldValue { isSelected = isChosen } } }
     override init() {
         super.init()
-        if Look.akari { NotificationCenter.default.addObserver(self, selector: #selector(keysChanged), name: KeyboardNav.didChange, object: nil) }
+        if Look.paper { NotificationCenter.default.addObserver(self, selector: #selector(keysChanged), name: KeyboardNav.didChange, object: nil) }
     }
     required init?(coder: NSCoder) { fatalError() }
     @objc private func keysChanged() { if isFolder, isChosen { isSelected = true } }
@@ -2092,21 +2092,21 @@ final class FileRow: MListCell {
 
     override func layout() {
         super.layout()
-        guard Look.akari, fold.superview === self else { return }
+        guard Look.paper, fold.superview === self else { return }
         let s = DT.Size.fold
         fold.frame = NSRect(x: DT.Space.s8 + CGFloat(indent) * DT.Space.s16, y: ((bounds.height - s) / 2).rounded(), width: s, height: s)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard Look.akari, indent > 0 else { return }
+        guard Look.paper, indent > 0 else { return }
         DT.rule.setFill()
         // one under the middle of each arrow above
         for i in 0..<indent { NSRect(x: DT.Space.s16 * CGFloat(i + 1) - DT.Space.hairline, y: 0, width: DT.Space.hairline, height: bounds.height).fill() }
     }
 
     override func accessibilityValue() -> Any? {
-        guard Look.akari else { return super.accessibilityValue() }
+        guard Look.paper else { return super.accessibilityValue() }
         return [prefix, isIgnored ? "ignored by git" : nil, marks.facts.spoken].compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -2114,7 +2114,7 @@ final class FileRow: MListCell {
         if let level { self.level = level }
         MPopover.row(self, shows: node)
         indent = node.flat ? 0 : self.level
-        if Look.akari { dress(node, page: page, expanded: expanded, turning: turning); return }
+        if Look.paper { dress(node, page: page, expanded: expanded, turning: turning); return }
         let symbol = node.isDir ? (expanded ? "chevron.down" : "chevron.right") : "doc"
         if case .symbol(let s) = leading, s == symbol {} else { leading = .symbol(symbol) }
         if title != node.name { title = node.name }

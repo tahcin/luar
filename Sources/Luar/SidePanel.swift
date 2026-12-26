@@ -77,7 +77,7 @@ enum OpenRouter {
         switch target {
         case .web(let url):
             guard SafeOpen.isLink(url) else { return }
-            MochiSettings.openWebLink(url)   // the browser chosen in Settings, default browser otherwise
+            LuarSettings.openWebLink(url)   // the browser chosen in Settings, default browser otherwise
         case .file(let url, let line):
             if let showFile { showFile(url, line) } else { SafeOpen.file(url) }
         }
@@ -193,7 +193,7 @@ final class SidePanelController: NSViewController {
         }
         sheet?.head.setPages(pages, selected: currentId)
         onTabsChange?()
-        for name in [SessionTurns.didChange, DataSpine.didChange, PanelReader.didChange, .mochiRenderedAnswersChanged] {
+        for name in [SessionTurns.didChange, DataSpine.didChange, PanelReader.didChange, .renderedAnswersChanged] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { if self?.visible == true { self?.refreshCounts() } }
             }
@@ -218,7 +218,7 @@ final class SidePanelController: NSViewController {
     private var lastArrival = Date.distantPast
     /// A page's content comes in from the side it lies on; another session's from below. The terminal never moves.
     private func arrive(_ view: NSView, dx: CGFloat = 0, dy: CGFloat = 0, over seconds: TimeInterval) {
-        guard Look.akari, visible else { return }
+        guard Look.paper, visible else { return }
         view.superview?.layoutSubtreeIfNeeded()
         MMotion.arriveFrom(view, dx: dx, dy: dy, duration: seconds)
         MMotion.appear(view, duration: seconds)
@@ -236,7 +236,7 @@ final class SidePanelController: NSViewController {
     }
 
     override func loadView() {
-        if Look.akari {
+        if Look.paper {
             let s = PanelSheet()
             sheet = s
             view = s
@@ -273,7 +273,7 @@ final class SidePanelController: NSViewController {
     /// MTabStrip takes its items at init; pages register one by one, so the strip is rebuilt (cheap: a
     /// handful of icon buttons, only at start-up).
     private func rebuildStrip() {
-        guard isViewLoaded, !Look.akari else { return }
+        guard isViewLoaded, !Look.paper else { return }
         strip.removeFromSuperview()
         strip = MTabStrip(items, selected: currentId) { [weak self] id in self?.userPicked(id) }
         strip.translatesAutoresizingMaskIntoConstraints = false
@@ -290,7 +290,7 @@ final class SidePanelController: NSViewController {
     private var bodyAtTop: NSLayoutConstraint?
 
     private func applyStripMode() {
-        guard isViewLoaded, !Look.akari, let below = bodyBelowStrip, let top = bodyAtTop else { return }
+        guard isViewLoaded, !Look.paper, let below = bodyBelowStrip, let top = bodyAtTop else { return }
         stripHost.isHidden = !embedsTabStrip
         below.isActive = embedsTabStrip
         top.isActive = !embedsTabStrip
@@ -339,7 +339,7 @@ final class SidePanelController: NSViewController {
         if let from, let to = factories.firstIndex(where: { $0.id == id }), !switching { arrive(page.view, dx: to > from ? DT.Space.s6 : -DT.Space.s6, over: DT.Motion.tip) }
         taskResults.pageShown = visible && id == "tasks"
         if focusWasInside { MFocus.backToTerminal(from: view) }
-        if Look.akari { refreshCounts() }
+        if Look.paper { refreshCounts() }
         onCurrentPageChange?(id)
         return page
     }
@@ -351,7 +351,7 @@ final class SidePanelController: NSViewController {
         // Hidden while the keyboard was inside: the terminal takes it (finding 8).
         if !v, visible { MFocus.leaving(view) }
         visible = v
-        if Look.akari { PanelReader.shared.show(v ? context.session : nil); refreshCounts() }
+        if Look.paper { PanelReader.shared.show(v ? context.session : nil); refreshCounts() }
         if v, currentId == nil { show(rememberedPage(for: context.tabId)) }
         currentId.flatMap { built[$0] }?.setVisible(v)
         taskResults.pageShown = v && currentId == "tasks"
@@ -387,13 +387,13 @@ final class SidePanelController: NSViewController {
         switching = switched
         defer { switching = false }
         context = c
-        if Look.akari { if visible { PanelReader.shared.show(c.session) }; refreshCounts() }
+        if Look.paper { if visible { PanelReader.shared.show(c.session) }; refreshCounts() }
         taskResults.observe(c)
         if switched, let tab = c.tabId {
             // Per-session memory (spec 9b.2): this session's tab and width, else the last ones used.
             if visible || currentId != nil { show(rememberedPage(for: tab)) }
             widthTab = tab
-            if !Look.akari, let w = memory.width(for: tab), abs(w - view.frame.width) > 0.5 { onWantsWidth?(w) }
+            if !Look.paper, let w = memory.width(for: tab), abs(w - view.frame.width) > 0.5 { onWantsWidth?(w) }
         }
         // Only the shown page hears about it; others catch up when shown.
         let page = currentId.flatMap { built[$0] }
@@ -440,7 +440,7 @@ final class SidePanelController: NSViewController {
     func willSwitch(to tab: UUID) -> CGFloat? {
         widthTab = tab
         // The new look has one width for all sessions, kept by the window.
-        if Look.akari { return nil }
+        if Look.paper { return nil }
         guard let w = memory.width(for: tab), abs(w - view.frame.width) > 0.5 else { return nil }
         return w
     }
@@ -455,14 +455,14 @@ final class SidePanelController: NSViewController {
     override func viewDidLayout() {
         super.viewDidLayout()
         let w = view.frame.width
-        guard !Look.akari, visible, !view.isHidden, !widthIsCapped, w >= DT.Size.row * 4, let tab = widthTab ?? context.tabId else { return }
+        guard !Look.paper, visible, !view.isHidden, !widthIsCapped, w >= DT.Size.row * 4, let tab = widthTab ?? context.tabId else { return }
         memory.set(width: w, for: tab)
     }
 
     // MARK: Tasks badge
 
     private func refreshTasksBadge() {
-        if Look.akari { refreshCounts() } else { strip.setBadge(taskResults.badgeColor, for: "tasks") }
+        if Look.paper { refreshCounts() } else { strip.setBadge(taskResults.badgeColor, for: "tasks") }
         onTabsChange?()
     }
 }
@@ -503,7 +503,7 @@ private final class SidePanelMemory {
         }
     }
 
-    private static let writer = DispatchQueue(label: "mochi.sidepanel.memory", qos: .utility)
+    private static let writer = DispatchQueue(label: "luar.sidepanel.memory", qos: .utility)
 
     private func save() {
         saveQueued = false

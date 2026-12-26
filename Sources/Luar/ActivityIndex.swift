@@ -2,7 +2,7 @@ import AppKit
 import SQLite3
 
 // The Activity index (spec 9a R13): daily rollups of all Claude Code use, across every account, kept in
-// SQLite (system library) at ~/Library/Application Support/Mochi/activity.sqlite (or $MOCHI_ACTIVITY_DB).
+// SQLite (system library) at ~/Library/Application Support/Luar/activity.sqlite (or $LUAR_ACTIVITY_DB).
 //
 // Sources, per account (~/.claude and ~/.claude-accounts/*):
 // - Transcripts, projects/<encoded cwd>/<session>.jsonl and <session>/subagents/agent-*.jsonl. Lines used:
@@ -148,11 +148,11 @@ final class ActivityIndex: @unchecked Sendable {
     static let shared = ActivityIndex()
     /// Posted on the main queue after every pass (userInfo["changed"]: Bool) and every few seconds during a
     /// big build (changed = true).
-    static let didChange = Notification.Name("MochiActivityIndexDidChange")
+    static let didChange = Notification.Name("LuarActivityIndexDidChange")
     private static let schemaVersion: Int32 = 4
 
     let dbURL: URL
-    private let queue = DispatchQueue(label: "mochi.activity.index", qos: .utility)
+    private let queue = DispatchQueue(label: "luar.activity.index", qos: .utility)
     private var db: OpaquePointer?            // writer, on `queue` only
     private var reader: OpaquePointer?        // readers, under readLock
     let readLock = NSLock()
@@ -189,10 +189,10 @@ final class ActivityIndex: @unchecked Sendable {
     private var interest = 0
     private var lastProgressPost = Date.distantPast
 
-    private let log = ProcessInfo.processInfo.environment["MOCHI_ACTIVITY_LOG"] != nil
+    private let log = ProcessInfo.processInfo.environment["LUAR_ACTIVITY_LOG"] != nil
 
     init() {
-        if let p = ProcessInfo.processInfo.environment["MOCHI_ACTIVITY_DB"], !p.isEmpty {
+        if let p = ProcessInfo.processInfo.environment["LUAR_ACTIVITY_DB"], !p.isEmpty {
             dbURL = URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
         } else {
             dbURL = Paths.support.appendingPathComponent("activity.sqlite")
@@ -202,9 +202,9 @@ final class ActivityIndex: @unchecked Sendable {
     init(db: URL, accounts: @escaping () -> [Account]) { dbURL = db; whose = accounts }
     private var whose: () -> [Account] = { AccountDiscovery.discover() }
 
-    /// Only the installed app indexes and prunes, or a test given a scratch index to measure it (MOCHI_ACTIVITY_DB).
+    /// Only the installed app indexes and prunes, or a test given a scratch index to measure it (LUAR_ACTIVITY_DB).
     /// The preview shows a copy (Paths.support), other test copies what their own folder has.
-    static let runsHere = AppCopy.isInstalled || ProcessInfo.processInfo.environment["MOCHI_ACTIVITY_DB"] != nil
+    static let runsHere = AppCopy.isInstalled || ProcessInfo.processInfo.environment["LUAR_ACTIVITY_DB"] != nil
 
     // MARK: - Lifecycle (main thread)
 
@@ -1531,7 +1531,7 @@ final class ActivityIndex: @unchecked Sendable {
     }
 }
 
-/// Unbuffered log line on stderr (MOCHI_ACTIVITY_LOG=1).
+/// Unbuffered log line on stderr (LUAR_ACTIVITY_LOG=1).
 func activityLog(_ items: Any...) {
     FileHandle.standardError.write((items.map { "\($0)" }.joined(separator: " ") + "\n").data(using: .utf8)!)
 }
@@ -1545,7 +1545,7 @@ final class SQLStmt {
 
     init(_ db: OpaquePointer, _ sql: String) {
         if sqlite3_prepare_v2(db, sql, -1, &s, nil) != SQLITE_OK {
-            if ProcessInfo.processInfo.environment["MOCHI_ACTIVITY_LOG"] != nil {
+            if ProcessInfo.processInfo.environment["LUAR_ACTIVITY_LOG"] != nil {
                 activityLog("activity sqlite prepare:", String(cString: sqlite3_errmsg(db)), sql.prefix(120))
             }
             s = nil
@@ -1587,7 +1587,7 @@ final class SQLStmt {
     }
 }
 
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 extension ActivityIndex {
     /// One pass, here and now.
     func passForChecks() { queue.sync { _ = pass(only: nil) } }

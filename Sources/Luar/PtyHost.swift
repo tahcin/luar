@@ -7,9 +7,9 @@ import Darwin
 /// Pure functions and syscalls only; SwiftTermCore does the actual forkpty through SwiftTerm.
 enum PtyHost {
     /// SwiftTerm's forkpty child execs without closing anything, so every shell (and Claude, and the
-    /// tools Claude runs) would inherit Mochi's open files: watched folders, Metal caches, sockets.
+    /// tools Claude runs) would inherit Luar's open files: watched folders, Metal caches, sockets.
     /// Marking them all close-on-exec just before a spawn makes the child's execve drop them.
-    /// Mochi itself never execs, so the flag costs it nothing.
+    /// Luar itself never execs, so the flag costs it nothing.
     static func markDescriptorsCloseOnExec() {
         let pid = getpid()
         let size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
@@ -43,13 +43,16 @@ enum PtyHost {
 
     static let shell = "/bin/zsh"
 
+    /// What a session finds the id of its tab in.
+    static let sessionVariables = ["LUAR_SESSION_ID"] + OldNames.sessionVariables
+
     static func spawn(for launch: Launch) -> Spawn {
         if launch.sessionId == Spares.marker { return spareSpawn(configDir: launch.configDir) }
-        // Shell integration (ShellIntegration.swift): ZDOTDIR points at Mochi's bootstrap, which puts
+        // Shell integration (ShellIntegration.swift): ZDOTDIR points at Luar's bootstrap, which puts
         // the user's own ZDOTDIR back before any of their files run.
         let zdotdir = ShellIntegration.prepareZsh()
         var vars = environment(configDir: launch.configDir)
-        if let id = launch.sessionId { vars["MOCHI_SESSION_ID"] = id }
+        if let id = launch.sessionId { for name in sessionVariables { vars[name] = id } }
         if let zdotdir { vars["ZDOTDIR"] = zdotdir }
         let env = vars
             .sorted { $0.key < $1.key }
@@ -75,13 +78,13 @@ enum PtyHost {
     /// the person's choice (the first run, and Settings › General). `--settings` holds the status line that tells
     /// the app what is used of the plan, and the theme that follows the window (StatusLine.swift).
     static func claudeCommand(resume: String?, configDir: String? = nil) -> String {
-        var parts = [ClaudeCode.word] + StatusLine.arguments(config: configDir).map(shellQuote) + MochiSettings.permissionFlags
+        var parts = [ClaudeCode.word] + StatusLine.arguments(config: configDir).map(shellQuote) + LuarSettings.permissionFlags
         if let resume, !resume.isEmpty { parts += ["--resume", shellQuote(resume)] }
         parts += extraClaudeArgs.map(shellQuote)
         return parts.joined(separator: " ")
     }
 
-    /// A clean, launchd-like base environment. Deliberately NOT Mochi's own environment (which can
+    /// A clean, launchd-like base environment. Deliberately NOT Luar's own environment (which can
     /// carry CLAUDECODE, Xcode or debugger variables, a stale PATH); `zsh -il` builds the rest from the
     /// user's dotfiles, exactly like a new Terminal tab.
     static func environment(configDir: String?) -> [String: String] {
@@ -101,13 +104,13 @@ enum PtyHost {
             "TMPDIR": tmp,
             "TERM": "xterm-256color",
             "COLORTERM": "truecolor",
-            // Claude Code's hyperlink detection doesn't know Mochi; OSC 8 links need this.
+            // Claude Code's hyperlink detection doesn't know Luar; OSC 8 links need this.
             "FORCE_HYPERLINK": "1",
-            "TERM_PROGRAM": "Mochi",
+            "TERM_PROGRAM": "Luar",
             "TERM_PROGRAM_VERSION": bundleVersion,
-            // Spec 9c.4 I2: Claude Code doesn't know Mochi, so it only draws its inline images
-            // (pasted screenshots, image files it shows) when forced. Mochi takes them as kitty
-            // `t=f` files (SwiftTermCore.kittyGraphics). Set in every Mochi pty, so a `claude`
+            // Spec 9c.4 I2: Claude Code doesn't know Luar, so it only draws its inline images
+            // (pasted screenshots, image files it shows) when forced. Luar takes them as kitty
+            // `t=f` files (SwiftTermCore.kittyGraphics). Set in every Luar pty, so a `claude`
             // started from a shell tab or a spare shows them too; nothing else reads it.
             "CLAUDE_CODE_FORCE_TERMINAL_IMAGES": "1",
         ]
@@ -158,16 +161,36 @@ enum PtyHost {
         size = procs.count * stride
         guard sysctl(&mib, 4, &procs, &size, nil, 0) == 0 else { return [] }
         let n = size / stride
-        return procs.prefix(n).map { kp in
-            var c = kp.kp_proc.p_comm
-            let comm = withUnsafeBytes(of: &c) { raw -> String in
-                let bytes = raw.prefix { $0 != 0 }
-                return String(decoding: bytes, as: UTF8.self)
-            }
-            let st = kp.kp_proc.p_un.__p_starttime
-            return Proc(pid: kp.kp_proc.p_pid, ppid: kp.kp_eproc.e_ppid, pgid: kp.kp_eproc.e_pgid,
-                        comm: comm, startTime: Double(st.tv_sec) + Double(st.tv_usec) / 1e6)
+        return procs.prefix(n).map(proc)
+    }
+
+    private static func proc(_ kp: kinfo_proc) -> Proc {
+        var c = kp.kp_proc.p_comm
+        let comm = withUnsafeBytes(of: &c) { raw -> String in
+            let bytes = raw.prefix { $0 != 0 }
+            return String(decoding: bytes, as: UTF8.self)
         }
+        let st = kp.kp_proc.p_un.__p_starttime
+        return Proc(pid: kp.kp_proc.p_pid, ppid: kp.kp_eproc.e_ppid, pgid: kp.kp_eproc.e_pgid,
+                    comm: comm, startTime: Double(st.tv_sec) + Double(st.tv_usec) / 1e6)
+    }
+
+    /// Everybody in a process group, whoever they run as (`sudo vim`).
+    static func members(ofGroup group: pid_t) -> [Proc] {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PGRP, group]
+        let stride = MemoryLayout<kinfo_proc>.stride
+        var size = 0
+        guard group > 0, sysctl(&mib, 4, nil, &size, nil, 0) == 0, size > 0 else { return [] }
+        var procs = [kinfo_proc](repeating: kinfo_proc(), count: size / stride + 8)
+        size = procs.count * stride
+        guard sysctl(&mib, 4, &procs, &size, nil, 0) == 0 else { return [] }
+        return procs.prefix(size / stride).filter { Int32($0.kp_proc.p_stat) != SZOMB }.map(proc)
+    }
+
+    /// A shell somebody types into, not one that runs a script or a `-c` line. One that can't be asked is none.
+    static func isForAPerson(_ pid: pid_t) -> Bool {
+        guard let argv = arguments(pid) else { return false }
+        return argv.dropFirst().allSatisfy { a in a.hasPrefix("--") || (a.hasPrefix("-") || a.hasPrefix("+")) && !a.contains("c") }
     }
 
     /// Descendants of `root`, breadth first, with their depth (children = 1).
@@ -350,19 +373,19 @@ enum PtyHost {
 /// started in HOME with the account's clean environment (the same one `spawn(for:)` builds): zsh runs
 /// .zshenv, .zprofile, .zshrc and .zlogin, then waits, silently, for one line on its own tty. A Claude
 /// launch takes it and types the activation line (`activationLine`): `cd` to the project, export
-/// MOCHI_SESSION_ID, `command claude …`, then `exec zsh -il`, exactly the command a cold launch passes to
-/// `-c`. `read -s` turns the tty's echo off while it waits, which is also how Mochi tells that the spare
+/// LUAR_SESSION_ID, `command claude …`, then `exec zsh -il`, exactly the command a cold launch passes to
+/// `-c`. `read -s` turns the tty's echo off while it waits, which is also how Luar tells that the spare
 /// is ready (`isWaiting`): a spare still in its dotfiles is never used, so nothing is ever echoed.
 ///
 /// Budget (9b.6): one spare in total, kept for the account of the last Claude start (the default account
-/// at launch); another account gets its spare only after it is used. It is (re)made only once Mochi's own
-/// input (InputActivity: keys, clicks, scrolls in Mochi) has been quiet for a moment, never while typing
-/// in Mochi, and its dotfiles run at background priority. A zsh waiting in `read` costs ~2-3 MB and no CPU.
+/// at launch); another account gets its spare only after it is used. It is (re)made only once Luar's own
+/// input (InputActivity: keys, clicks, scrolls in Luar) has been quiet for a moment, never while typing
+/// in Luar, and its dotfiles run at background priority. A zsh waiting in `read` costs ~2-3 MB and no CPU.
 /// `PtyHost.Spares.enabled = false` turns it off.
 ///
 /// It has no expiry: a shell is as good as its startup files, however long ago it read them. It is thrown away
-/// when one of those changed since (`ShellSetup`) or Mochi would start it with another environment today; both are
-/// checked when it is taken and when Mochi comes to the front, so a waiting spare costs no timer. (Until
+/// when one of those changed since (`ShellSetup`) or Luar would start it with another environment today; both are
+/// checked when it is taken and when Luar comes to the front, so a waiting spare costs no timer. (Until
 /// 2026-12-25 it was replaced every 20 minutes and refused when older, which made every start after a break
 /// cold.)
 extension PtyHost.SpareCore {
@@ -397,7 +420,7 @@ extension PtyHost {
         // lines anyway; this makes it hold whatever the user's options are.) The shell left behind after
         // Claude is a fresh `exec zsh -il` with the user's normal history.
         // `rehash` after the wait: a command installed, moved or updated meanwhile is found where it is now.
-        let script = #"builtin fc -p; IFS= builtin read -rs __mochi_line || builtin exit 0; builtin unset IFS; builtin rehash; builtin eval "$__mochi_line""#
+        let script = #"builtin fc -p; IFS= builtin read -rs __luar_line || builtin exit 0; builtin unset IFS; builtin rehash; builtin eval "$__luar_line""#
         return Spawn(executable: shell, args: ["-il", "-c", script], execName: "-zsh", environment: env, cwd: NSHomeDirectory())
     }
 
@@ -409,7 +432,7 @@ extension PtyHost {
         guard case .claude(let resume) = launch.kind else { return nil }
         // (A folder that is gone: the spare stays where it is, in HOME.)
         var parts = ["builtin cd -- \(shellQuote((launch.cwd as NSString).expandingTildeInPath)) 2>/dev/null"]
-        if let id = launch.sessionId, id != Spares.marker { parts.append("builtin export MOCHI_SESSION_ID=\(shellQuote(id))") }
+        if let id = launch.sessionId, id != Spares.marker { parts.append("builtin export " + sessionVariables.map { "\($0)=\(shellQuote(id))" }.joined(separator: " ")) }
         let zdotdir = ShellIntegration.prepareZsh()
         let relaunch = (zdotdir.map { "ZDOTDIR=\(shellQuote($0)) " } ?? "") + "exec \(shell) -il"
         parts.append((claudeCommandOverride ?? claudeCommand(resume: resume, configDir: launch.configDir)) + "; " + relaunch)
@@ -433,14 +456,14 @@ extension PtyHost {
         /// Off switch (tests, or if a user's setup misbehaves with it). Read at every take and refill.
         nonisolated(unsafe) static var enabled = true
         /// `Launch.sessionId` of a spare: `spawn(for:)` turns such a launch into `spareSpawn`.
-        nonisolated static let marker = "mochi-spare"
+        nonisolated static let marker = "luar-spare"
         /// What `ShellSetup` can't see: a dotfile that runs a program for its values (a token, `brew shellenv`).
-        /// So a spare from before a night away is replaced when Mochi next comes to the front; it stays
+        /// So a spare from before a night away is replaced when Luar next comes to the front; it stays
         /// usable until its successor waits.
         static let refreshAge: TimeInterval = 12 * 3600
-        /// Mochi's input must have been quiet this long before a spare is made (9b.6: never while typing).
+        /// Luar's input must have been quiet this long before a spare is made (9b.6: never while typing).
         ///
-        /// r4 speed: Mochi's own input, not the whole Mac's. Gated on system-wide idle (1.5 s with no key,
+        /// r4 speed: Luar's own input, not the whole Mac's. Gated on system-wide idle (1.5 s with no key,
         /// click or scroll anywhere), the spare was often missing on a Mac in use: typing in another app,
         /// or just moving between apps, held it back, and the next Claude start forked a cold zsh (start →
         /// shell ready swung between ~30 and ~110 ms). Typing elsewhere can't be slowed by it: the spare's
@@ -544,7 +567,7 @@ extension PtyHost {
 
         private static func environment(configDir: String?) -> [String] { PtyHost.spareSpawn(configDir: configDir).environment }
 
-        /// Mochi came to the front, perhaps after an edit in another app or a night away: a spare that no longer
+        /// Luar came to the front, perhaps after an edit in another app or a night away: a spare that no longer
         /// stands is replaced now, before anyone asks for it. Reads off the main thread.
         private func checkOnReturn() {
             guard Self.enabled, wanted != nil, let s = spare else { return }
@@ -594,8 +617,8 @@ extension PtyHost {
 
         private func refill() {
             guard Self.enabled, let wanted, !reading, !isStocked else { return }
-            // Never while the user is typing or scrolling in Mochi (9b.6).
-            let idle = Self.forceIdle ? Self.quietInput : Self.secondsSinceMochiInput()
+            // Never while the user is typing or scrolling in Luar (9b.6).
+            let idle = Self.forceIdle ? Self.quietInput : Self.secondsSinceInput()
             guard idle >= Self.quietInput else { scheduleRefill(after: Self.quietInput - idle + 0.1); return }
             // Before the first tab the owner can't make one: nothing is read for it, this asks again later.
             guard isReady() else { scheduleRefill(after: 5); return }
@@ -640,7 +663,7 @@ extension PtyHost {
             successor = nil
         }
 
-        /// r4: once the spare waits in its `read` (dotfiles done), its renderer is built while Mochi's
+        /// r4: once the spare waits in its `read` (dotfiles done), its renderer is built while Luar's
         /// input is quiet, so the start that adopts it attaches warm. Looked at every 0.25 s for up to
         /// `tries` times (dotfiles still running, the window hidden, Metal still compiling); one attempt
         /// per turn.
@@ -649,7 +672,7 @@ extension PtyHost {
                 MainActor.assumeIsolated {
                     guard let self, let core, self.holds(core), tries > 0, Self.enabled else { return }
                     self.promote(core)
-                    if Self.forceIdle || Self.secondsSinceMochiInput() >= 0.5, core.prewarmRenderer() { return }
+                    if Self.forceIdle || Self.secondsSinceInput() >= 0.5, core.prewarmRenderer() { return }
                     self.warmRenderer(of: core, tries: tries - 1)
                 }
             }
@@ -668,8 +691,8 @@ extension PtyHost {
             }
         }
 
-        /// Seconds since the last key, click or scroll in Mochi (InputActivity).
-        static func secondsSinceMochiInput() -> TimeInterval {
+        /// Seconds since the last key, click or scroll in Luar (InputActivity).
+        static func secondsSinceInput() -> TimeInterval {
             CACurrentMediaTime() - InputActivity.lastAt
         }
     }

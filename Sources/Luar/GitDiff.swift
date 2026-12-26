@@ -311,7 +311,7 @@ final class DiffPage: NSObject, SidePanelPage {
 
     private var claudeWorking: Bool { context.session.map { $0.isClaude && $0.status == .working } ?? false }
 
-    /// Nothing of a turn is running: its end can be noted if Mochi missed it.
+    /// Nothing of a turn is running: its end can be noted if Luar missed it.
     private var claudeIdle: Bool {
         guard let s = context.session, s.isClaude else { return true }
         return s.status == .idle || s.status == .exited || (s.status == .waiting && !s.blockedMidTurn)

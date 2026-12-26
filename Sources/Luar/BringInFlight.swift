@@ -8,7 +8,7 @@ import AppKit
 
 @MainActor final class BringFlight: LayerCanvas, MStacked {
     var level: OverlayLevel { .toasts }
-    /// `MOCHI_SLOW=8` plays it slowly.
+    /// `LUAR_SLOW=8` plays it slowly.
     static var slow: Double { OnbClock.slow }
     static var hang: Double { 0.48 * slow }
     /// 22 apart, and all of them within 170.

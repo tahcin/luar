@@ -24,7 +24,7 @@ extension DT {
 
     /// The terminal's face: SF Mono, or the family chosen in Settings while it is installed.
     static func terminalFont(_ size: CGFloat = terminalFontSize) -> NSFont {
-        guard let family = MochiSettings.terminalFontFamily,
+        guard let family = LuarSettings.terminalFontFamily,
               let f = NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: size), f.familyName == family else { return mono(size) }
         return f
     }

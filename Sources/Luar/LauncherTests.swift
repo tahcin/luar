@@ -9,8 +9,8 @@ import SwiftTerm
 final class DemoLauncherData: LauncherData {
     static let base = Paths.home.appendingPathComponent("Desktop/Projects").path
     let accounts: [Account] = [
-        Account(index: 1, name: "nora", dir: URL(fileURLWithPath: "/tmp/mochi-demo/nora"), isPrimary: true),
-        Account(index: 2, name: "claude", dir: URL(fileURLWithPath: "/tmp/mochi-demo/claude"), isPrimary: false),
+        Account(index: 1, name: "nora", dir: URL(fileURLWithPath: "/tmp/luar-demo/nora"), isPrimary: true),
+        Account(index: 2, name: "claude", dir: URL(fileURLWithPath: "/tmp/luar-demo/claude"), isPrimary: false),
     ]
     private var last: [String: String] = [:]
     let t1 = UUID(), t4 = UUID()
@@ -35,7 +35,7 @@ final class DemoLauncherData: LauncherData {
             LauncherSession(id: t1, name: "Spring talk deck", cwd: Self.base + "/workshops", account: nora, status: .working, isShell: false, startedAt: Date(timeIntervalSinceNow: -12 * 60)),
             LauncherSession(id: UUID(), name: "Garden opening video", cwd: Self.base + "/workshops", account: claude, status: .waiting, isShell: false, startedAt: Date(timeIntervalSinceNow: -47 * 60)),
             LauncherSession(id: UUID(), name: "Wheel physics drift", cwd: Self.base + "/roadside", account: nora, status: .working, isShell: false, startedAt: Date(timeIntervalSinceNow: -125 * 60)),
-            LauncherSession(id: t4, name: "Mochi stable signing", cwd: Self.base + "/claudes", account: claude, status: .idle, isShell: false, startedAt: Date(timeIntervalSinceNow: -3 * 60)),
+            LauncherSession(id: t4, name: "Luar stable signing", cwd: Self.base + "/claudes", account: claude, status: .idle, isShell: false, startedAt: Date(timeIntervalSinceNow: -3 * 60)),
         ]
     }
 
@@ -50,15 +50,15 @@ final class DemoLauncherData: LauncherData {
                         firstPrompt: prompt, title: title, lastPrompt: nil, isLive: live)
         }
         return [
-            s("live-1", claude, 0.1, "Mochi stable signing", "Sign the app with a self-signed Mochi Local certificate so FDA survives rebuilds", live: true),
+            s("live-1", claude, 0.1, "Luar stable signing", "Sign the app with a self-signed certificate so FDA survives rebuilds", live: true),
             s("a2", nora, 3, "Terminal window M1", "Build the M1 window: sidebar with tabs, header bar, one terminal card"),
-            s("a3", claude, 7, "SessionStore live join", "Join Mochi ptys with sessions/<pid>.json by pid and watch the folder"),
+            s("a3", claude, 7, "SessionStore live join", "Join Luar ptys with sessions/<pid>.json by pid and watch the folder"),
             s("a4", nora, 26, nil, "why does the menu bar icon flicker when usage refreshes?"),
             s("a5", nora, 50, "Usage backoff on 429", "The usage endpoint keeps returning 429, add backoff per account"),
             s("a6", claude, 75, "Keep-awake lid closed", "Make keep-awake work with the lid closed on battery"),
             s("a7", nora, 24 * 6, nil, "Add a laptop mascot that sleeps when no session is busy"),
             s("a8", claude, 24 * 12, "Token scan cache", "Cache the token scan by path, size and mtime"),
-            s("a9", nora, 24 * 20, nil, "rename the app from Claudes to Mochi everywhere"),
+            s("a9", nora, 24 * 20, nil, "rename the app from Claudes to Luar everywhere"),
         ]
     }
 
@@ -100,18 +100,18 @@ final class DemoLauncherData: LauncherData {
 @MainActor
 final class SyntheticLauncherData: LauncherData {
     let accounts: [Account] = (1...3).map { Account(index: $0, name: ["nora", "claude", "work"][$0 - 1],
-                                                    dir: URL(fileURLWithPath: "/tmp/mochi-synth/\($0)"), isPrimary: $0 == 1) }
+                                                    dir: URL(fileURLWithPath: "/tmp/luar-synth/\($0)"), isPrimary: $0 == 1) }
     let projects: [String]
     let recent: [PastSession]
     let liveSessions: [LauncherSession]
 
     init(projects n: Int, past m: Int) {
-        let words = ["alpha", "roadside", "mochi", "signal", "post", "deck", "video", "wheel", "physics", "usage", "token",
+        let words = ["alpha", "roadside", "luar", "signal", "post", "deck", "video", "wheel", "physics", "usage", "token",
                      "cache", "launcher", "sidebar", "agent", "chrome", "notes", "budget", "travel", "podcast"]
         projects = (0..<n).map { i in "/Users/demo/code/\(words[i % words.count])-\(words[(i * 7) % words.count])-\(i)" }
         let now = Date()
         var acc: [Account] = []
-        for i in 1...3 { acc.append(Account(index: i, name: "a\(i)", dir: URL(fileURLWithPath: "/tmp/mochi-synth/\(i)"), isPrimary: i == 1)) }
+        for i in 1...3 { acc.append(Account(index: i, name: "a\(i)", dir: URL(fileURLWithPath: "/tmp/luar-synth/\(i)"), isPrimary: i == 1)) }
         recent = (0..<m).map { i in
             let prompt = (0..<24).map { words[($0 * 3 + i) % words.count] }.joined(separator: " ")
             return PastSession(sessionId: "s\(i)", account: acc[i % 3], path: "/tmp/synth/s\(i).jsonl", cwd: "/Users/demo/code/\(words[i % words.count])-\(words[(i * 7) % words.count])-\(i % n)",
@@ -137,7 +137,7 @@ final class SyntheticLauncherData: LauncherData {
 /// A stand-in window behind the launcher for screenshots: sidebar, header and terminal card blocks.
 /// The G4/G7 self-test's data: given folders as projects, one account, nothing else.
 final class ScratchLauncherData: LauncherData {
-    let accounts = [Account(index: 1, name: "nora", dir: URL(fileURLWithPath: "/tmp/mochi-demo/nora"), isPrimary: true)]
+    let accounts = [Account(index: 1, name: "nora", dir: URL(fileURLWithPath: "/tmp/luar-demo/nora"), isPrimary: true)]
     let projects: [String]
     init(projects: [String]) { self.projects = projects }
     func fiveHour(_ account: Account) -> Limit? { nil }
@@ -182,8 +182,8 @@ private final class LauncherBackdrop: NSView {
 @MainActor
 enum LauncherPreview {
     static func render(to path: String, dark: Bool) {
-        #if !MOCHI_LEAN
-        if Look.akari, !CommandLine.arguments.contains("--today") { PaletteSheet.run(to: path, CommandLine.arguments) }
+        #if !LUAR_LEAN
+        if Look.paper, !CommandLine.arguments.contains("--today") { PaletteSheet.run(to: path, CommandLine.arguments) }
         #endif
         if CommandLine.arguments.contains("--selftest") { exit(selfTest() ? 0 : 1) }
         let size = NSSize(width: 1280, height: 800)
@@ -242,10 +242,10 @@ extension LauncherToday {
 }
 
 // MARK: - Self-test (`--component-png launcher <path> --selftest`): drives the keyboard model headless
-// Compiled out of the shipped build (MOCHI_LEAN, set by build.sh; V15 footprint).
-#if MOCHI_LEAN
+// Compiled out of the shipped build (LUAR_LEAN, set by the release build; V15 footprint).
+#if LUAR_LEAN
 extension LauncherPreview {
-    static func selfTest() -> Bool { print("FAIL the launcher self-test isn't in this build (MOCHI_LEAN): run it from a dev build"); return false }
+    static func selfTest() -> Bool { print("FAIL the launcher self-test isn't in this build (LUAR_LEAN): run it from a dev build"); return false }
 }
 #else
 
@@ -295,7 +295,7 @@ extension LauncherPreview {
         check(p.accountIdx == 1, "default account = last used (claude)")
         check(p.items.contains { $0 == .header("Recent sessions", count: nil) }, "recent sessions section from cache")
         check(LauncherRecents.isScratch("/tmp") && LauncherRecents.isScratch("/private/tmp/qa-1/x")
-              && LauncherRecents.isScratch(NSTemporaryDirectory() + "mochi-test-x") && !LauncherRecents.isScratch("/tmpx")
+              && LauncherRecents.isScratch(NSTemporaryDirectory() + "luar-test-x") && !LauncherRecents.isScratch("/tmpx")
               && !LauncherRecents.isScratch(Paths.home.path + "/tmp"), "scratch folders hidden from projects and recents")
         cmd(#selector(NSResponder.insertNewline(_:)))
         check(started?.0 == "claude" && started?.1 == base + "/lagoon", "enter starts lagoon on claude")
@@ -369,7 +369,7 @@ extension LauncherPreview {
 
         // Pre-wake hook (V8).
         highlighted = []
-        type("mochi stable")
+        type("luar stable")
         check(highlighted.last == data.t4, "highlighting a live session fires onHighlightSession")
         let before = highlighted.count
         content.sync()
@@ -451,9 +451,9 @@ extension LauncherPreview {
         NewProject.selfTest(check)
 
         // G4 / G7: on throwaway repositories only, made under the directory this names.
-        if let dir = ProcessInfo.processInfo.environment["MOCHI_G47_SCRATCH"], !dir.isEmpty {
+        if let dir = ProcessInfo.processInfo.environment["LUAR_G47_SCRATCH"], !dir.isEmpty {
             ok = worktreeSelfTest(check, scratch: dir) && ok
-            if ProcessInfo.processInfo.environment["MOCHI_G47_ONLY"] == "1" { return ok }
+            if ProcessInfo.processInfo.environment["LUAR_G47_ONLY"] == "1" { return ok }
         }
         ok = timings(check) && ok
         ok = prewarm(check) && ok
@@ -476,13 +476,13 @@ extension LauncherPreview {
         }
         setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1)
         setenv("GIT_CONFIG_NOSYSTEM", "1", 1)
-        for (k, v) in ["GIT_AUTHOR_NAME": "Mochi Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
-                       "GIT_COMMITTER_NAME": "Mochi Test", "GIT_COMMITTER_EMAIL": "test@example.invalid"] { setenv(k, v, 1) }
+        for (k, v) in ["GIT_AUTHOR_NAME": "Luar Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                       "GIT_COMMITTER_NAME": "Luar Test", "GIT_COMMITTER_EMAIL": "test@example.invalid"] { setenv(k, v, 1) }
         let fm = FileManager.default
         let root = GitWorktree.clean(scratch) + "/g47-selftest-\(getpid())"
         try? fm.removeItem(atPath: root)
         try? fm.createDirectory(atPath: root, withIntermediateDirectories: true)
-        setenv("MOCHI_WORKTREES_FILE", root + "/worktrees.json", 1)
+        setenv("LUAR_WORKTREES_FILE", root + "/worktrees.json", 1)
         GitWorktree.resetForTests()
         @discardableResult func sh(_ cmd: String, in dir: String) -> (Int32, String) {
             let p = Process()
@@ -505,28 +505,28 @@ extension LauncherPreview {
 
         // Create: a sibling folder, the branch, the registry; a subfolder carries over.
         var made: Result<GitWorktree.Created, GitWorktree.WorktreeError>?
-        GitWorktree.create(from: app + "/web", branch: "mochi/test-one", autoSuffix: false) { made = $0 }
+        GitWorktree.create(from: app + "/web", branch: "luar/test-one", autoSuffix: false) { made = $0 }
         _ = spin(until: { made != nil }, timeout: 30)
         guard case .success(let one)? = made else { expect(false, "create a worktree (\(String(describing: made)))"); return false }
-        expect(one.path == root + "/app-worktrees/mochi-test-one", "worktree path is a sibling of the repo: \(one.path)")
+        expect(one.path == root + "/app-worktrees/luar-test-one", "worktree path is a sibling of the repo: \(one.path)")
         expect(one.cwd == one.path + "/web", "the session starts in the worktree's copy of the chosen subfolder")
         expect(fm.fileExists(atPath: one.path + "/a.txt"), "worktree checked out")
-        expect(!sh("git branch --list mochi/test-one", in: app).1.isEmpty, "branch created")
-        expect(GitWorktree.info(forCwd: one.cwd)?.mochi == true, "registered as Mochi's")
+        expect(!sh("git branch --list luar/test-one", in: app).1.isEmpty, "branch created")
+        expect(GitWorktree.info(forCwd: one.cwd)?.ours == true, "registered as Luar's")
         expect(GitWorktree.projectKey(for: one.cwd) == app + "/web", "a worktree session groups under the repo's folder")
-        expect(GitWorktree.readWorktree(containing: one.cwd)?.repo == app && GitWorktree.readWorktree(containing: one.cwd)?.branch == "mochi/test-one",
+        expect(GitWorktree.readWorktree(containing: one.cwd)?.repo == app && GitWorktree.readWorktree(containing: one.cwd)?.branch == "luar/test-one",
                "a worktree is recognised from its .git file")
-        expect(((try? String(contentsOfFile: root + "/worktrees.json", encoding: .utf8)) ?? "").contains("mochi-test-one")
-               || spin(until: { ((try? String(contentsOfFile: root + "/worktrees.json", encoding: .utf8)) ?? "").contains("mochi-test-one") }, timeout: 2),
+        expect(((try? String(contentsOfFile: root + "/worktrees.json", encoding: .utf8)) ?? "").contains("luar-test-one")
+               || spin(until: { ((try? String(contentsOfFile: root + "/worktrees.json", encoding: .utf8)) ?? "").contains("luar-test-one") }, timeout: 2),
                "registry saved")
 
         // Names: a taken prefilled name gets a suffix; a taken typed name, or an invalid one, fails.
         made = nil
-        GitWorktree.create(from: app, branch: "mochi/test-one", autoSuffix: true) { made = $0 }
+        GitWorktree.create(from: app, branch: "luar/test-one", autoSuffix: true) { made = $0 }
         _ = spin(until: { made != nil }, timeout: 30)
-        if case .success(let two)? = made { expect(two.branch == "mochi/test-one-2", "prefilled name taken → suffix: \(two.branch)") } else { expect(false, "suffix create") }
+        if case .success(let two)? = made { expect(two.branch == "luar/test-one-2", "prefilled name taken → suffix: \(two.branch)") } else { expect(false, "suffix create") }
         made = nil
-        GitWorktree.create(from: app, branch: "mochi/test-one", autoSuffix: false) { made = $0 }
+        GitWorktree.create(from: app, branch: "luar/test-one", autoSuffix: false) { made = $0 }
         _ = spin(until: { made != nil }, timeout: 30)
         if case .failure(let e)? = made { expect(e.text.contains("already exists"), "typed name taken → \(e.text)") } else { expect(false, "taken name fails") }
         made = nil
@@ -534,7 +534,7 @@ extension LauncherPreview {
         _ = spin(until: { made != nil }, timeout: 30)
         if case .failure(let e)? = made { expect(e.text.contains("isn’t a valid branch name"), "invalid name → \(e.text)") } else { expect(false, "invalid name fails") }
         made = nil
-        GitWorktree.create(from: root, branch: "mochi/x", autoSuffix: false) { made = $0 }
+        GitWorktree.create(from: root, branch: "luar/x", autoSuffix: false) { made = $0 }
         _ = spin(until: { made != nil }, timeout: 30)
         if case .failure(let e)? = made { expect(e.text.contains("isn’t in a git repository"), "not a repo → \(e.text)") } else { expect(false, "non-repo fails") }
 
@@ -545,7 +545,7 @@ extension LauncherPreview {
         expect(!GitWorktree.checkMerged(info), "a branch with no commits isn't 'merged'")
         sh("echo b >> a.txt && git commit -qam work", in: one.path)
         expect(!GitWorktree.checkMerged(info), "an unmerged commit isn't merged")
-        sh("git merge -q --no-ff -m merge mochi/test-one", in: app)
+        sh("git merge -q --no-ff -m merge luar/test-one", in: app)
         expect(GitWorktree.checkMerged(info), "merged into main → merged")
         var mergedList: [WorktreeInfo]?
         GitWorktree.refreshMerged(cwds: [one.cwd], force: true) { mergedList = $0 }
@@ -565,8 +565,8 @@ extension LauncherPreview {
         _ = spin(until: { removed != nil }, timeout: 30)
         TurnChanges.trash = trashed
         expect(removed == .removed(branchStays: false) && !fm.fileExists(atPath: one.path), "confirmed: worktree removed (\(String(describing: removed)))")
-        expect(sh("git branch --list mochi/test-one", in: app).1.isEmpty, "confirmed: branch deleted")
-        expect(GitWorktree.info(forCwd: one.path) == nil || GitWorktree.info(forCwd: one.path)?.mochi == false, "unregistered")
+        expect(sh("git branch --list luar/test-one", in: app).1.isEmpty, "confirmed: branch deleted")
+        expect(GitWorktree.info(forCwd: one.path) == nil || GitWorktree.info(forCwd: one.path)?.ours == false, "unregistered")
         expect(GitWorktree.defaultBranch(issue: (42, "Crash when opening: the *settings* page!")) == GitWorktree.prefix + "issue-42-crash-when-opening-the-settings-page"
             && GitWorktree.defaultBranch(issue: (7, "Add greeting flag to")) == GitWorktree.prefix + "issue-7-add-greeting-flag",
                "issue branch name: \(GitWorktree.defaultBranch(issue: (42, "Crash when opening: the *settings* page!")))")
@@ -616,7 +616,7 @@ extension LauncherPreview {
         expect(FirstPrompt.take(for: launch) == nil, "taken once")
         do {
             // An account that needs a login: /login takes the prompt's place, and the prompt waits on the clipboard.
-            let real = FirstPrompt.pasteboard, scratch = NSPasteboard(name: NSPasteboard.Name("mochi-selftest-login"))
+            let real = FirstPrompt.pasteboard, scratch = NSPasteboard(name: NSPasteboard.Name("luar-selftest-login"))
             FirstPrompt.pasteboard = scratch
             defer { FirstPrompt.pasteboard = real; scratch.releaseGlobally() }
             FirstPrompt.queue("Do the thing", label: "Your prompt", for: app)
@@ -631,12 +631,12 @@ extension LauncherPreview {
         type("https://github.com/Fake-Owner/fake-repo/issues/7")
         _ = spin(until: { p.items.contains { $0.key == "i:" + app } })
         expect(content.handleShortcut(key("b")) && p.worktreeOn, "⌘B turns New worktree on")
-        expect(p.branch == "mochi/issue-7-fake-crash-on-launch", "branch prefilled from the issue: \(p.branch)")
+        expect(p.branch == "luar/issue-7-fake-crash-on-launch", "branch prefilled from the issue: \(p.branch)")
         expect(p.primaryTitle == "Start #7 in new worktree", "primary says so: \(p.primaryTitle)")
         let before = started.count
         content.handle(#selector(NSResponder.insertNewline(_:)))
         expect(spin(until: { started.count > before }, timeout: 30), "worktree made, then the session starts")
-        let wt = root + "/app-worktrees/mochi-issue-7-fake-crash-on-launch"
+        let wt = root + "/app-worktrees/luar-issue-7-fake-crash-on-launch"
         expect(started.last?.1 == wt, "…in the worktree: \(started.last?.1 ?? "none")")
         expect(FirstPrompt.take(for: Launch(kind: .claude(resume: nil), cwd: wt, configDir: nil))?.label == "Issue #7", "prompt queued for the worktree")
 
@@ -660,7 +660,7 @@ extension LauncherPreview {
         expect(!p.worktreeOn && p.worktreeOffer?.available == false, "not offered for a folder outside git")
         type("app")
         p.setWorktree(true)
-        expect(p.worktreeOn && p.branch.hasPrefix("mochi/") && p.primaryTitle == "Start in new worktree",
+        expect(p.worktreeOn && p.branch.hasPrefix("luar/") && p.primaryTitle == "Start in new worktree",
                "on for the repo: \(p.worktreeOn) \(p.branch) \(p.primaryTitle) \(p.selectedProject ?? "-") busy=\(p.busy ?? "-")")
         p.setBranch("feature/typed")
         let m = started.count
@@ -669,7 +669,7 @@ extension LauncherPreview {
         p.setWorktree(false)
         expect(!p.worktreeOn && LauncherPreview.starts(p, "app"), "off again")
         content.removeFromSuperview()
-        if ProcessInfo.processInfo.environment["MOCHI_G47_KEEP"] != "1" { try? fm.removeItem(atPath: root) }
+        if ProcessInfo.processInfo.environment["LUAR_G47_KEEP"] != "1" { try? fm.removeItem(atPath: root) }
         return ok
     }
 
@@ -693,9 +693,9 @@ extension LauncherPreview {
             return until()
         }
         func ms(_ a: UInt64, _ b: UInt64) -> Double { Double(b - a) / 1e6 }
-        let folder = NSTemporaryDirectory() + "mochi-prewarm-\(getpid())"
+        let folder = NSTemporaryDirectory() + "luar-prewarm-\(getpid())"
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let marker = "printf 'MOCHI_%s %s %s\\n' READY \"$PWD\" \"$MOCHI_SESSION_ID\""
+        let marker = "printf 'LUAR_%s %s %s\\n' READY \"$PWD\" \"$LUAR_SESSION_ID\""
         PtyHost.claudeCommandOverride = marker
         defer { PtyHost.claudeCommandOverride = nil }
 
@@ -706,7 +706,7 @@ extension LauncherPreview {
         pool.keepWarm(configDir: nil)
         expect(spin(until: { pool.hasReadySpare }, timeout: 15), "a spare login shell is made and waits in read -s")
         guard let spare = made.first else { return false }
-        expect(!spare.text.contains("MOCHI_READY"), "the waiting spare has run nothing")
+        expect(!spare.text.contains("LUAR_READY"), "the waiting spare has run nothing")
         let launch = Launch(kind: .claude(resume: nil), cwd: folder, configDir: nil, sessionId: "tab-123")
         expect(pool.take(for: Launch(kind: .shell, cwd: folder, configDir: nil)) == nil, "a plain shell launch never takes the spare")
         expect(pool.take(for: Launch(kind: .claude(resume: nil), cwd: folder, configDir: "/tmp/other-account")) == nil, "another account's launch doesn't take it")
@@ -720,18 +720,18 @@ extension LauncherPreview {
             return false
         }
         var tReady: UInt64 = 0
-        let seen = spin(until: { if core.text.contains("MOCHI_READY") { tReady = BenchProbe.now(); return true }; return false }, timeout: 10)
+        let seen = spin(until: { if core.text.contains("LUAR_READY") { tReady = BenchProbe.now(); return true }; return false }, timeout: 10)
         expect(seen, "the adopted spare runs the launch")
         let resolved = (folder as NSString).resolvingSymlinksInPath
-        expect(core.text.contains("MOCHI_READY \(folder) tab-123") || core.text.contains("MOCHI_READY \(resolved) tab-123"),
-               "…in the launch's folder with MOCHI_SESSION_ID (\(core.text.suffix(80).replacingOccurrences(of: "\r\n", with: " ")))")
+        expect(core.text.contains("LUAR_READY \(folder) tab-123") || core.text.contains("LUAR_READY \(resolved) tab-123"),
+               "…in the launch's folder with LUAR_SESSION_ID (\(core.text.suffix(80).replacingOccurrences(of: "\r\n", with: " ")))")
         expect(!core.text.contains("builtin cd"), "the activation line is never echoed")
         let warm = ms(t0, tReady)
         // Cold, as a new tab does today: fork + zsh -il + dotfiles, then the same marker.
         let t1 = BenchProbe.now()
         let cold = SpareTestCore(launch)
         var tCold: UInt64 = 0
-        _ = spin(until: { if cold.text.contains("MOCHI_READY") { tCold = BenchProbe.now(); return true }; return false }, timeout: 15)
+        _ = spin(until: { if cold.text.contains("LUAR_READY") { tCold = BenchProbe.now(); return true }; return false }, timeout: 15)
         let coldMs = ms(t1, tCold)
         print(String(format: "time  start → where claude starts: pre-warmed %.1f ms (take %.2f ms on main), cold %.1f ms (spawn %.1f ms on main)",
                      warm, core.adoptMs, coldMs, cold.spawnMs))
@@ -760,16 +760,16 @@ extension LauncherPreview {
             }
             return until()
         }
-        let home = NSTemporaryDirectory() + "mochi-prewarm-home-\(getpid())"
+        let home = NSTemporaryDirectory() + "luar-prewarm-home-\(getpid())"
         let fm = FileManager.default
         try? fm.removeItem(atPath: home)
         try? fm.createDirectory(atPath: home, withIntermediateDirectories: true)
         let hist = home + "/.zsh_history"
-        let zshrc = "HISTFILE=$HOME/.zsh_history\nHISTSIZE=1000\nSAVEHIST=1000\nsetopt INC_APPEND_HISTORY SHARE_HISTORY EXTENDED_HISTORY\nPROMPT='mochi-test%# '\n"
+        let zshrc = "HISTFILE=$HOME/.zsh_history\nHISTSIZE=1000\nSAVEHIST=1000\nsetopt INC_APPEND_HISTORY SHARE_HISTORY EXTENDED_HISTORY\nPROMPT='luar-test%# '\n"
         try? zshrc.write(toFile: home + "/.zshrc", atomically: true, encoding: .utf8)
         try? ": 1700000000:0;echo earlier_entry\n".write(toFile: hist, atomically: true, encoding: .utf8)
         defer { try? fm.removeItem(atPath: home) }
-        PtyHost.claudeCommandOverride = "printf 'MOCHI_%s\\n' HISTREADY"
+        PtyHost.claudeCommandOverride = "printf 'LUAR_%s\\n' HISTREADY"
         defer { PtyHost.claudeCommandOverride = nil }
         PtyHost.Spares.forceIdle = true
         defer { PtyHost.Spares.forceIdle = false }
@@ -780,18 +780,18 @@ extension LauncherPreview {
         expect(spin(until: { pool.hasReadySpare }, timeout: 15), "history: spare ready on a scratch HOME")
         let launch = Launch(kind: .claude(resume: "hist-resume-id"), cwd: home, configDir: nil, sessionId: "tab-hist")
         guard let core = pool.take(for: launch) as? SpareTestCore else { expect(false, "history: spare taken"); return false }
-        expect(spin(until: { core.text.contains("MOCHI_HISTREADY") }, timeout: 10), "history: activation line ran")
+        expect(spin(until: { core.text.contains("LUAR_HISTREADY") }, timeout: 10), "history: activation line ran")
         expect(spin(until: { core.atPrompt }, timeout: 10), "history: the shell after Claude reaches its prompt")
-        core.type("echo mochi_hist_probe\r")
-        _ = spin(until: { core.text.components(separatedBy: "mochi_hist_probe").count > 2 }, timeout: 5)
+        core.type("echo luar_hist_probe\r")
+        _ = spin(until: { core.text.components(separatedBy: "luar_hist_probe").count > 2 }, timeout: 5)
         core.type("exit\r")
         _ = spin(until: { !core.isRunning }, timeout: 5)
         let saved = (try? String(contentsOfFile: hist, encoding: .utf8)) ?? ""
         expect(saved.contains("echo earlier_entry"), "history: existing entries kept")
-        expect(!saved.contains("MOCHI_SESSION_ID") && !saved.contains("builtin cd") && !saved.contains("hist-resume-id")
-               && !saved.contains("__mochi_line") && !saved.contains("fc -p"),
+        expect(!saved.contains("LUAR_SESSION_ID") && !saved.contains("builtin cd") && !saved.contains("hist-resume-id")
+               && !saved.contains("__luar_line") && !saved.contains("fc -p"),
                "history: the activation line never reaches HISTFILE")
-        expect(saved.contains("echo mochi_hist_probe"), "history: the shell left after Claude records history normally")
+        expect(saved.contains("echo luar_hist_probe"), "history: the shell left after Claude records history normally")
         pool.purge()
         for c in made where c.isRunning { c.terminate() }
         return ok
@@ -812,7 +812,7 @@ extension LauncherPreview {
         var keys: [Double] = []
         var cold = 0.0
         let queries = ["l", "la", "lau", "laun", "launc", "launch", "launche", "launcher", "launche", "launch", "r", "ro", "roa", "road",
-                       "roadside", "m", "mo", "moc", "moch", "mochi", "mochi fix", "s1", "s12", "zz", "", "w", "wh", "whe", "whee", "wheel"]
+                       "roadside", "l", "lu", "lua", "luar", "luar fix", "s1", "s12", "zz", "", "w", "wh", "whe", "whee", "wheel"]
         for run in 0..<6 {
             let t0 = BenchProbe.now()
             let c = LauncherToday(data: data)

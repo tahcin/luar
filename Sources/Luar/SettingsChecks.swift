@@ -35,7 +35,7 @@ import AppKit
     private static func list(_ sheet: SettingsSheet) {
         let rows = all(sheet), ids = rows.map(\.1.id)
         check("no two rows share an id", Set(ids).count == ids.count)
-        let home: [MochiSettings.Key: String?] = [
+        let home: [LuarSettings.Key: String?] = [
             .theme: "theme", .uiTextSize: "size", .defaultAccount: "default", .startRule: "default", .skipPermissions: "skip", .asksFirst: "skip", .linkOpener: "links", .restoreOnLaunch: "restore", .keepSessionsRunning: "keeprun",
             .warnBeforeClosingBusy: "warn", .scrollbackLines: "scroll", .cursorBlink: "cursor", .notifyFinished: "ndone", .notifyWaiting: "nwait", .notifyLimitNear: "nlimit", .dockBadge: "nbadge",
             .preferMetal: "render", .backgroundPriority: "low", .memoryGovernor: "gov", .keepUsageFresh: "usage", .tellNewVersions: "news", .projectSort: "sort", .awakeWhileWorking: "awake", .movement: "motion", .ownColours: "own",
@@ -43,7 +43,7 @@ import AppKit
             // belongs to one session: its own menu has it
             .fullSpeedSessions: nil,
         ]
-        for k in MochiSettings.Key.allCases {
+        for k in LuarSettings.Key.allCases {
             guard let row = home[k] else { check("\(k.rawValue) has a row", false, "nobody said where it is"); continue }
             if let row { check("\(k.rawValue) has a row", ids.contains(row), row) }
         }
@@ -66,20 +66,20 @@ import AppKit
         check("numbers are counted from the list", Story.numbers(all, now: Date()).contains { $0.word == "versions" && $0.value == all.count })
         check("no history says nothing", Story.numbers([], now: Date()).isEmpty && Story.read(Data("{}".utf8)).isEmpty && Story.read(Data()).isEmpty)
         let step = AfterUpdate.step
-        check("told after an update", step("0.0.1", "0.0.2", true, false) == .tell && step("0.0.9", "0.0.10", true, false) == .tell)
-        check("told to who had it before there was a notice", step(nil, "0.0.2", true, false) == .tell)
-        check("not told to somebody new, nor when all was taken over just now", step(nil, "0.0.2", false, false) == .remember && step(nil, "0.0.2", true, true) == .remember)
-        // What 0.0.1 left behind (its own program, run by scripts/move-test.py): no version anywhere, and 0.1 for a number.
+        check("told after an update", step("0.0.1", "0.0.2", true) == .tell && step("0.0.9", "0.0.10", true) == .tell)
+        check("told to who had it before there was a notice", step(nil, "0.0.2", true) == .tell)
+        check("not told to somebody new", step(nil, "0.0.2", false) == .remember)
+        // What 0.0.1 left behind (seen with its own program): no version anywhere, and 0.1 for a number.
         let left = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("left-\(getpid())"), new = left.appendingPathComponent("new")
         try? FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
         for f in ["activity.sqlite", "earlier.json", "moved-settings.plist", "moved-tabs.json", "moved.json", "ptyd.log", "settings-before.plist", "tabs.json", "tokens-v1.json", "worktrees.json"] { try? Data("{}".utf8).write(to: left.appendingPathComponent(f)) }
-        let keys: Set = ["accounts.crests", "akari.firstStepsShown", "akari.newcomer", "earlier.book", "moved.asksAboutNotices", "projects.drawings", "settings.menuBar", "settings.theme", "sidebarPinnedProjects", "terminalLastAccount"]
-        check("0.0.1 with all it left: told once", step(nil, "0.0.2", AfterUpdate.wasUsed(left, keys.contains), false) == .tell)
+        let keys: Set = ["accounts.crests", "luar.firstStepsShown", "luar.newcomer", "earlier.book", "moved.asksAboutNotices", "projects.drawings", "settings.menuBar", "settings.theme", "sidebarPinnedProjects", "terminalLastAccount"]
+        check("0.0.1 with all it left: told once", step(nil, "0.0.2", AfterUpdate.wasUsed(left, keys.contains)) == .tell)
         check("its files alone say it, and its settings alone", AfterUpdate.wasUsed(left) { _ in false } && AfterUpdate.wasUsed(new, keys.contains))
-        check("an empty Mac is new, also with macOS's own settings in it", !AfterUpdate.wasUsed(new) { ["AppleLanguages", "akari.newcomer", "NSNavLastRootDirectory"].contains($0) })
-        check("0.1, as 0.0.1 called itself, is never newer", Release("0.1") == nil && step("0.1", "0.0.2", true, false) == .tell && UpdateNotice.newest(in: Data(#"[{"tag_name":"0.1"},{"tag_name":"v0.1"}]"#.utf8), than: Release("0.0.2")!) == nil)
+        check("an empty Mac is new, also with macOS's own settings in it", !AfterUpdate.wasUsed(new) { ["AppleLanguages", "luar.newcomer", "NSNavLastRootDirectory"].contains($0) })
+        check("0.1, as 0.0.1 called itself, is never newer", Release("0.1") == nil && step("0.1", "0.0.2", true) == .tell && UpdateNotice.newest(in: Data(#"[{"tag_name":"0.1"},{"tag_name":"v0.1"}]"#.utf8), than: Release("0.0.2")!) == nil)
         try? FileManager.default.removeItem(at: left)
-        check("never twice, and not for an older one put back", step("0.0.2", "0.0.2", true, false) == .nothing && step("0.0.3", "0.0.2", true, false) == .remember && step("0.0.2", "dev", true, false) == .nothing)
+        check("never twice, and not for an older one put back", step("0.0.2", "0.0.2", true) == .nothing && step("0.0.3", "0.0.2", true) == .remember && step("0.0.2", "dev", true) == .nothing)
 
         UserDefaults.standard.set(true, forKey: "story.unread")
         sheet.type("x"); sheet.type(""); stage.wait(0.1)
@@ -144,8 +144,8 @@ import AppKit
     /// Every page: nothing over anything else, no words cut off, and one height for all of them: a long page
     /// scrolls to its end, a short one ends where it ends.
     private static func pages(_ sheet: SettingsSheet, _ stage: OverlaySheet.Stage) {
-        for size in MochiSettings.TextSize.allCases {
-            MochiSettings.uiTextSize = size
+        for size in LuarSettings.TextSize.allCases {
+            LuarSettings.uiTextSize = size
             stage.wait(0.1)
             for t in SettingsTab.allCases {
                 sheet.show(t)
@@ -170,7 +170,7 @@ import AppKit
                 check("\(t.rawValue), \(size.rawValue): everything has its place", !over && cut.isEmpty, "\(over) \(cut)")
             }
         }
-        MochiSettings.uiTextSize = .standard
+        LuarSettings.uiTextSize = .standard
         stage.wait(0.1)
         sheet.show(.performance)
         SettingsUsage.sample = nil
@@ -273,17 +273,17 @@ import AppKit
         stage.wait(0.1)
         let cards = sheet.rowViews.compactMap { $0 as? SettingsCards }
         cards.first?.cards[2].perform(); stage.wait(0.05)
-        check("Dark is dark at once", MochiSettings.theme == .dark && NSApp.appearance?.name == .darkAqua && cards.first?.cards[2].isSelected == true)
+        check("Dark is dark at once", LuarSettings.theme == .dark && NSApp.appearance?.name == .darkAqua && cards.first?.cards[2].isSelected == true)
         cards.first?.cards[1].perform(); stage.wait(0.05)
         cards.last?.cards[3].perform(); stage.wait(0.05)
-        check("Dusk is written where the window looks", UserDefaults.standard.string(forKey: "akari.backdrop") == "dusk")
+        check("Dusk is written where the window looks", UserDefaults.standard.string(forKey: "luar.backdrop") == "dusk")
         cards.last?.cards[0].perform(); stage.wait(0.05)
-        check("and Plain clears it", MochiSettings.backdrop == nil)
-        MochiSettings.terminalFontFamily = "Menlo"
+        check("and Plain clears it", LuarSettings.backdrop == nil)
+        LuarSettings.terminalFontFamily = "Menlo"
         check("the terminal takes another face", DT.terminalTheme(dark: false).font.familyName == "Menlo")
-        MochiSettings.terminalFontFamily = "Not Installed"
+        LuarSettings.terminalFontFamily = "Not Installed"
         check("and SF Mono when that one is gone", DT.terminalTheme(dark: false).font == DT.mono(DT.terminalFontSize))
-        MochiSettings.terminalFontFamily = nil
+        LuarSettings.terminalFontFamily = nil
         SettingsFonts.load {}
         for _ in 0..<40 where SettingsFonts.families.isEmpty { stage.wait(0.1) }
         check("other typefaces are found", SettingsFonts.families.contains("Menlo") && !SettingsFonts.families.contains { $0.contains("Emoji") }, SettingsFonts.families.joined(separator: ", "))
@@ -331,16 +331,16 @@ import AppKit
         MMotion.movesOffscreen = true
         Calm.pretend = nil
         SettingsSheet.install()
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-settings-\(getpid())")
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-settings-\(getpid())")
         try? FileManager.default.createDirectory(atPath: base + "/harbor", withIntermediateDirectories: true)
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { print("no window"); exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -9000, y: -9000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
+        desk.shown(true)
         wc.sync()
         let id = wc.openTab(Launch(kind: .shell, cwd: base + "/harbor", configDir: nil), account: nil)
         wc.select(id)
@@ -362,18 +362,18 @@ import AppKit
         check("the paper stays where it is on every page and in a search", moved.isEmpty && frame.height == min(SettingsSheet.most, frame.height), moved.joined(separator: ", "))
         sheet.show(.appearance); wait(0.2)
         let cards = sheet.rowViews.compactMap { $0 as? SettingsCards }
-        func behind() -> String? { func find(_ v: NSView) -> BackdropView? { v as? BackdropView ?? v.subviews.lazy.compactMap(find).first }; return find(akari.frame)?.name }
+        func behind() -> String? { func find(_ v: NSView) -> BackdropView? { v as? BackdropView ?? v.subviews.lazy.compactMap(find).first }; return find(desk.frame)?.name }
         cards.last?.cards[2].perform(); wait(0.1)
         check("a backdrop is behind the window at once", behind() == "moss", behind() ?? "none")
         cards.last?.cards[0].perform(); wait(0.1)
         check("and gone", behind() == nil)
-        MochiSettings.sidebarIsInbox = true; wait(0.2)
-        check("the sidebar is an inbox at once", akari.sidebar.style == .inbox && sheet.now.sideIsInbox)
-        MochiSettings.sidebarIsInbox = false; wait(0.2)
-        check("and projects again", akari.sidebar.style == .projects)
-        MochiSettings.terminalFontSize = 16; MochiSettings.terminalFontFamily = "Menlo"; wait(0.2)
+        LuarSettings.sidebarIsInbox = true; wait(0.2)
+        check("the sidebar is an inbox at once", desk.sidebar.style == .inbox && sheet.now.sideIsInbox)
+        LuarSettings.sidebarIsInbox = false; wait(0.2)
+        check("and projects again", desk.sidebar.style == .projects)
+        LuarSettings.terminalFontSize = 16; LuarSettings.terminalFontFamily = "Menlo"; wait(0.2)
         check("the terminal has its new face and size", core?.terminalView.font.familyName == "Menlo" && core?.terminalView.font.pointSize == 16, "\(String(describing: core?.terminalView.font))")
-        MochiSettings.terminalFontFamily = nil; MochiSettings.terminalFontSize = 13; wait(0.2)
+        LuarSettings.terminalFontFamily = nil; LuarSettings.terminalFontSize = 13; wait(0.2)
         check("and its old one", core?.terminalView.font == DT.mono(DT.terminalFontSize) && DT.terminalFontSize == 13)
         cards.first?.cards[2].perform(); wait(0.2)
         check("dark everywhere", w.effectiveAppearance.isDarkArt)
@@ -390,10 +390,10 @@ import AppKit
             check("everything ClaudeConfig found is on the page", r.map { r in r.report.groups.filter { !$0.items.isEmpty && $0.id != "settings" && $0.id != "claudemd" && $0.id != "accounts" }.allSatisfy { g in (lines!.0 + lines!.1).contains { $0.id == g.id && $0.items.count == g.items.count } } } == true)
             sheet.show(.appearance); wait(0.1)
         }
-        MochiSettings.uiTextSize = .large; wait(0.3)
+        LuarSettings.uiTextSize = .large; wait(0.3)
         check("the sheet is built again at another size", sheet.rowViews.count > 5 && MSheet.current != nil)
-        MochiSettings.resetEverything(); wait(0.3)
-        check("reset reaches the window", MochiSettings.theme == .system && !sheet.now.sideIsInbox && behind() == nil)
+        LuarSettings.resetEverything(); wait(0.3)
+        check("reset reaches the window", LuarSettings.theme == .system && !sheet.now.sideIsInbox && behind() == nil)
         let t0 = CACurrentMediaTime()
         _ = PaletteHooks.settings?()
         let t1 = CACurrentMediaTime()
@@ -427,7 +427,7 @@ import AppKit
         check("after an update it says so", notices().first?.title == "Updated to \(number)" && UserDefaults.standard.string(forKey: AfterUpdate.key) == number, "\(notices().map(\.title))")
         notices().first?.action?.run(); wait(0.4)
         let news = wc.currentPage as? SettingsSheet
-        check("and leads to what changed, which lies open", news?.tab == .story && news?.scrolledTo == 0 && !AfterUpdate.isUnread && news?.rowViews.compactMap { $0 as? SettingsStoryRow }.filter(\.isOpen).count == 1)
+        check("and leads to what changed, which lies open", news?.tab == .story && news?.scrolledTo == 0 && !AfterUpdate.isUnread && news?.rowViews.compactMap { $0 as? SettingsStoryRow }.filter(\.isOpen).map(\.version.number) == Story.versions.prefix { $0.number != "0.0.1" }.map(\.number))
         wc.dismissSheet(); wait(0.4)
         Toasts.settle("updates"); wait(0.5)
         AfterUpdate.look(); AfterUpdate.start(); wait(1.5)
@@ -443,14 +443,14 @@ import AppKit
     }
 
     private static func reset(_ sheet: SettingsSheet, _ stage: OverlaySheet.Stage) {
-        MochiSettings.theme = .dark; MochiSettings.backdrop = "moss"; MochiSettings.notifySound = false; Calm.movement = .full; OwnColour.on = true; MochiSettings.renderedAnswers = false; MochiSettings.terminalFontSize = 18
+        LuarSettings.theme = .dark; LuarSettings.backdrop = "moss"; LuarSettings.notifySound = false; Calm.movement = .full; OwnColour.on = true; LuarSettings.renderedAnswers = false; LuarSettings.terminalFontSize = 18
         You.answer("Mira")
-        MochiSettings.resetEverything()
+        LuarSettings.resetEverything()
         check("reset forgets the name, and nobody asks again", You.name == nil && You.hasAnswered)
         UserDefaults.standard.removeObject(forKey: You.answeredKey)
-        check("reset puts everything back", MochiSettings.theme == .system && MochiSettings.backdrop == nil && MochiSettings.notifySound && Calm.key == MochiSettings.Key.movement.rawValue
-              && UserDefaults.standard.string(forKey: Calm.key) == nil && !OwnColour.on && MochiSettings.renderedAnswers && MochiSettings.terminalFontSize == 13)
-        check("nothing is left behind", !UserDefaults.standard.dictionaryRepresentation().keys.contains { k in MochiSettings.Key.allCases.contains { $0.rawValue == k } })
+        check("reset puts everything back", LuarSettings.theme == .system && LuarSettings.backdrop == nil && LuarSettings.notifySound && Calm.key == LuarSettings.Key.movement.rawValue
+              && UserDefaults.standard.string(forKey: Calm.key) == nil && !OwnColour.on && LuarSettings.renderedAnswers && LuarSettings.terminalFontSize == 13)
+        check("nothing is left behind", !UserDefaults.standard.dictionaryRepresentation().keys.contains { k in LuarSettings.Key.allCases.contains { $0.rawValue == k } })
     }
 }
 #endif

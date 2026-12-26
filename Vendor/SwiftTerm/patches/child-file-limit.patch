@@ -5,7 +5,7 @@ diff -ruN a/Sources/SwiftTerm/Pty.swift b/Sources/SwiftTerm/Pty.swift
   * `setWinSize` and `availableBytes`
   */
  public class PseudoTerminalHelpers {
-+    // Mochi patch (child-file-limit): the soft RLIMIT_NOFILE a forked program starts with, for a host that
++    // Luar patch (child-file-limit): the soft RLIMIT_NOFILE a forked program starts with, for a host that
 +    // raised its own. nil: the host's. Set once, before the first fork.
 +    nonisolated(unsafe) public static var childFileLimit: UInt64?
 +
@@ -16,7 +16,7 @@ diff -ruN a/Sources/SwiftTerm/Pty.swift b/Sources/SwiftTerm/Pty.swift
          defaultAction.sa_flags = 0
          var emptyMask = sigset_t()
          sigemptyset(&emptyMask)
-+        // Mochi patch (child-file-limit): prepared before the fork, applied in the child.
++        // Luar patch (child-file-limit): prepared before the fork, applied in the child.
 +        var fileLimit = rlimit()
 +        var setsFileLimit = false
 +        if let childFileLimit, getrlimit(RLIMIT_NOFILE, &fileLimit) == 0 {

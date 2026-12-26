@@ -57,13 +57,21 @@ final class SettingsConfig: SettingsRowView {
         let open = Set(files.filter(\.isOpen).map(\.id))
         files.forEach { $0.removeFromSuperview() }
         let lines = r.map(SettingsFile.lines) ?? ([], [])
-        files = (lines.0 + lines.1).enumerated().map { n, l in
-            let f = SettingsFile(l, open: open.contains(l.id) || page.openInConfig?.group == l.id)
-            f.isFirst = n == 0 || n == lines.0.count
-            f.onResize = { [weak self] in self?.onResize?() }
-            addSubview(f)
-            return f
-        }
+        files = []
+        // the first time a few at a time, each few when the page they are on asks for them
+        let all = Array((lines.0 + lines.1).enumerated()), few = superview == nil ? 3 : max(1, all.count), mine = next
+        rest = stride(from: 0, to: all.count, by: few).map { i in { [unowned self] in
+            guard stamp == mine else { return }
+            for (n, l) in all[i..<min(all.count, i + few)] {
+                let f = SettingsFile(l, open: open.contains(l.id) || page.openInConfig?.group == l.id)
+                f.isFirst = n == 0 || n == lines.0.count
+                f.onResize = { [weak self] in self?.onResize?() }
+                addSubview(f)
+                files.append(f)
+            }
+            needsLayout = true
+        } }
+        if superview != nil { takeRest().forEach { $0() } }
         second = lines.0.count
         more.isHidden = lines.1.isEmpty
         if let r = r?.report {

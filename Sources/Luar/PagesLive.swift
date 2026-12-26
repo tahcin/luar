@@ -4,13 +4,13 @@ import AppKit
 /// The pages in the app's own window, off screen, with made-up folders and a stand-in for Claude that draws its input box
 /// and writes down what is sent to it: what starts, what is sent and what waits, a real server stopped and started again.
 ///
-///   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --component-png pages live --debug-control
+///   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --component-png pages live --debug-control
 @MainActor
 enum PagesLive {
     /// Draws "❯ " between two rules like Claude Code, takes what is typed and pasted, and notes it down on Return.
     private static let standIn = """
     import os, sys, tty, time
-    out = os.environ["AKARI_SENT"]
+    out = os.environ["LUAR_SENT"]
     tty.setraw(0)
     rule = "\\u2500" * 40
     text = ""
@@ -32,7 +32,7 @@ enum PagesLive {
     """
 
     static func run() -> Never {
-        guard Look.akari, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs MOCHI_LOOK=akari and --debug-control"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs LUAR_LOOK=paper and --debug-control"); exit(2) }
         var failed = 0, n = 0
         func check(_ what: String, _ ok: Bool, _ got: Any = "") { n += 1; if !ok { failed += 1; print("FAIL \(what): \(got)") } }
         func wait(_ s: Double, _ done: () -> Bool = { false }) { let end = Date().addingTimeInterval(s); while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } }
@@ -43,14 +43,14 @@ enum PagesLive {
         let before = Set(UserDefaults.standard.dictionaryRepresentation().keys)
         MMotion.movesOffscreen = true
         MOverlayPaint.forceDraw = false
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-pages-live-\(getpid())"), fm = FileManager.default, sent = base + "/sent.txt"
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-pages-live-\(getpid())"), fm = FileManager.default, sent = base + "/sent.txt"
         try? fm.createDirectory(atPath: base + "/harbor", withIntermediateDirectories: true)
         try? fm.createDirectory(atPath: base + "/account", withIntermediateDirectories: true)
         try? standIn.write(toFile: base + "/claude.py", atomically: true, encoding: .utf8)
         try? "hello\n".write(toFile: base + "/harbor/readme.md", atomically: true, encoding: .utf8)
         let harbor = base + "/harbor"
         for a in [["init", "-q", "-b", "main"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "first"]] { _ = Git.run(a, in: harbor) }
-        PtyHost.claudeCommandOverride = "AKARI_SENT='\(sent)' /usr/bin/python3 '\(base)/claude.py'"
+        PtyHost.claudeCommandOverride = "LUAR_SENT='\(sent)' /usr/bin/python3 '\(base)/claude.py'"
         let wc = MainWindowController.shared
         func leave() -> Never {
             for t in wc.tabs.tabs + wc.tabs.parked where t.core.isRunning { t.core.terminate() }
@@ -60,18 +60,18 @@ enum PagesLive {
             print(failed == 0 ? "pages live: all \(n) checks passed" : "pages live: \(failed) of \(n) failed")
             exit(failed == 0 ? 0 : 1)
         }
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { print("no window"); exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
+        desk.shown(true)
         Pages.install()
         wc.sync()
         wait(0.4)
-        check("with nothing open there is Home", akari.page is HomePage)
-        check("and its box has the keyboard", (w.firstResponder as? NSView).map { v in (akari.page as? HomePage).map { v === $0.box.box.text } ?? false } ?? false, w.firstResponder ?? "none")
+        check("with nothing open there is Home", desk.page is HomePage)
+        check("and its box has the keyboard", (w.firstResponder as? NSView).map { v in (desk.page as? HomePage).map { v === $0.box.box.text } ?? false } ?? false, w.firstResponder ?? "none")
 
         let world = Pages.world(wc), who = Account(index: 1, name: "live", dir: URL(fileURLWithPath: base + "/account"), isPrimary: false)
         func log() -> String { (try? String(contentsOfFile: sent, encoding: .utf8)) ?? "" }
@@ -80,7 +80,7 @@ enum PagesLive {
         world.start(PageStart(project: harbor, account: who, words: "Say hello\nand then stop")) { why = $0 }
         wait(12) { log().contains("SENT") }
         check("your words are sent, once, as you wrote them", log() == "SENT \(harbor) Say hello|and then stop\n", log() + (why ?? ""))
-        check("the session has the sheet", akari.page == nil && wc.tabs.selected?.cwd == harbor)
+        check("the session has the sheet", desk.page == nil && wc.tabs.selected?.cwd == harbor)
         wait(1)
         check("and only once", log().components(separatedBy: "SENT").count == 2, log())
 
@@ -98,7 +98,7 @@ enum PagesLive {
         // The project's page
         try? "more\n".write(toFile: harbor + "/readme.md", atomically: true, encoding: .utf8)
         Commands.hooks.project?(harbor); wait(0.8)
-        guard let page = akari.page as? ProjectPage else { check("the project has a page", false, akari.page ?? "none"); leave() }
+        guard let page = desk.page as? ProjectPage else { check("the project has a page", false, desk.page ?? "none"); leave() }
         func find(_ v: NSView, _ name: String) -> NSView? { (v as? MIconButton)?.accessibilityText == name ? v : v.subviews.lazy.compactMap { find($0, name) }.first }
         let more = find(page.view, "More").map { $0.convert($0.bounds, to: page.view) } ?? .zero, sheet = page.view.convert(page.column.sheet.bounds, from: page.column.sheet)
         check("its buttons stand on the unfold button's line", more.midY == StageCorner.rect.midY && sheet.minY == 0, "\(more) \(sheet)")
@@ -130,17 +130,17 @@ enum PagesLive {
         } else { check("a server of ours is found, and can be restarted", false, shell.core.commandBlocks.map(\.command)) }
 
         Commands.run(.back); wait(0.5)
-        check("Back", akari.page == nil && wc.tabs.selectedID != nil)
+        check("Back", desk.page == nil && wc.tabs.selectedID != nil)
 
         // A project that is only pinned: unpinned it goes under Projects, and stays
         let kiln = base + "/kiln"
         try? fm.createDirectory(atPath: kiln, withIntermediateDirectories: true)
-        func there() -> SideProject? { akari.sidebar.data.projects.first { $0.path == kiln } }
-        akari.sidebar.pointer(true)
+        func there() -> SideProject? { desk.sidebar.data.projects.first { $0.path == kiln } }
+        desk.sidebar.pointer(true)
         PinnedProjects.byHand(kiln, true, wc)
-        check("pinned: there at once, with the pointer on the list", there()?.pinned == true && akari.sidebar.list.rows[SideList.project(kiln)] != nil)
+        check("pinned: there at once, with the pointer on the list", there()?.pinned == true && desk.sidebar.list.rows[SideList.project(kiln)] != nil)
         PinnedProjects.byHand(kiln, false, wc)
-        check("unpinned: under Projects", there()?.pinned == false && akari.sidebar.list.rows[SideList.project(kiln)] != nil)
+        check("unpinned: under Projects", there()?.pinned == false && desk.sidebar.list.rows[SideList.project(kiln)] != nil)
         check("and it can be removed", Commands.facts(.init(project: kiln)).project?.removable == true)
         BringIn.remove(kiln, wc); wait(0.2)
         check("then it is gone", there() == nil)
@@ -148,8 +148,11 @@ enum PagesLive {
         try? fm.removeItem(atPath: kiln)
         PinnedProjects.refreshExistence(); wait(3) { there()?.missing == true }
         PinnedProjects.byHand(kiln, false, wc)
-        check("one whose folder is gone goes when it is unpinned", there() == nil && !EarlierBook.shared.holds(kiln))
-        akari.sidebar.pointer(false)
+        check("one whose folder is gone stands under Projects when it is unpinned, and says so", there()?.missing == true && there()?.pinned == false && !EarlierBook.shared.holds(kiln))
+        check("and that one can be removed", Commands.facts(.init(project: kiln)).project?.removable == true)
+        BringIn.remove(kiln, wc); wait(0.2)
+        check("which takes it away", there() == nil)
+        desk.sidebar.pointer(false)
         leave()
     }
 }

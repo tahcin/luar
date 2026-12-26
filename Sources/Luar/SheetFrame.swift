@@ -1,6 +1,6 @@
 import AppKit
 
-// The new window's ground (docs/redesign/HANDOVER.md, "The window"; `.mw-stage`, `layout` in the prototype): the desk,
+// Everything in the window, placed: its ground (docs/redesign/HANDOVER.md, "The window"; `.mw-stage`, `layout` in the prototype): the desk,
 // the sidebar on it, one sheet of paper with the work and one with the side panel.
 //
 // The sidebar keeps its full width always; folded, the sheet lies over all of it but the rail. So folding moves one
@@ -14,7 +14,7 @@ import AppKit
 // behind it.
 
 @MainActor
-final class AkariFrame: NSView {
+final class SheetFrame: NSView {
     /// How everything stands. Changed by the window, then `update`.
     struct State: Equatable {
         /// The person's own fold.
@@ -106,7 +106,7 @@ final class AkariFrame: NSView {
     /// Settings › Appearance › Backdrop: a painting under everything, or none.
     func setBackdrop(_ name: String?) {
         guard name != backdrop?.name else { return }
-        if SideInk.painted != (name != nil) { SideInk.painted = name != nil; (sidebar as? AkariSidebar)?.restyle() }
+        if SideInk.painted != (name != nil) { SideInk.painted = name != nil; (sidebar as? SideColumn)?.restyle() }
         guard let name else { backdrop?.removeFromSuperview(); backdrop = nil; return }
         if let backdrop { backdrop.name = name; return }
         let b = BackdropView(name)
@@ -149,7 +149,11 @@ final class AkariFrame: NSView {
         room = next
         // The sidebar folds or unfolds: everything that goes along with it takes the same time.
         let folds = toldFolded != isFolded
-        if folds { over = DT.Motion.fold }
+        if folds {
+            over = DT.Motion.fold
+            StageCorner.trip = before == nil ? nil : (sidebar as? SideColumn).map { ($0.top.toCorner, isFolded) }
+        }
+        defer { StageCorner.trip = nil }
         var glided = false
         MMotion.softly(folds) {
             if was != next || folds || toldPage != state.isPage { toldFolded = isFolded; toldPage = state.isPage; onRoom?(was, next) }
@@ -224,8 +228,7 @@ final class AkariFrame: NSView {
         if cornered != corner {
             cornered = corner
             // (going from a page to a session, the header has its own at the same place)
-            let fades = MMotion.canAnimate(self) && (corner || MMotion.soft)
-            MMotion.show(unfold, corner, animated: fades)
+            if StageCorner.trip != nil { unfold.isHidden = false } else { MMotion.show(unfold, corner, animated: MMotion.canAnimate(self) && corner) }
             onCorner?(corner)
         }
         placeEdges()
@@ -237,8 +240,8 @@ final class AkariFrame: NSView {
     private func hold(away d: CGFloat) {
         guard d != away, let l = panelPaper.layer else { return }
         away = d
-        guard d != 0 else { l.removeAnimation(forKey: "akari.away"); return }
-        MMotion.run(l, "position.x", from: Double(d), to: Double(d), duration: over, additive: true, hold: true, key: "akari.away")
+        guard d != 0 else { l.removeAnimation(forKey: "luar.away"); return }
+        MMotion.run(l, "position.x", from: Double(d), to: Double(d), duration: over, additive: true, hold: true, key: "luar.away")
     }
 
     /// What only holds once nothing moves any more.
@@ -250,7 +253,8 @@ final class AkariFrame: NSView {
         if stage.isHidden != hidden { stage.isHidden = hidden }
         inside.clipsToBounds = false
         stage.glided()
-        if isFolded { pulls = false }
+        // (the terminals' new width is a turn of its own: 10 ms with the rest of this)
+        if isFolded, pulls { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { if let self, self.isFolded { self.pulls = false } } } }
         for e in [sideEdge, panelEdge] { e.look() }
         onSettled?()
     }
@@ -267,14 +271,15 @@ final class AkariFrame: NSView {
         let time = over
         var any = false
         runs += 1
-        let key = "akari.glide\(runs)"
+        let key = "luar.glide\(runs)"
         if old.work != work.frame {
             any = true
             // the sheet's own layer stays where it is: its back and the panes come along by themselves
             work.back.glide(from: old.work.offsetBy(dx: -work.frame.minX, dy: -work.frame.minY), over: time, key: key)
             inside.glide(from: old.work, to: work.frame, over: time, key: key)
             if let page, page === old.page { (page as? GlidesOnSheet)?.glide(from: old.work, to: work.frame, over: time, key: key) }
-            if let l = unfold.layer, !unfold.isHidden { MMotion.shift(l, "position.x", by: old.work.minX - work.frame.minX, over: time, key: key) }
+            // (what lies on the sheet keeps its place in the window while the edge moves over it)
+            if !unfold.isHidden { StageCorner.travel(unfold, riding: 0, sheet: old.work.minX - work.frame.minX, over: time, key: key) { [weak self] in if let self { self.unfold.isHidden = !self.cornered } } }
         }
         let panes = stage.paneFrames()
         if page == nil, panes != old.panes { any = true; stage.glide(from: old.panes, over: time) }
@@ -315,7 +320,7 @@ final class AkariFrame: NSView {
         view.translatesAutoresizingMaskIntoConstraints = true
         view.autoresizingMask = []
         view.wantsLayer = true
-        view.layer?.removeAnimation(forKey: "mochi.opacity")
+        view.layer?.removeAnimation(forKey: "luar.opacity")
         view.frame = work.bounds
         view.isHidden = false
         inside.addSubview(view, positioned: .below, relativeTo: unfold)

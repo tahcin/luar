@@ -3,7 +3,7 @@ import AppKit
 
 /// What floats over the window, in a window off every screen, as the window server composes it (dev builds).
 ///
-///     MOCHI_LOOK=akari .build/debug/Luar --component-png overlays <file.png> --show <what> [--light] [--size 1440x900] [--back <picture of a window>]
+///     LUAR_LOOK=paper .build/debug/Luar --component-png overlays <file.png> --show <what> [--light] [--size 1440x900] [--back <picture of a window>]
 ///         toasts, toasts-fan, needs, done, undo, failed, long        the notices
 ///         ask, ask-command, ask-middle                               the question
 ///         menu, menu-low, menu-right, menu-pointer, menu-more        menus (menu-sheet: over a sheet)
@@ -14,7 +14,7 @@ import AppKit
 ///     … --component-png overlays <folder> --clicks --debug-control   clicks on empty places (OverlayClicks.swift)
 @MainActor enum OverlaySheet {
     static func run(to path: String, _ args: [String]) {
-        guard Look.akari else { print("This shows the new look: run it with MOCHI_LOOK=akari."); exit(2) }
+        guard Look.paper else { print("This shows the new look: run it with LUAR_LOOK=paper."); exit(2) }
         func value(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         MOverlayPaint.forceDraw = false
         Calm.pretend = .full
@@ -509,24 +509,24 @@ import AppKit
     }
 }
 
-#if !MOCHI_LEAN
-/// `MOCHI_LOOK=akari .build/debug/Luar --term-selftest overlays-live --debug-control`: today's sheets in the new host, in
-/// the app's own window, far off screen. A plain shell in a made-up folder. `MOCHI_OVERLAY_SHOTS=<folder>` keeps pictures.
+#if !LUAR_LEAN
+/// `LUAR_LOOK=paper .build/debug/Luar --term-selftest overlays-live --debug-control`: today's sheets in the new host, in
+/// the app's own window, far off screen. A plain shell in a made-up folder. `LUAR_OVERLAY_SHOTS=<folder>` keeps pictures.
 @MainActor enum OverlayLive {
     static func run(_ check: (String, Bool, [String: Any]) -> Void) async -> Bool {
-        guard Look.akari, MainWindowController.isTestInstance, !AppCopy.isInstalled else { check("needs MOCHI_LOOK=akari and --debug-control", false, [:]); return false }
+        guard Look.paper, MainWindowController.isTestInstance, !AppCopy.isInstalled else { check("needs LUAR_LOOK=paper and --debug-control", false, [:]); return false }
         func wait(_ s: Double, _ done: () -> Bool = { false }) async {
             let end = Date().addingTimeInterval(s)
             while !done(), Date() < end { try? await Task.sleep(nanoseconds: 10_000_000) }
         }
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-overlays-\(getpid())"), fm = FileManager.default
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-overlays-\(getpid())"), fm = FileManager.default
         defer { try? fm.removeItem(atPath: base) }
         try? fm.createDirectory(atPath: base + "/harbor", withIntermediateDirectories: true)
         MOverlayPaint.forceDraw = false
         MMotion.movesOffscreen = true
         Calm.pretend = .full
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let root = w.contentView else { return false }
+        guard let w = wc.window as? LuarWindow, let root = w.contentView else { return false }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -9000, y: -9000, width: 1440, height: 900), display: false)
@@ -540,8 +540,8 @@ import AppKit
         await wait(1)
         core?.focus()
         let terminal = w.firstResponder
-        check("live-terminal-has-the-keyboard", terminal is MochiTerminalView, ["got": String(describing: terminal)])
-        let shots = ProcessInfo.processInfo.environment["MOCHI_OVERLAY_SHOTS"]
+        check("live-terminal-has-the-keyboard", terminal is LuarTerminalView, ["got": String(describing: terminal)])
+        let shots = ProcessInfo.processInfo.environment["LUAR_OVERLAY_SHOTS"]
         func shoot(_ name: String) {
             guard let shots else { return }
             typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?

@@ -7,7 +7,7 @@ import Foundation
 // - Never a whole transcript: the last 64 KB once, then only the bytes added since. If more than 1 MB came in while
 //   nobody was looking, it starts again from the last 64 KB. One session's state is a few KB.
 // - One file watch (kqueue) per session that is working, and only while a window shows it. The watch sleeps between two
-//   reads, so a busy transcript wakes Mochi at most about twice a second and changes the line at most once a second.
+//   reads, so a busy transcript wakes Luar at most about twice a second and changes the line at most once a second.
 // - A window that is closed: one read when a session is first seen and one when its turn ends, because the count of
 //   sessions that want you needs to know a turn that stopped from one that finished.
 // - The last steps are handed out only while someone asks for them (Overview), subagents' lines too.
@@ -467,7 +467,7 @@ final class TranscriptTail {
 }
 
 /// A file watch that sleeps after each event until it is told to listen again, so a file that grows a hundred times a
-/// second wakes Mochi once. Used from one queue.
+/// second wakes Luar once. Used from one queue.
 final class NapWatch {
     private let source: DispatchSourceFileSystemObject
     private var asleep = false
@@ -594,7 +594,7 @@ final class SessionFeeds {
         init(path: String, follower: TranscriptFollower) { self.path = path; self.follower = follower }
     }
 
-    private let queue = DispatchQueue(label: "mochi.feeds", qos: .utility)
+    private let queue = DispatchQueue(label: "luar.feeds", qos: .utility)
     private var sessions: [UUID: Entry] = [:]
     private var agents: [UUID: [String: Entry]] = [:]
     private var live: [LiveSession] = []

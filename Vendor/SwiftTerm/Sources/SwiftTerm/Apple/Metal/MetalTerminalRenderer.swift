@@ -358,7 +358,7 @@ struct RowDrawData {
     var placeholderImageDraws: [ImageDraw]
     var overImageDraws: [ImageDraw]
     var otherImageDraws: [ImageDraw]
-    // Mochi patch (metal-shared-renderer): the row was built this many pixels lower on the screen.
+    // Luar patch (metal-shared-renderer): the row was built this many pixels lower on the screen.
     var shiftUp: Float = 0
 
     /// The cells where they belong (rows with images are never moved).
@@ -394,7 +394,7 @@ struct RowDrawBuffers {
     var otherImageBuffers: [ImageDrawBuffer]
 }
 
-// Mochi patch (metal-shared-renderer)
+// Luar patch (metal-shared-renderer)
 //
 // `rowCache` knows a row by its line and position, so scrolling by one line, or
 // a program that writes its whole screen again (Claude Code does both, all the
@@ -958,11 +958,11 @@ final class MetalTerminalRenderer {
     private static let profileLog = OSLog(subsystem: "org.tirania.SwiftTerm", category: "MetalProfile")
     private static let profileEnabled = ProcessInfo.processInfo.environment["SWIFTTERM_PROFILE"] == "1"
 #endif
-    // Mochi patch (metal-shared-renderer): nil while the view has given its surface away. Changed only by the
+    // Luar patch (metal-shared-renderer): nil while the view has given its surface away. Changed only by the
     // render owner, between frames.
     var renderSurface: (any MetalRenderSurface)?
     private let device: MTLDevice
-    // Mochi patch (metal-shared-renderer): one queue and one set of pipelines for all renderers.
+    // Luar patch (metal-shared-renderer): one queue and one set of pipelines for all renderers.
     private let pipelines: SharedMetalPipelines
     private var commandQueue: MTLCommandQueue { pipelines.commandQueue }
     private var textPipeline: MTLRenderPipelineState { pipelines.text }
@@ -974,7 +974,7 @@ final class MetalTerminalRenderer {
     private var sampler: MTLSamplerState { pipelines.sampler }
     private let textureLoader: MTKTextureLoader
     private let bufferPool: BufferPool
-    // Mochi patch (metal-shared-renderer): the atlases and their caches are shared. Touch them only
+    // Luar patch (metal-shared-renderer): the atlases and their caches are shared. Touch them only
     // inside `buildDrawData`, which holds `glyphs.lock`.
     private var glyphs: SharedGlyphStore
     private var shaperCache: ShaperCache { glyphs.shaper }
@@ -1003,7 +1003,7 @@ final class MetalTerminalRenderer {
     private let imageTextureCache = NSMapTable<AnyObject, MTLTexture>(keyOptions: .weakMemory, valueOptions: .strongMemory)
     private var kittyTextureCache: [UInt32: (signature: KittyImageSignature, texture: MTLTexture)] = [:]
     private var rowCache: [Int: RowCacheEntry] = [:]
-    // Mochi patch (metal-shared-renderer)
+    // Luar patch (metal-shared-renderer)
     private var rowContents = RowContentCache()
     /// Rows built from their text so far, not moved into place. For checks.
     private(set) var rowsBuilt = 0
@@ -1184,7 +1184,7 @@ final class MetalTerminalRenderer {
         preparedSnapshot = (snapshot, context)
     }
 
-    /// Mochi patch (metal-shared-renderer): builds the prepared snapshot's rows and glyphs without drawing
+    /// Luar patch (metal-shared-renderer): builds the prepared snapshot's rows and glyphs without drawing
     /// them, so the frame that shows the terminal again finds them. Needs no surface.
     func buildPreparedRows() {
         guard let prepared = preparedSnapshot else { return }
@@ -1510,7 +1510,7 @@ final class MetalTerminalRenderer {
     private func buildDrawData(snapshot: TerminalSnapshot,
                                context: SnapshotRenderContext) -> DrawData {
         let profileGeneration = beginProfileBuild()
-        // Mochi patch (metal-shared-renderer): the store for this frame's font smoothing and fallback font, held
+        // Luar patch (metal-shared-renderer): the store for this frame's font smoothing and fallback font, held
         // until its textures are noted for the encoder.
         let fallbackIdentity = context.glyphFallbackProvider?.cacheIdentity ?? 0
         if glyphs.key.fontSmoothing != context.fontSmoothing || glyphs.key.fallbackIdentity != fallbackIdentity,
@@ -1622,7 +1622,7 @@ final class MetalTerminalRenderer {
                 scaledFontCache.removeAll()
             }
             rowCache.removeAll()
-            // Mochi patch (metal-shared-renderer): scrolling keeps the rows' contents.
+            // Luar patch (metal-shared-renderer): scrolling keeps the rows' contents.
             if cacheSignature.map({ $0.scrolled(to: signature.yDisp) != signature }) ?? true {
                 rowContents.removeAll()
             }
@@ -1671,7 +1671,7 @@ final class MetalTerminalRenderer {
             // Only for `.perFrameAggregated`; the other mode keeps the buffers alone.
             let rowData: RowDrawData?
             if needsRebuild {
-                // Mochi patch (metal-shared-renderer): the same cells drawn before, on whatever line, are moved
+                // Luar patch (metal-shared-renderer): the same cells drawn before, on whatever line, are moved
                 // into place instead of built again.
                 let screenRow = absoluteRow - visibleDisp
                 let contentKey = rowContentKey(snapshotRow, absoluteRow: absoluteRow, snapshot: snapshot,
@@ -2407,7 +2407,7 @@ final class MetalTerminalRenderer {
         }
 
         if !lineInfo.kittyPlaceholders.isEmpty {
-            // Mochi patch (kitty-render-speed): one quad per run of adjacent cells of
+            // Luar patch (kitty-render-speed): one quad per run of adjacent cells of
             // the same picture row, not one per cell. Each image draw is its own vertex
             // buffer and draw call every frame, so a 100 x 30 picture cost 3,000 of
             // them per frame and slowed typing next to it. A run's cells share the
@@ -3798,7 +3798,7 @@ final class MetalTerminalRenderer {
 
     /// Straight-alpha RGBA to premultiplied, optionally with the rows reversed.
     ///
-    /// Mochi patch (kitty-render-speed): this runs on the main thread in the
+    /// Luar patch (kitty-render-speed): this runs on the main thread in the
     /// first frame after a terminal is shown, once per picture on screen. The
     /// per-byte version (an index division per pixel, bounds checks) took 7-12 ms
     /// for a 1600 x 960 answer page in a release build, inside session switching;

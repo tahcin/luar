@@ -139,7 +139,7 @@ final class TerminalTab {
         return openedSessionId
     }
 
-    /// Mochi started Claude here, so the tab comes back as one. A shell where the user ran claude by hand (or
+    /// Luar started Claude here, so the tab comes back as one. A shell where the user ran claude by hand (or
     /// that is attached to a background session) comes back as a shell.
     var isClaudeTab: Bool {
         if case .claude = launch.kind { return true }
@@ -266,19 +266,19 @@ final class TabsModel: TerminalCoreDelegate {
         let g = MemoryGovernor(tabs: self)
         p.visibleTabIDs = { [weak self] in self?.visibleTabIDs?() ?? [] }
         priority = p; governor = g
-        settingsObserver = NotificationCenter.default.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] n in
+        settingsObserver = NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] n in
             let key = n.userInfo?["key"] as? String
             MainActor.assumeIsolated {
                 guard let self else { return }
                 switch key {
-                case MochiSettings.Key.backgroundPriority.rawValue:
-                    if MochiSettings.backgroundPriority { self.priority?.schedule() } else { self.priority?.restoreAll() }
-                case MochiSettings.Key.fullSpeedSessions.rawValue:
+                case LuarSettings.Key.backgroundPriority.rawValue:
+                    if LuarSettings.backgroundPriority { self.priority?.schedule() } else { self.priority?.restoreAll() }
+                case LuarSettings.Key.fullSpeedSessions.rawValue:
                     self.priority?.schedule()
-                case MochiSettings.Key.cursorBlink.rawValue:
+                case LuarSettings.Key.cursorBlink.rawValue:
                     for t in self.tabs + self.parked { (t.core as? SwiftTermCore)?.cursorBlinkChanged() }
-                case MochiSettings.Key.preferMetal.rawValue:
-                    SwiftTermCore.useMetal = MochiSettings.useMetal
+                case LuarSettings.Key.preferMetal.rawValue:
+                    SwiftTermCore.useMetal = LuarSettings.useMetal
                     for t in self.tabs { (t.core as? SwiftTermCore)?.rendererChanged() }
                 default: break
                 }
@@ -301,7 +301,7 @@ final class TabsModel: TerminalCoreDelegate {
     /// The pre-warmed login shell (spec 9b.1, PtyHost.Spares): a Claude start on the spare's account
     /// adopts it instead of forking a fresh zsh and running the user's dotfiles (~90 ms to seconds).
     private(set) lazy var spares: PtyHost.Spares = {
-        if ProcessInfo.processInfo.environment["MOCHI_NO_SPARE"] != nil { PtyHost.Spares.enabled = false }
+        if ProcessInfo.processInfo.environment["LUAR_NO_SPARE"] != nil { PtyHost.Spares.enabled = false }
         let s = PtyHost.Spares { [weak self] launch in self?.makeSpare(launch) }
         s.isReady = { [weak self] in self?.lastTheme != nil }
         return s
@@ -326,7 +326,7 @@ final class TabsModel: TerminalCoreDelegate {
     /// `attachingClaude` (QA B-3): the tab will run `claude attach` for a background session titled `title`, so
     /// it is tracked as a Claude tab with that name and account from the start, not as a plain shell.
     ///
-    /// `helperSession` (M6): the tab shows a session that already runs in mochi-ptyd (after a Mochi
+    /// `helperSession` (M6): the tab shows a session that already runs in luar-ptyd (after a Luar
     /// restart) instead of starting one; `id` keeps the tab id it had (it is the helper's session id).
     @discardableResult
     func open(_ launch: Launch, account: Account?, theme: TerminalTheme, start: Bool = true,
@@ -504,14 +504,14 @@ final class TabsModel: TerminalCoreDelegate {
 
     /// Sidebar hover, ⌘K highlight: the session is likely to be shown next, so its tree returns to full
     /// priority before the click (spec 9b.6). It never resumes or restarts anything: V8 hibernation was
-    /// removed and Mochi never closes a Claude session to save memory.
+    /// removed and Luar never closes a Claude session to save memory.
     func prewake(_ id: UUID) { priority?.boost(id, for: SessionPriority.recentGrace) }
 
     /// Ends the tab's process and drops it. The caller detaches the view first.
     func close(_ id: UUID) {
         guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
         let tab = tabs.remove(at: i)
-        // G4: the last tab in a merged Mochi worktree offers to clean it up (asks before removing anything).
+        // G4: the last tab in a merged Luar worktree offers to clean it up (asks before removing anything).
         GitWorktree.tabClosed(cwd: tab.cwd, otherCwds: tabs.map(\.cwd))
         unstarted[id] = nil
         attaching[id] = nil
@@ -586,7 +586,7 @@ final class TabsModel: TerminalCoreDelegate {
         // The helper may still hold it (ended, never attached, or its stream was lost).
         if let core, core.cutOff, let session = core.helperSessionId { endLost(session, core); return }
         if let session = core?.helperSessionId { Ptyd.kill(session) }
-        // Without a helper to ask, what it ran can still be there: Mochi's copy of the pty keeps it from hanging up.
+        // Without a helper to ask, what it ran can still be there: Luar's copy of the pty keeps it from hanging up.
         guard let core, core.cutOff else { return }
         let leader = core.shellPid, since = core.shellStartedAt
         DispatchQueue.global(qos: .userInitiated).async {
@@ -594,15 +594,15 @@ final class TabsModel: TerminalCoreDelegate {
         }
     }
 
-    /// Its stream ended, which says nothing about the session: another copy may show it now (OneCopy.swift, or Mochi beside
-    /// Luar), or it runs on with nobody watching. The person closed a tab that looked ended and never agreed to end a
+    /// Its stream ended, which says nothing about the session: another copy may show it now (OneCopy.swift, or the app
+    /// before this one), or it runs on with nobody watching. The person closed a tab that looked ended and never agreed to end a
     /// living session, so one that lives stays, by its helper and by its process alike.
     private func endLost(_ session: String, _ core: SwiftTermCore) {
         let leader = core.shellPid, since = core.shellStartedAt
         DispatchQueue.global(qos: .userInitiated).async {
             switch Ptyd.look(up: session, patience: .infinity) {
             case .value(let info?): if !info.alive { Ptyd.kill(session) }      // it had ended: its helper lets go of it
-            // Without a helper to ask, what it ran can still be there: Mochi's copy of the pty keeps it from hanging up.
+            // Without a helper to ask, what it ran can still be there: Luar's copy of the pty keeps it from hanging up.
             case .value(nil), .nobody, .silent: PtyHost.terminate(members: PtyHost.members(ofSession: leader, startedAt: since))
             }
         }
@@ -844,7 +844,7 @@ final class TabsModel: TerminalCoreDelegate {
     // MARK: Unread output (plain shells)
 
     /// Hooks the core's output handler (parse thread, once per batch) to the tab's watch. Only SwiftTermCore
-    /// has one. MochiTerminalView keeps any number of extra output observers, so Bench's own (and tests')
+    /// has one. LuarTerminalView keeps any number of extra output observers, so Bench's own (and tests')
     /// sit next to this one instead of replacing it.
     private func watchOutput(_ tab: TerminalTab) {
         guard let core = tab.core as? SwiftTermCore else { return }
@@ -913,7 +913,7 @@ final class TabsModel: TerminalCoreDelegate {
 
     private func outputWhileAway(_ id: UUID) {
         guard let tab = tab(id), !tab.hasNewOutput, !isShown(id) else { return }
-        if Look.akari, !printed(tab) {
+        if Look.paper, !printed(tab) {
             // looked at again in a second: a program that redraws all the time costs no more than that
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in MainActor.assumeIsolated { self?.rearmOutputWatches() } }
             return
@@ -937,7 +937,7 @@ final class TabsModel: TerminalCoreDelegate {
     }
     /// A command that was worth a name is over, and nobody looked.
     private func ended(_ tab: TerminalTab) {
-        guard Look.akari, !tab.hasNewOutput, let left = tab.left, let b = tab.core.lastCommand, let at = b.finishedAt,
+        guard Look.paper, !tab.hasNewOutput, let left = tab.left, let b = tab.core.lastCommand, let at = b.finishedAt,
               at > left.at, at.timeIntervalSince(b.startedAt) >= ShellWords.settles else { return }
         news(tab)
     }
@@ -951,7 +951,7 @@ final class TabsModel: TerminalCoreDelegate {
     /// change and structural change (a pane opening or closing changes who is visible): a few bools.
     private func rearmOutputWatches() {
         let visible = visibleTabIDs?() ?? []
-        if Look.akari {
+        if Look.paper {
             for t in tabs where !t.isClaude {
                 let shown = isShown(t.id, visible: visible)
                 if shown { t.left = nil } else if t.left == nil, t.wasFocused { t.left = (Date(), t.core.grid) }

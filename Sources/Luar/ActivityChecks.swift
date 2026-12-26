@@ -14,7 +14,7 @@ import AppKit
         numbers(ActivitySample.index(4), "made up", [.init(), .init(accountId: "work"), .init(projectPath: YearSample.root + "harbor"), .init(model: "claude-opus-5-6"), .init(accountId: "studio", projectPath: YearSample.root + "ledger", model: "claude-opus-5-5")], today: today, check)
         numbers(ActivitySample.index(7), "seven accounts", [.init(), .init(accountId: "client")], today: today, check)
         numbers(ActivitySample.index(1, "day"), "one day", [.init()], today: today, check)
-        if ProcessInfo.processInfo.environment["MOCHI_ACTIVITY_DB"] != nil {
+        if ProcessInfo.processInfo.environment["LUAR_ACTIVITY_DB"] != nil {
             // the index of this Mac, as a copy: its names stay out of what is printed
             let i = ActivityIndex.shared, o = i.options()
             numbers(i, "real", [.init()] + o.accounts.map { .init(accountId: $0) } + o.projects.prefix(5).map { .init(projectPath: $0) } + o.models.map { .init(model: $0) }, today: ActivityIndex.dayString(Date()), check)
@@ -143,7 +143,7 @@ import AppKit
     }
 }
 
-/// Activity in the app's window: another month, a day, longer lists, other weekdays. With MOCHI_ACTIVITY_DB, or there is nothing
+/// Activity in the app's window: another month, a day, longer lists, other weekdays. With LUAR_ACTIVITY_DB, or there is nothing
 /// to see.
 @MainActor enum ActivityFilms {
     static let all = [Film.Scene("activity", "Activity: months, a day, its parts and the clock", stage: .app) { f in

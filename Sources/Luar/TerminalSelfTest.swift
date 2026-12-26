@@ -1,12 +1,12 @@
-// Compiled out of the shipped build (MOCHI_LEAN, set by build.sh; V15 footprint): a lean binary
-// answers `--term-selftest` with an error instead of starting as a normal Mochi.
-#if MOCHI_LEAN
+// Compiled out of the shipped build (LUAR_LEAN, set by the release build; V15 footprint): a lean binary
+// answers `--term-selftest` with an error instead of starting as a normal Luar.
+#if LUAR_LEAN
 import Foundation
 
 enum TerminalSelfTest {
     static func run(_ args: [String]) -> Bool {
         guard args.contains("--term-selftest") else { return false }
-        print("--term-selftest isn't in this build (MOCHI_LEAN): run it from a dev build")
+        print("--term-selftest isn't in this build (LUAR_LEAN): run it from a dev build")
         exit(2)
     }
 }
@@ -36,8 +36,10 @@ import SwiftTerm
 ///                                                       files in a throwaway repo in $TMPDIR, and in <folder> if given)
 ///     .build/debug/Luar --term-selftest guards        (what closing a tab would stop, ⌘Z, the trust question,
 ///                                                       notifications for panes on screen, undo's folders, counts)
+///     .build/debug/Luar --term-selftest closing       (what closing a shell would stop, around a stand-in for Claude that
+///                                                       comes and goes; closing-no-hooks: with shell integration off)
 ///     .build/debug/Luar --term-selftest commands      (part of guards: every command and key, both menu bars, and what a
-///                                                       test copy refuses; CommandChecks.swift. MOCHI_LOOK=akari for ⌘Z
+///                                                       test copy refuses; CommandChecks.swift. LUAR_LOOK=paper for ⌘Z
 ///                                                       under the new menu bar)
 ///     .build/debug/Luar --term-selftest commands-live --debug-control   (the commands in a real window, far off screen,
 ///                                                       with shells and a stand-in for Claude in $TMPDIR)
@@ -77,7 +79,7 @@ enum TerminalSelfTest {
         if args.contains("--metal") { SwiftTermCore.useMetal = true }
         // images: a 2 s off-screen grace instead of 10 s, so the memory checks stay short. Read once,
         // when SwiftTermCore.kittyGraphics is first used, which is after this.
-        if mode == "images", ProcessInfo.processInfo.environment["MOCHI_KITTY_GRACE"] == nil { setenv("MOCHI_KITTY_GRACE", "2", 1) }
+        if mode == "images", ProcessInfo.processInfo.environment["LUAR_KITTY_GRACE"] == nil { setenv("LUAR_KITTY_GRACE", "2", 1) }
         MainActor.assumeIsolated {
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
@@ -103,7 +105,10 @@ private final class DrawCounter: @unchecked Sendable {
 /// The test window never takes the person's focus; `actsKey` lets key equivalents reach its views as if it had.
 private final class SelfTestWindow: NSWindow {
     var actsKey = false
+    /// LUAR_TEST_ASIDE=1: off the screen, for whoever tests on a Mac somebody works at.
+    static let aside = ProcessInfo.processInfo.environment["LUAR_TEST_ASIDE"] != nil
     override var isKeyWindow: Bool { actsKey || super.isKeyWindow }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { Self.aside ? frameRect : super.constrainFrameRect(frameRect, to: screen) }
 }
 
 @MainActor
@@ -211,7 +216,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
     }
 
     /// The shell's pid once the off-main spawn has produced it (`start` returns before the fork, so
-    /// `shellPid` is 0 right after it; in mochi-ptyd the pid arrives with the helper's spawn reply).
+    /// `shellPid` is 0 right after it; in luar-ptyd the pid arrives with the helper's spawn reply).
     func spawnedPid(_ core: SwiftTermCore) async -> pid_t {
         await waitUntil(10) { !core.spawning && core.shellPid > 0 }
         return core.shellPid
@@ -247,7 +252,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
     static var screensDir: String {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let dir = ProcessInfo.processInfo.environment["MOCHI_SCREENS_DIR"]
+        let dir = ProcessInfo.processInfo.environment["LUAR_SCREENS_DIR"]
             ?? repo.appendingPathComponent("docs/screens").path
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
@@ -256,11 +261,11 @@ private final class SelfTestHarness: TerminalCoreDelegate {
     func makeCore() -> SwiftTermCore {
         let core = SwiftTermCore(theme: Self.theme)
         core.delegate = self
-        let rect = NSRect(x: 160, y: 160, width: 1000, height: 640)
+        let rect = NSRect(x: SelfTestWindow.aside ? -6000 : 160, y: SelfTestWindow.aside ? -4000 : 160, width: 1000, height: 640)
         let w = SelfTestWindow(contentRect: rect, styleMask: [.titled, .closable, .resizable, .miniaturizable],
                                backing: .buffered, defer: false)
         w.actsKey = mode == "guards" || mode == "commands"
-        w.title = "Mochi terminal self-test (\(mode))"
+        w.title = "Luar terminal self-test (\(mode))"
         w.isReleasedWhenClosed = false
         w.collectionBehavior = [.canJoinAllSpaces]
         w.backgroundColor = Self.theme.background
@@ -353,6 +358,11 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         case "images": return await runImages()
         case "repowatch": return await runRepoWatch()
         case "guards": return await runGuards()
+        case "closing", "closing-no-hooks":
+            let hooks = mode == "closing"
+            if !hooks { await checkForegroundCommand(hooks: false) }   // with them it is part of guards
+            await checkClosing(hooks: hooks)
+            return true
         case "commands": return await runCommands()
         case "commands-live": return await CommandChecks.runLive { check($0, $1, $2) }
         #if DEBUG
@@ -374,7 +384,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         checkUndoFolders()
         await checkDeclinedPrompt()
         checkMarkedWords()
-        await checkForegroundCommand()
+        await checkForegroundCommand(hooks: true)
         await checkUndoKeys()
         await InterfaceChecks.run { check($0, $1) }
         await CommandChecks.run { check($0, $1, $2) }
@@ -384,7 +394,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
     /// The list of commands and its menus, what a test copy may not do, and ⌘Z in the terminal.
     func runCommands() async -> Bool {
         await CommandChecks.run { check($0, $1, $2) }
-        await checkForegroundCommand()
+        await checkForegroundCommand(hooks: true)
         await checkUndoKeys()
         return true
     }
@@ -404,7 +414,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         check("attention-focused-skips", d(a, focused: a, onScreen: true) == .skip)
         check("attention-other-pane-skips", d(b, focused: a, onScreen: true) == .skip)
         check("attention-hidden-tab-posts", d(b, focused: a, onScreen: false) == .post)
-        check("attention-mochi-behind-posts", d(a, focused: nil, onScreen: false) == .post)
+        check("attention-luar-behind-posts", d(a, focused: nil, onScreen: false) == .post)
     }
 
     private func checkTrustScreens() {
@@ -433,7 +443,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
                     let c = c.usingColorSpace(.sRGB)!, f = { (v: CGFloat) -> Double in v <= 0.03928 ? Double(v) / 12.92 : pow((Double(v) + 0.055) / 1.055, 2.4) }
                     return 0.2126 * f(c.redComponent) + 0.7152 * f(c.greenComponent) + 0.0722 * f(c.blueComponent)
                 }
-                let wash = t.selectedTextBackgroundColor.usingColorSpace(.sRGB)!, under = theme.background.blended(withFraction: wash.alphaComponent, of: wash.withAlphaComponent(1)) ?? wash
+                let wash = t.selectedTextBackgroundColor.usingColorSpace(.sRGB)!, under = theme.background.blended(withFraction: wash.alphaComponent, of: wash) ?? wash
                 let a = light(t.selectedTextForegroundColor), b = light(under)
                 return (max(a, b) + 0.05) / (min(a, b) + 0.05)
             }
@@ -448,9 +458,9 @@ private final class SelfTestHarness: TerminalCoreDelegate {
     /// A first prompt queued for a new folder waits at the trust question (no polling) and lands on the clipboard
     /// (a private one here) when the answer is no. `read` stands in for Claude.
     private func checkDeclinedPrompt() async {
-        let dir = GitWorktree.clean(NSTemporaryDirectory()) + "/mochi-trust-\(getpid())"
+        let dir = GitWorktree.clean(NSTemporaryDirectory()) + "/luar-trust-\(getpid())"
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        let pb = NSPasteboard(name: NSPasteboard.Name("mochi.selftest.trust.\(getpid())"))
+        let pb = NSPasteboard(name: NSPasteboard.Name("luar.selftest.trust.\(getpid())"))
         FirstPrompt.pasteboard = pb
         PtyHost.claudeCommandOverride = "print 'Quick safety check: is this a project you created or one you trust?'; print ' ❯ 2. No, exit'; read -k1"
         defer {
@@ -490,7 +500,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
     /// TurnChanges.undo removes the empty folders a turn's own writes made, and no other.
     private func checkUndoFolders() {
         let fm = FileManager.default
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "mochi-undo-\(getpid())")
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-undo-\(getpid())")
         defer { try? fm.removeItem(atPath: base) }
         try? fm.createDirectory(atPath: base + "/old", withIntermediateDirectories: true)
         Thread.sleep(forTimeInterval: 0.05)
@@ -556,44 +566,139 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         check("undo-from-transcript", !isDir("fromlog") && r.foldersRemoved == 1, ["removed": r.foldersRemoved, "left": r.foldersLeft])
     }
 
-    /// SwiftTermCore.foregroundCommand in a real login shell.
-    private func checkForegroundCommand() async {
+    /// A shell for the checks below, with Luar's hooks or as it is when they are switched off (or were lost: `exec bash`).
+    private func startShell(hooks: Bool, _ launch: Launch) async -> SwiftTermCore? {
+        if hooks { unsetenv("LUAR_NO_SHELL_INTEGRATION") } else { setenv("LUAR_NO_SHELL_INTEGRATION", "1", 1) }
         let core = makeCore()
-        core.start(Launch(kind: .shell, cwd: NSTemporaryDirectory(), configDir: nil))
+        core.start(launch)
+        unsetenv("LUAR_NO_SHELL_INTEGRATION")
         _ = await spawnedPid(core)
-        guard await waitForQuietScreen(core) else { check("running-shell-ready", false); return }
+        return core
+    }
+
+    /// SwiftTermCore.foregroundCommand in a real shell. Without the hooks nobody says what was typed: then it is the program's name.
+    private func checkForegroundCommand(hooks: Bool) async {
+        let p = hooks ? "running-" : "running-no-hooks-"
+        guard let core = await startShell(hooks: hooks, Launch(kind: .shell, cwd: NSTemporaryDirectory(), configDir: nil)) else { return }
         func now() -> String { core.foregroundCommand ?? "nil" }
-        func run(_ name: String, _ line: String, expect: String, stop: String) async {
+        // The start files may run for seconds: nothing was asked of this shell yet, so nothing is lost.
+        check(p + "starting-nil", now() == "nil", ["got": now()])
+        guard await waitForQuietScreen(core) else { check(p + "shell-ready", false); return }
+        func run(_ name: String, _ line: String, bare: String? = nil, stop: String) async {
+            let expect = hooks ? line : bare ?? line
             core.send(line + "\r")
-            check("running-" + name, await waitUntil(5) { now() == expect }, ["got": now()])
+            check(p + name, await waitUntil(5) { now() == expect }, ["got": now(), "expected": expect])
             await sleep(0.3)   // the program may still be starting: a ^C then is lost
+            check(p + name + "-still", now() == expect, ["got": now()])
             core.send(stop)
-            check("running-" + name + "-over", await waitUntil(5) { now() == "nil" }, ["got": now()])
+            check(p + name + "-over", await waitUntil(5) { now() == "nil" }, ["got": now()])
         }
-        check("running-prompt-nil", now() == "nil", ["got": now()])
+        check(p + "prompt-nil", now() == "nil", ["got": now()])
         core.send("half typed")
         await sleep(0.3)
-        check("running-half-typed-nil", now() == "nil", ["got": now()])
+        check(p + "half-typed-nil", now() == "nil", ["got": now()])
         core.send("\u{15}")
-        await run("sleep", "sleep 30", expect: "sleep 30", stop: "\u{03}")
-        await run("pipeline", "sleep 31 | cat", expect: "sleep 31 | cat", stop: "\u{03}")
-        await run("builtin", "read -r x", expect: "read -r x", stop: "\r")
-        await run("script", "/bin/bash -c 'sleep 32; true'", expect: "/bin/bash -c 'sleep 32; true'", stop: "\u{03}")
-        await run("raw-program", "less /etc/hosts", expect: "less /etc/hosts", stop: "q")
+        await run("sleep", "sleep 30", bare: "sleep", stop: "\u{03}")
+        await run("pipeline", "sleep 31 | cat", bare: "sleep", stop: "\u{03}")
+        await run("builtin", "read -r x", bare: "A command", stop: "\r")
+        await run("one-key", "read -k1 x", bare: "A command", stop: "x")
+        await run("loop", "while :; do :; done", bare: "A command", stop: "\u{03}")
+        await run("script", "/bin/bash -c 'sleep 32; true'", bare: "bash", stop: "\u{03}")
+        await run("raw-program", "less /etc/hosts", bare: "less", stop: "q")
+        // A script with a full-screen program in it stands there like a shell at its prompt, but it isn't one.
+        await run("raw-program-in-a-script", "/bin/bash -c 'less /etc/hosts; true'", bare: "bash", stop: "q")
         core.send("sleep 33 &\r")
         await sleep(0.8)
-        check("running-background-job-nil", now() == "nil", ["got": now()])
+        check(p + "background-job-nil", now() == "nil", ["got": now()])
         core.send("kill %1\r")
         await sleep(0.3)
         core.send("/bin/bash --norc -i\r")
         await sleep(1)
-        check("running-nested-prompt-nil", now() == "nil", ["got": now()])
+        check(p + "nested-prompt-nil", now() == "nil", ["got": now()])
         core.send("sleep 34\r")
-        check("running-in-nested", await waitUntil(5) { now() == "sleep" }, ["got": now()])
+        check(p + "in-nested", await waitUntil(5) { now() == "sleep" }, ["got": now()])
         core.send("\u{03}")
         await sleep(0.3)
         core.send("exit\r")
         await sleep(0.5)
+        if !hooks { core.terminate() }   // with them, guards goes on in it
+    }
+
+    /// What closing a tab would stop, as the question is asked (CloseCheck.busy), around a Claude that comes and goes. The stand-in
+    /// is a program called claude that prints Claude's marks, reads keys as it does, and ends at any key.
+    private func checkClosing(hooks: Bool) async {
+        let p = hooks ? "close-" : "close-no-hooks-", fm = FileManager.default
+        let dir = GitWorktree.clean(NSTemporaryDirectory()) + "/luar-close-\(getpid())"
+        try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: dir) }
+        for name in ["claude", "remote"] { try? fm.createSymbolicLink(atPath: dir + "/" + name, withDestinationPath: "/bin/dash") }
+        try? "printf '\\033]7501;state=idle:app=claude-code\\007'; stty raw -echo; printf 'READY\\r\\n'; head -c 1 >/dev/null; stty sane; echo GONE\n".write(toFile: dir + "/session", atomically: true, encoding: .utf8)
+        let pb = NSPasteboard(name: NSPasteboard.Name("luar.selftest.close.\(getpid())"))
+        defer { pb.releaseGlobally() }
+        let img = NSImage(size: NSSize(width: 4, height: 4))
+        img.lockFocus(); NSColor.systemPink.setFill(); NSRect(x: 0, y: 0, width: 4, height: 4).fill(); img.unlockFocus()   // design-lint:allow self-test fixture
+        pb.clearContents(); pb.setData(img.tiffRepresentation, forType: .tiff)
+
+        for kind in ["typed", "launched"] {
+            let q = p + kind + "-", launch: Launch
+            if kind == "typed" { launch = Launch(kind: .shell, cwd: dir, configDir: nil) } else {
+                PtyHost.claudeCommandOverride = "'\(dir)/claude' '\(dir)/session'"
+                launch = Launch(kind: .claude(resume: nil), cwd: dir, configDir: nil)
+            }
+            let started = await startShell(hooks: hooks, launch)
+            PtyHost.claudeCommandOverride = nil
+            guard let core = started else { return }
+            let tab = TerminalTab(core: core, launch: launch, account: nil)
+            func busy() -> String { CloseCheck.busy(tab).map { if case .command(let c) = $0 { c } else { "\($0)" } } ?? "nil" }
+            func ready(_ n: Int) -> Bool { lines(core).filter { $0.hasPrefix("READY") }.count >= n }
+            check(q + "starting-asks-nothing", busy() == "nil", ["got": busy()])
+            if kind == "typed" {
+                guard await waitForQuietScreen(core) else { check(q + "shell-ready", false); return }
+                core.send("./claude session\r")
+            }
+            check(q + "claude-is-there", await waitUntil(15) { ready(1) && core.claudeActive }, ["screen": core.visibleText()])
+            check(q + "claude-between-turns-asks-nothing", busy() == "nil", ["got": busy()])
+            check(q + "image-goes-to-claude", ImageInput.pasteAction(pb, claude: core.claudeActive) == .controlV)
+            // It ends, and at once something else runs: typed ahead, before the prompt was there.
+            core.send("x")
+            await sleep(0.02)
+            core.send("sleep 41\r")
+            check(q + "right-after-claude-a-command-asks", await waitUntil(8) { busy().hasPrefix("sleep") }, ["got": busy()])
+            check(q + "right-after-claude-an-image-is-text", !core.claudeActive && !core.interaction.paste(from: pb), ["claudeActive": core.claudeActive])
+            core.send("\u{03}")
+            check(q + "and-then-nothing", await waitUntil(5) { busy() == "nil" && !core.claudeActive }, ["got": busy(), "claudeActive": core.claudeActive])
+            core.send("while :; do :; done\r")
+            check(q + "a-loop-asks", await waitUntil(5) { busy() != "nil" }, ["got": busy()])
+            core.send("\u{03}")
+            _ = await waitUntil(5) { busy() == "nil" }
+            core.send("less /etc/hosts\r")
+            check(q + "a-pager-asks", await waitUntil(5) { busy().hasPrefix("less") } && !core.claudeActive, ["got": busy(), "claudeActive": core.claudeActive])
+            core.send("q")
+            check(q + "a-pager-over", await waitUntil(5) { busy() == "nil" }, ["got": busy()])
+            // `claude -p "…"`: Claude, but no session between turns. It leaves the terminal in line mode.
+            core.send("./claude -c 'sleep 42; true'\r")
+            check(q + "claude-with-one-job-asks", await waitUntil(5) { busy().contains("claude") }, ["got": busy()])
+            core.send("\u{03}")
+            _ = await waitUntil(5) { busy() == "nil" }
+            // Claude on another computer: its marks come through, the program in front is the connection.
+            core.send("clear\r"); await sleep(0.4)
+            core.send("./remote session\r")
+            check(q + "claude-elsewhere-takes-images", await waitUntil(8) { ready(1) && core.claudeActive }, ["claudeActive": core.claudeActive])
+            check(q + "claude-elsewhere-asks", busy() != "nil", ["got": busy()])
+            core.send("x")
+            check(q + "claude-elsewhere-over", await waitUntil(5) { busy() == "nil" && !core.claudeActive }, ["got": busy(), "claudeActive": core.claudeActive])
+            // In a shell inside the shell: no hooks there in either case.
+            core.send("clear\r"); await sleep(0.4)
+            core.send("/bin/bash --norc -i\r"); await sleep(0.8)
+            core.send("./claude session\r")
+            check(q + "claude-in-a-shell-inside", await waitUntil(8) { ready(1) && core.claudeActive } && busy() == "nil", ["got": busy()])
+            core.send("x")
+            check(q + "claude-in-a-shell-inside-over", await waitUntil(5) { busy() == "nil" && !core.claudeActive }, ["got": busy(), "claudeActive": core.claudeActive])
+            core.send("sleep 43\r")
+            check(q + "a-command-in-a-shell-inside-asks", await waitUntil(5) { busy() == "sleep" }, ["got": busy()])
+            core.terminate()
+            await sleep(0.3)
+        }
     }
 
     /// ⌘Z with the terminal focused does what it did before Edit had Undo and Redo: the same bytes reach the
@@ -604,7 +709,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         w.makeFirstResponder(term)
         let saved = NSApp.mainMenu
         defer { NSApp.mainMenu = saved }
-        // The control round goes without Mochi's handling too: SwiftTerm as it was, the menu without the items.
+        // The control round goes without Luar's handling too: SwiftTerm as it was, the menu without the items.
         let owns = term.shouldSendCommandKeyToTerminal
         var control = false
         func menu(undo: Bool) -> NSMenu {
@@ -648,7 +753,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         check("undo-key-legacy-same", l0 == l1 && l0.hasPrefix("x"), ["before": l0, "after": l1])
         let items = menu(undo: true).items.compactMap(\.submenu).first { $0.title == "Edit" }?.items.filter { $0.target === term } ?? []
         check("undo-menu-off-in-terminal", items.count == 2 && items.allSatisfy { !term.validateUserInterfaceItem($0) })
-        // Mochi's text fields (their field editor) and an editor set up like Ship's undo and redo through the window.
+        // Luar's text fields (their field editor) and an editor set up like Ship's undo and redo through the window.
         let field = MTextField(placeholder: "Name", text: "")
         let area = NSTextView(frame: NSRect(x: 0, y: 40, width: 200, height: 80))
         area.allowsUndo = true
@@ -678,19 +783,19 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         var bases = [(NSTemporaryDirectory() as NSString).resolvingSymlinksInPath]
         if let i = args.firstIndex(of: "--dir"), i + 1 < args.count { bases.append(args[i + 1]) }
         // Pure path checks first: a deleted path keeps /private, an existing root loses it.
-        check("relative-deleted-private-tmp", RepoPath.relative("/private/tmp/mochi-gone-\(getpid())/a.txt", to: "/tmp/mochi-gone-\(getpid())") == "a.txt")
+        check("relative-deleted-private-tmp", RepoPath.relative("/private/tmp/luar-gone-\(getpid())/a.txt", to: "/tmp/luar-gone-\(getpid())") == "a.txt")
         check("relative-deleted-private-var", RepoPath.relative("/private/var/folders/x/gone/b/c.txt", to: "/var/folders/x/gone") == "b/c.txt")
-        check("relative-outside", RepoPath.relative("/private/tmp/other/a.txt", to: "/tmp/mochi") == nil)
+        check("relative-outside", RepoPath.relative("/private/tmp/other/a.txt", to: "/tmp/luar") == nil)
         check("relative-not-a-prefix-word", RepoPath.relative("/private/tmpx/a.txt", to: "/tmpx") == nil)
         var ok = true
         for (n, base) in bases.enumerated() {
-            let dir = (base as NSString).appendingPathComponent("mochi-repowatch-\(getpid())-\(n)")
+            let dir = (base as NSString).appendingPathComponent("luar-repowatch-\(getpid())-\(n)")
             try? FileManager.default.removeItem(atPath: dir)
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(atPath: dir) }
             FileManager.default.createFile(atPath: dir + "/keep.txt", contents: Data("keep\n".utf8))
             FileManager.default.createFile(atPath: dir + "/gone.txt", contents: Data("gone\n".utf8))
-            let git = ["-c", "user.name=Mochi Test", "-c", "user.email=test@mochi.invalid", "-c", "commit.gpgsign=false"]
+            let git = ["-c", "user.name=Luar Test", "-c", "user.email=test@luar.invalid", "-c", "commit.gpgsign=false"]
             _ = Git.run(["init", "-q"], in: dir)
             _ = Git.run(["add", "-A"], in: dir)
             _ = Git.run(git + ["commit", "-q", "-m", "init"], in: dir)
@@ -727,16 +832,16 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         log("started", ["shellPid": Int(await spawnedPid(core))])
         check("prompt", await waitForQuietScreen(core))
 
-        core.send("echo mochi-ok; printf '\\e]9;hello from osc9\\a'; printf '\\e]777;notify;T;B\\a'; printf '\\a'\r")
+        core.send("echo luar-ok; printf '\\e]9;hello from osc9\\a'; printf '\\e]777;notify;T;B\\a'; printf '\\a'\r")
         let done = await waitUntil(10) {
-            self.lines(core).contains("mochi-ok")
+            self.lines(core).contains("luar-ok")
                 && self.notifications.contains { $0.source == .osc9 }
                 && self.notifications.contains { $0.source == .osc777 }
                 && self.notifications.contains { $0.source == .bell }
         }
         await sleep(0.3)
         log("visible", ["text": core.visibleText()])
-        check("echo", lines(core).contains("mochi-ok"))
+        check("echo", lines(core).contains("luar-ok"))
         check("osc9", notifications.contains { $0.source == .osc9 && $0.body == "hello from osc9" })
         check("osc777", notifications.contains { $0.source == .osc777 && $0.title == "T" && $0.body == "B" })
         check("bell", notifications.contains { $0.source == .bell })
@@ -828,8 +933,8 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         let claudeGone = await waitUntil(30) { PtyHost.claudePid(underShell: shellPid) == nil }
         check("claude-exited", claudeGone)
         _ = await waitForQuietScreen(core, timeout: 15)
-        core.send("echo mochi-shell-$((40+2))\r")
-        let shellOK = await waitUntil(15) { self.lines(core).contains { $0.hasSuffix("mochi-shell-42") && !$0.contains("$((") } }
+        core.send("echo luar-shell-$((40+2))\r")
+        let shellOK = await waitUntil(15) { self.lines(core).contains { $0.hasSuffix("luar-shell-42") && !$0.contains("$((") } }
         log("visible", ["text": core.visibleText()])
         check("dropped-to-shell", shellOK && core.isRunning && core.shellPid == shellPid && exitCode == nil,
               ["shellPid": Int(core.shellPid), "running": core.isRunning])
@@ -921,10 +1026,10 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         let theme = DT.terminalTheme(dark: dark)
         let core = SwiftTermCore(theme: theme)
         core.delegate = self
-        let rect = NSRect(x: 160, y: 160, width: 900, height: 600)
+        let rect = NSRect(x: SelfTestWindow.aside ? -6000 : 160, y: SelfTestWindow.aside ? -4000 : 160, width: 900, height: 600)
         let w = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .resizable, .miniaturizable],
                          backing: .buffered, defer: false)
-        w.title = "Mochi blocks self-test"
+        w.title = "Luar blocks self-test"
         w.isReleasedWhenClosed = false
         w.collectionBehavior = [.canJoinAllSpaces]
         w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -938,7 +1043,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         ov.frame.size.width += Self.gutter
         ov.autoresizingMask = [.width, .height]
         ov.gutter = Self.gutter
-        ov.pasteboard = NSPasteboard(name: NSPasteboard.Name("mochi.selftest.\(getpid())"))
+        ov.pasteboard = NSPasteboard(name: NSPasteboard.Name("luar.selftest.\(getpid())"))
         content.addSubview(ov, positioned: .above, relativeTo: core.view)
         ov.core = core
         overlay = ov
@@ -1068,8 +1173,8 @@ private final class SelfTestHarness: TerminalCoreDelegate {
                         "viewport": ["top": vp.topRow, "rows": vp.rows, "cell": vp.cellHeight, "cursor": vp.cursorRow]])
         // Luar's paper is quiet (CommandBlocks.swift): no lines between commands and no bar beside each, only a mark at the one
         // that failed. What a command offers comes with the pointer, on a paper of its own.
-        check("overlay-ticks", ov.tickCount == (Look.akari ? 1 : 6), ["ticks": ov.tickCount])
-        check("overlay-separators", Look.akari ? ov.separatorCount == 0 : ov.separatorCount >= 6, ["separators": ov.separatorCount])
+        check("overlay-ticks", ov.tickCount == (Look.paper ? 1 : 6), ["ticks": ov.tickCount])
+        check("overlay-separators", Look.paper ? ov.separatorCount == 0 : ov.separatorCount >= 6, ["separators": ov.separatorCount])
         // Hover the echo block: toolbar at its top-right; hitTest passes everything else through.
         ov.setHover(blockID: echo.id)
         let buttons = ov.toolbarButtons
@@ -1080,9 +1185,9 @@ private final class SelfTestHarness: TerminalCoreDelegate {
             // Luar: real buttons, on the overlay; before, the overlay itself had the click.
             ov.layoutSubtreeIfNeeded()   // as the window does before its next frame
             let hit = ov.hitTest(inSuper)
-            check("hit-test", (Look.akari ? hit is MIconButton : hit === ov) && hit?.isDescendant(of: ov) == true && ov.hitTest(outside) == nil,
+            check("hit-test", (Look.paper ? hit is MIconButton : hit === ov) && hit?.isDescendant(of: ov) == true && ov.hitTest(outside) == nil,
                   ["hit": hit.map { "\(Swift.type(of: $0))" } ?? "nothing"])
-            if Look.akari, let b = hit as? MIconButton {
+            if Look.paper, let b = hit as? MIconButton {
                 _ = b.accessibilityPerformPress()
                 _ = await waitUntil(1) { ov.pasteboard.string(forType: .string) == "echo hi" }   // done in the next turn
                 check("hit-test-does-it", ov.pasteboard.string(forType: .string) == "echo hi", ["copied": ov.pasteboard.string(forType: .string) ?? "nothing"])
@@ -1146,7 +1251,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         await sleep(0.3)
         ov.refresh(force: true)
         // Back from it: the marks beside the commands, and in Luar what the one under the pointer offers (no command failed here).
-        check("alt-screen-back", !(core.blockViewport()?.isAlternateScreen ?? true) && (Look.akari ? ov.toolbarButtons.count == 3 : ov.tickCount > 0),
+        check("alt-screen-back", !(core.blockViewport()?.isAlternateScreen ?? true) && (Look.paper ? ov.toolbarButtons.count == 3 : ov.tickCount > 0),
               ["ticks": ov.tickCount, "buttons": ov.toolbarButtons.count])
         ov.setHover(blockID: nil)
 
@@ -1169,6 +1274,34 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         return true
     }
 
+    /// The hooks in the zsh of somebody who sets options that change what a line of zsh means: the shell lives, prints nothing of
+    /// ours, runs their own hooks, and its marks say exactly what was typed and how it ended.
+    private func checkHooksUnderOptions() async {
+        let dir = GitWorktree.clean(NSTemporaryDirectory()) + "/luar-options-\(getpid())", fm = FileManager.default
+        defer { try? fm.removeItem(atPath: dir) }
+        for options in ["nounset", "err_exit", "ksh_arrays", "sh_word_split", "warn_create_global no_unset", "glob_subst", "err_return"] {
+            let home = dir + "/" + options.replacingOccurrences(of: " ", with: "-"), name = "hooks-" + (home as NSString).lastPathComponent
+            try? fm.createDirectory(atPath: home, withIntermediateDirectories: true)
+            // Hooks of their own only here: zsh makes the lists when somebody first uses them, and without them they are unset.
+            let own = options == "ksh_arrays" ? "one() { print HOOK-ONE }\ntwo() { print HOOK-TWO }\npreexec_functions=(one two)\n" : ""
+            try? (own + "PS1='mine> '\nsetopt \(options)\n").write(toFile: home + "/.zshrc", atomically: true, encoding: .utf8)
+            guard let core = await startShell(hooks: true, Launch(kind: .shell, cwd: dir, configDir: nil)), await waitForQuietScreen(core), let hooks = ShellIntegration.prepareZsh() else { check(name + "-ready", false); return }
+            core.send("clear; HOME=\(PtyHost.shellQuote(home)) ZDOTDIR=\(PtyHost.shellQuote(hooks)) exec \(PtyHost.shell) -il\r")
+            let there = await waitUntil(8) { lines(core).contains { $0.hasPrefix("mine>") } }
+            await sleep(0.5)
+            check(name + "-lives", there && core.isRunning, ["screen": core.visibleText().trimmingCharacters(in: .whitespacesAndNewlines)])
+            guard there, core.isRunning else { continue }
+            let said = await run(core, "echo  one   two", wait: 3), wrong = await run(core, "! true", wait: 3)
+            check(name + "-says-what-was-typed", said?.command == "echo  one   two" && said?.exitCode == 0, ["got": said?.command ?? "nothing", "exit": Int(said?.exitCode ?? -99)])
+            check(name + "-says-how-it-ended", wrong?.command == "! true" && wrong?.exitCode == 1, ["got": wrong?.command ?? "nothing", "exit": Int(wrong?.exitCode ?? -99)])
+            let text = core.visibleText()
+            check(name + "-prints-nothing", !text.contains("_luar_si") && !text.contains("created globally"), ["screen": text.trimmingCharacters(in: .whitespacesAndNewlines)])
+            if !own.isEmpty { check(name + "-runs-their-own", text.contains("HOOK-ONE") && text.contains("HOOK-TWO"), ["screen": text.trimmingCharacters(in: .whitespacesAndNewlines)]) }
+            core.terminate()
+            await sleep(0.2)
+        }
+    }
+
     /// The Claude-tab wrapper (`zsh -il -c '<claude>; exec zsh -il'`) with `echo ok` for Claude: the
     /// -c part behaves, and the shell left behind is integrated.
     func runBlocksExec() async -> Bool {
@@ -1187,6 +1320,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         check("same-shell-pid", core.shellPid == shellPid)
         log("visible", ["text": core.visibleText()])
         _ = await terminateAndWait(core)
+        await checkHooksUnderOptions()
         return true
     }
 
@@ -1369,7 +1503,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         }
 
         // 3. Paste: an image on a private pasteboard. A shell gets the normal (text) paste.
-        let pb = NSPasteboard(name: NSPasteboard.Name("mochi-links-selftest-\(getpid())"))
+        let pb = NSPasteboard(name: NSPasteboard.Name("luar-links-selftest-\(getpid())"))
         defer { pb.releaseGlobally() }
         let img = NSImage(size: NSSize(width: 4, height: 4))
         img.lockFocus(); NSColor.systemPink.setFill(); NSRect(x: 0, y: 0, width: 4, height: 4).fill(); img.unlockFocus()   // design-lint:allow self-test fixture
@@ -1378,19 +1512,22 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         check("paste-image-shell-is-text", !core.claudeActive && ImageInput.pasteAction(pb, claude: false) == .text)
         check("paste-image-claude-ctrl-v", ImageInput.pasteAction(pb, claude: true) == .controlV)
         // While a program reports OSC 7501, ⌘V of an image sends Ctrl+V (0x16) to it.
-        core.send("printf '\\033]7501;state=idle:app=claude-code\\007'; stty -icanon -echo -iexten; head -c 1 | od -An -tx1; stty sane\r")
+        // One program, as Claude is: what is in front of the shell counts, not the mark alone.
+        try? "printf '\\033]7501;state=idle:app=claude-code\\007'; stty -icanon -echo -iexten; head -c 1 | od -An -tx1; stty sane\n".write(toFile: proj + "/marks.sh", atomically: true, encoding: .utf8)
+        core.send("sh marks.sh\r")
         await waitUntil(5) { core.claudeActive }
         await sleep(0.3)
         let handled = core.interaction.paste(from: pb)
         let gotByte = await waitUntil(5) { self.lines(core).contains { $0.trimmingCharacters(in: .whitespaces) == "16" } }
         check("paste-image-sends-ctrl-v", handled && gotByte, ["claudeActive": core.claudeActive])
-        await waitUntil(5) { !core.claudeActive }   // the next prompt clears it
+        await waitUntil(5) { !core.claudeActive }   // its program is gone
         check("claude-active-cleared-at-prompt", !core.claudeActive)
+        check("paste-image-after-claude-is-text", !core.interaction.paste(from: pb), ["claudeActive": core.claudeActive])
         pb.clearContents()
         pb.setString("plain text", forType: .string)
         check("paste-text-unchanged", ImageInput.pasteAction(pb, claude: true) == .text)
 
-        // 4. Drops: files → escaped paths; image data → a PNG in Caches/Mochi/dropped.
+        // 4. Drops: files → escaped paths; image data → a PNG in Caches/Luar/dropped.
         pb.clearContents()
         pb.writeObjects([URL(fileURLWithPath: foo) as NSURL, URL(fileURLWithPath: proj + "/with space/a.txt") as NSURL])
         let filesText = ImageInput.dropText(pb)
@@ -1417,7 +1554,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
     /// Runs in a scratch folder (answering the trust dialog like `claude` mode). Sends no prompt.
     func runLinksClaude() async -> Bool {
         PtyHost.extraClaudeArgs = ["--model", "haiku"]
-        let scratch = ProcessInfo.processInfo.environment["MOCHI_LINKS_CWD"] ?? "/private/tmp/claude-502/links-claude"
+        let scratch = ProcessInfo.processInfo.environment["LUAR_LINKS_CWD"] ?? "/private/tmp/claude-502/links-claude"
         try? FileManager.default.createDirectory(atPath: scratch, withIntermediateDirectories: true)
         let core = makeCore()
         core.start(Launch(kind: .claude(resume: nil), cwd: scratch, configDir: configDir))
@@ -1468,7 +1605,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         check("paste-image-into-claude", handled && gotImage)
 
         // Drop image data: saved as a PNG and its path pasted; Claude attaches it.
-        let pb = NSPasteboard(name: NSPasteboard.Name("mochi-links-claude-\(getpid())"))
+        let pb = NSPasteboard(name: NSPasteboard.Name("luar-links-claude-\(getpid())"))
         defer { pb.releaseGlobally() }
         pb.clearContents()
         pb.setData(img.tiffRepresentation, forType: .tiff)
@@ -1666,7 +1803,7 @@ private final class SelfTestHarness: TerminalCoreDelegate {
         let term = core.terminalView
         await sleep(0.8)
         guard let t = term.marks.terminal else { check("terminal", false); return false }
-        let dir = NSTemporaryDirectory() + "mochi-i2-selftest-\(getpid())"
+        let dir = NSTemporaryDirectory() + "luar-i2-selftest-\(getpid())"
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
         guard let cellPx = term.cellSizeInPixels(source: t) else { check("cell-size", false); return false }

@@ -10,7 +10,7 @@ import AppKit
             SettingsSheet.sample = SettingsPreview.facts(busy: false, accounts: nil, set: "")
             AccountFiles.sample = SettingsPreview.files
             SettingsUsage.sample = ("214 MB", "0.3%")
-            f.wc.akari?.sample = SideSample.make(busy: false)
+            f.wc.desk?.sample = SideSample.make(busy: false)
             _ = SheetWarmup.now(f.wc)
             f.settle()
             f.wc.showSettings(.general)
@@ -64,7 +64,9 @@ import AppKit
             f.expect("the last page is open", s.tab == .advanced)
             f.take("↑ held down, twice as fast", for: 0.6, at: (1..<8).map { i in (Double(i) * 0.04, { key(126) }) }) { key(126) }
             f.expect("the first page is open", s.tab == .general)
+            f.pause = 0.06
             f.take("the main thread held up", for: 0.6, at: [(0.03, { usleep(60000) }), (0.12, { usleep(50000) })]) { s.show(.appearance) }
+            f.pause = 0
             s.show(.appearance); f.settle(); s.scroll(to: 300); f.settle()
             f.take("from a scrolled page", for: 0.6) { s.show(.sessions) }
             f.take("to a row far down", for: 0.6) { s.show(.appearance, row: "motion") }

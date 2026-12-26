@@ -1,5 +1,5 @@
 // Compiled out of the shipped build, like the other checks.
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// `Luar --component-png git <folder> --check`: the engine under the Changes page, in throwaway repositories made in
@@ -74,8 +74,8 @@ import AppKit
             GitPagesCheck.trashed.append(to)
             return to
         }
-        // MOCHI_GIT_ONLY=loss,live: only these, for a second look at a busy Mac.
-        let only = ProcessInfo.processInfo.environment["MOCHI_GIT_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
+        // LUAR_GIT_ONLY=loss,live: only these, for a second look at a busy Mac.
+        let only = ProcessInfo.processInfo.environment["LUAR_GIT_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         func part(_ n: String, _ run: () -> Void) { if only?.contains(n) ?? true { run() } }
         part("engine") { committing(); pushing(); marks(); merging(); rebasing() }
         part("safety") { GitPagesSafety.run() }

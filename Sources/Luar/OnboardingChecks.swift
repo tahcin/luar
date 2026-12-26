@@ -73,18 +73,18 @@ import AppKit
         check("a folder's name from any words", OnbColumn.folderName("My first Site!") == "my-first-site-" && OnbColumn.folderName("--a") == "a")
 
         // What sessions are started with. The stored choices are put back.
-        let d = UserDefaults.standard, keys = [MochiSettings.Key.skipPermissions.rawValue, MochiSettings.Key.asksFirst.rawValue, "akari.newcomer"], was = keys.map { d.object(forKey: $0) }
+        let d = UserDefaults.standard, keys = [LuarSettings.Key.skipPermissions.rawValue, LuarSettings.Key.asksFirst.rawValue, "luar.newcomer"], was = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, was) { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } } }
         func flags(newcomer: Bool, skip: Bool?, asks: Bool?) -> [String] {
-            d.set(newcomer, forKey: "akari.newcomer")
+            d.set(newcomer, forKey: "luar.newcomer")
             for (k, v) in [(keys[0], skip), (keys[1], asks)] { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } }
-            return MochiSettings.permissionFlags
+            return LuarSettings.permissionFlags
         }
         let ask = ["--permission-mode", "default"], free = ["--dangerously-skip-permissions"]
         check("nothing written down: Claude asks, whoever it is", [true, false].allSatisfy { flags(newcomer: $0, skip: nil, asks: nil) == ask && flags(newcomer: $0, skip: false, asks: nil) == ask })
         check("skipping only when it is written down", [true, false].allSatisfy { flags(newcomer: $0, skip: true, asks: nil) == free })
         _ = flags(newcomer: false, skip: nil, asks: nil)
-        for junk in ["yes", "1", ["a": 1], Data([1])] as [Any] { d.set(junk, forKey: keys[0]); d.set(junk, forKey: keys[1]); check("a damaged setting: Claude asks", MochiSettings.permissionFlags == ask, "\(junk)") }
+        for junk in ["yes", "1", ["a": 1], Data([1])] as [Any] { d.set(junk, forKey: keys[0]); d.set(junk, forKey: keys[1]); check("a damaged setting: Claude asks", LuarSettings.permissionFlags == ask, "\(junk)") }
         check("Ask me first, Don't ask", flags(newcomer: true, skip: false, asks: true) == ask && flags(newcomer: true, skip: true, asks: false) == free)
         _ = flags(newcomer: true, skip: false, asks: true)
         check("and it is in the command", PtyHost.claudeCommand(resume: "abc").hasSuffix("--permission-mode default --resume abc"), PtyHost.claudeCommand(resume: "abc"))
@@ -140,6 +140,25 @@ import AppKit
         check("their installer's comes first", c == ClaudeCode(path: "\(home)/.local/bin/claude", version: "2.1.358"), c ?? "none")
         put("\(home)/other/claude", "echo 'a different claude thing 1.2.3'; exit 3")
         check("something else of that name is none", ClaudeCode.at("\(home)/other/claude", home: home) == nil && ClaudeCode.at("\(home)/other", home: home) == nil)
+
+        // Somebody whose login shell is bash, with a Claude Code only their bash knows, and a program for it (npm's needs its node)
+        // that lies beside it: it is found, and a session, which runs in zsh, can start it.
+        let theirs = home + "/bash", at = theirs + "/odd/bin"
+        put(at + "/node-of-theirs", "echo '2.1.200 (Claude Code)'")
+        put(at + "/claude", "")
+        try? "#!/usr/bin/env node-of-theirs\n".write(toFile: at + "/claude", atomically: false, encoding: .utf8)
+        try? "export PATH=\"\(at):$PATH\"\n".write(toFile: theirs + "/.bash_profile", atomically: true, encoding: .utf8)
+        let was = ClaudeCode.kept, shellWas = getenv("LUAR_LOGIN_SHELL").map { String(cString: $0) }
+        defer { ClaudeCode.kept = was; if let shellWas { setenv("LUAR_LOGIN_SHELL", shellWas, 1) } else { unsetenv("LUAR_LOGIN_SHELL") } }
+        setenv("LUAR_LOGIN_SHELL", "/bin/bash", 1)
+        let found = ClaudeCode.find(home: theirs, known: nil, places: [], asksShell: true)
+        check("what only their bash knows is found", found == ClaudeCode(path: at + "/claude", version: "2.1.200"), found ?? "none")
+        func session(_ word: String) -> String { ClaudeCode.run(PtyHost.shell, ["-ilc", word + " --version"], env: ClaudeCode.environment(home: theirs, tool: nil), timeout: 10).out.trimmingCharacters(in: .whitespacesAndNewlines) }
+        ClaudeCode.kept = at + "/claude"
+        check("and starts in a session", session(ClaudeCode.word) == "2.1.200 (Claude Code)", session(ClaudeCode.word))
+        check("and on another account", session("CLAUDE_CONFIG_DIR=/x " + ClaudeCode.word) == "2.1.200 (Claude Code)", session("CLAUDE_CONFIG_DIR=/x " + ClaudeCode.word))
+        ClaudeCode.kept = "/bin/echo"
+        check("a program that needs nothing beside it starts as before", ClaudeCode.word == "\"$(whence -p claude || print -r -- /bin/echo)\"", ClaudeCode.word)
     }
 
     // MARK: By keyboard, from the first page to the first message

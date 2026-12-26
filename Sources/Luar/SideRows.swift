@@ -1,6 +1,6 @@
 import AppKit
 
-// The new sidebar's rows (HANDOVER, "Sidebar"; `.mw-ses`, `.mw-proj` in the prototype's app.css), on MRow. A session
+// The rows of the sidebar, `SideColumn` (HANDOVER, "Sidebar"; `.mw-ses`, `.mw-proj` in the prototype's app.css), on MRow. A session
 // hangs on its project's string by its lantern; its second line is what Claude is doing right now. A row touches only
 // what changed about it, and nothing in it moves by itself.
 
@@ -161,7 +161,7 @@ class SideRow: MRow {
     /// before the sheet stands. They come back with it.
     fileprivate static func cover(_ v: NSView, shown on: Bool) {
         guard foldsSoftly, !on, !v.isHidden, !MMotion.reduceMotion else { MMotion.show(v, on, animated: foldsSoftly); return }
-        MMotion.disappear(v, duration: DT.Motion.fold * 0.6, curve: CAMediaTimingFunction(name: .easeInEaseOut)) { [weak v] in v?.isHidden = true }
+        MMotion.disappear(v, duration: DT.Motion.covered, curve: DT.Motion.covering) { [weak v] in v?.isHidden = true }
     }
     /// The slip of paper it lies on while it is chosen. A layer: it narrows to the rail's cell as the sidebar folds.
     private let slip = MLayerView(fill: DT.selected, radius: DT.Radius.control)
@@ -171,7 +171,7 @@ class SideRow: MRow {
             guard isFaint != oldValue else { return }
             let to: CGFloat = isFaint ? 0.32 : 1, from = layer?.presentation()?.opacity ?? layer?.opacity ?? 1
             alphaValue = to
-            if MMotion.canAnimate(self), let layer { MMotion.run(layer, "opacity", from: from, to: Float(to), duration: DT.Motion.slide, key: "mochi.faint") }
+            if MMotion.canAnimate(self), let layer { MMotion.run(layer, "opacity", from: from, to: Float(to), duration: DT.Motion.slide, key: "luar.faint") }
         }
     }
     /// It goes past other rows, so it has paper of its own on the way.
@@ -267,8 +267,7 @@ class SideRow: MRow {
     func glide(from old: NSRect, over time: TimeInterval, key: String) {
         guard let layer else { return }
         let dy = old.midY - frame.midY, dx = old.minX + Self.middle(folded: !folded) - frame.minX - Self.middle(folded: folded)
-        MMotion.shift(layer, "position.x", by: dx, over: time, key: key)
-        MMotion.shift(layer, "position.y", by: dy, over: time, key: key)
+        MMotion.shift(layer, to: NSPoint(x: dx, y: dy), over: time, key: key)
         guard isSelected else { return }
         for v in [slip as NSView, slipEdge].compactMap({ $0 }) {
             guard let l = v.layer else { continue }
@@ -638,7 +637,8 @@ final class SideProjectRow: SideRow {
         }
         if holds != h || first { holds = h; small = nil; syncActs() }
         if isOpen != open || first { isOpen = open; small = nil; chevron.turn(open, animated: !first); syncActs() }
-        chevron.isHidden = h == .none || folded
+        // (its last session has gone: the arrow goes with it, not at once)
+        if h == .none, !folded, !first { MMotion.show(chevron, false) } else { chevron.isHidden = h == .none || folded }
         syncTip()
         syncChevron()
     }
@@ -757,7 +757,7 @@ final class SideProjectRow: SideRow {
             open = on
             needsLayout = true
             layoutSubtreeIfNeeded()
-            if animated { MMotion.turn(icon, from: was - (on ? .pi / 2 : 0), duration: DT.Motion.move) } else { icon.layer?.removeAnimation(forKey: "mochi.turn") }
+            if animated { MMotion.turn(icon, from: was - (on ? .pi / 2 : 0), duration: DT.Motion.move) } else { icon.layer?.removeAnimation(forKey: "luar.turn") }
         }
         override func layout() {
             super.layout()
@@ -771,8 +771,7 @@ final class SideProjectRow: SideRow {
 // MARK: - Over the list
 
 /// "New session" and "Search": two rows over the list in its own columns, and the first cells of the rail after the switch.
-/// They do something and are no place, so neither is ever lit as the one you are in, not at Home either: the slip of paper
-/// says what lies on the sheet, and ⌘N goes to a project's own box as well.
+/// The sidebar always shows where one is, by one thing that is lit: while Home is on the sheet that is New session. On a project's page it is the project, though ⌘N goes to its box. Search never is: it opens over what one sees.
 @MainActor
 final class SideStartRow: SideRow {
     private let command: Commands.ID
@@ -801,14 +800,19 @@ final class SideStartRow: SideRow {
     override func foldChanged() {
         super.foldChanged()
         // among the buttons of the rail it is as quiet as they are
-        mark.tint = folded ? DT.ink2 : DT.ink
+        syncInk()
         syncTip(); syncKey()
     }
+    private func syncInk() {
+        mark.tint = folded && !isSelected ? DT.ink2 : DT.ink
+        keys.color = isSelected ? DT.ink2 : SideInk.quiet
+    }
+    override func selectionChanged() { super.selectionChanged(); syncInk() }
     override func hoverChanged() { super.hoverChanged(); syncKey() }
     private func syncKey() {
         let shows = !folded && (isHovered || holdsHover)
         guard shows != (keys.alphaValue == 1) else { return }
-        if shows { keys.text = Commands.key(command) ?? ""; keys.font = DT.tabular(.footnote); keys.color = SideInk.quiet; needsLayout = true }
+        if shows { keys.text = Commands.key(command) ?? ""; keys.font = DT.tabular(.footnote); syncInk(); needsLayout = true }
         let was = keys.layer.flatMap { MMotion.current($0, "opacity") }
         softly { keys.alphaValue = shows ? 1 : 0 }
         if MMotion.canAnimate(self), let l = keys.layer { MMotion.run(l, "opacity", from: was, to: Float(shows ? 1 : 0), duration: DT.Motion.fast, key: MMotion.opacityKey) }
@@ -835,8 +839,12 @@ final class SideHeading: NSView, MHoverAware, MOpener {
     var menuIsOpen = false { didSet { sync() } }
     var litForParts: Bool { true }
     /// The sidebar is a rail: it isn't seen, and stands as far to the right as the drawings do there.
-    var folded = false { didSet { if folded != oldValue { needsLayout = true } } }
+    var folded = false { didSet { if folded != oldValue { needsLayout = true; if !others.isEmpty { sync() } } } }
     private var inside = false { didSet { sync() } }
+    /// Buttons that belong to it and don't lie in it, because they stand on the rail too: as pale as its own.
+    var others: [NSView] = [] { didSet { sync() } }
+    /// A button that lies over it doesn't take the pointer from it.
+    var hoverZone: NSRect? { others.isEmpty ? nil : bounds }
 
     init(_ title: String, mark: String? = nil, acts: SideActs? = nil) {
         label = MSectionHeader(title, accessory: acts)
@@ -854,15 +862,17 @@ final class SideHeading: NSView, MHoverAware, MOpener {
         acts?.wantsLayer = true
         sync()
         guard let acts, MMotion.canAnimate(self), let l = acts.layer else { return }
-        MMotion.run(l, "opacity", from: 0, to: l.opacity, duration: DT.Motion.slide, key: "mochi.faint", after: DT.Motion.quick)
+        MMotion.run(l, "opacity", from: 0, to: l.opacity, duration: DT.Motion.slide, key: "luar.faint", after: DT.Motion.quick)
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     private func sync() {
-        guard let a = label.accessory else { return }
-        let to: CGFloat = inside || menuIsOpen ? 1 : 0.55, from = a.layer?.presentation()?.opacity ?? Float(a.alphaValue)
-        a.alphaValue = to
-        if MMotion.canAnimate(a), let l = a.layer { MMotion.run(l, "opacity", from: from, to: Float(to), duration: DT.Motion.fast, key: "mochi.faint") }
+        for a in [label.accessory].compactMap({ $0 }) + others {
+            let to: CGFloat = inside || menuIsOpen || folded && a !== label.accessory ? 1 : 0.55, from = a.layer?.presentation()?.opacity ?? Float(a.alphaValue)
+            guard a === label.accessory || a.alphaValue != to else { continue }
+            a.alphaValue = to
+            if MMotion.canAnimate(a), let l = a.layer { MMotion.run(l, "opacity", from: from, to: Float(to), duration: SideRow.foldsSoftly ? DT.Motion.fold : DT.Motion.fast, key: "luar.faint") }
+        }
     }
     /// The words begin where the drawings under them do (MSectionHeader's own stand 8 in).
     override func layout() {

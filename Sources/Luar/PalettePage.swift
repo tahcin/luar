@@ -181,7 +181,7 @@ enum PaletteItem {
 
     /// Hundreds of prompts: prepared off the main thread and kept until the list is another one.
     private static var kept: (key: String, entries: [PaletteEntry])?
-    private static let worker = DispatchQueue(label: "mochi.palette.entries", qos: .userInitiated)
+    private static let worker = DispatchQueue(label: "luar.palette.entries", qos: .userInitiated)
     private(set) var pastPending = false
     private var token = 0
 

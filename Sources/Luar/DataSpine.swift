@@ -14,7 +14,7 @@ import Combine
 final class DataSpine {
     private(set) static var shared: DataSpine?
     /// Posted on the main queue when a face, the count, a forecast or a server changed. At most about ten a second.
-    static let didChange = Notification.Name("MochiDataSpineChanged")
+    static let didChange = Notification.Name("LuarDataSpineChanged")
 
     /// Call once, when the new window or the menu bar needs it.
     @discardableResult
@@ -83,7 +83,7 @@ final class DataSpine {
         on(PinnedProjects.didChange) { $0.pinsChanged() }
         // "tomorrow" is today now
         on(.NSCalendarDayChanged) { $0.stepsMoved = true; $0.changed() }
-        on(NSApplication.willTerminateNotification) { $0.order.save() }
+        on(NSApplication.willTerminateNotification) { $0.order.save(); StayBook.shared.save() }
         feeds.sync(live)
         if !live.isEmpty { servers.look() }
         rebuild()
@@ -162,11 +162,12 @@ final class DataSpine {
         return ShellWords.home(cwd: s.projectKey, opened: GitWorktree.projectKey(for: tabs?.tab(s.id)?.launch.cwd ?? s.cwd), known: known)
     }
     /// The projects that stand in the sidebar without a shell.
-    var known: Set<String> { Set(PinnedProjects.paths + EarlierBook.shared.paths + live.filter { $0.isClaude || $0.kind == .claude }.map(\.projectKey)) }
+    var known: Set<String> { Set(PinnedProjects.paths + EarlierBook.shared.paths + StayBook.shared.paths + live.filter { $0.isClaude || $0.kind == .claude }.map(\.projectKey)) }
 
     /// "Locate…": also noticed by itself for a pinned project.
     func projectMoved(_ old: String, to new: String) {
         order.moved(old, to: new)
+        StayBook.shared.moved(old, to: new)
         ProjectFaces.shared.moved(old, to: new)
         ProjectNames.moved(old, to: new)
     }

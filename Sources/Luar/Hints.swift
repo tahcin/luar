@@ -60,7 +60,7 @@ enum HintKind: String, CaseIterable { case waiting, two, low, search }
 // MARK: - When
 
 @MainActor enum Hints {
-    private static let key = "akari.hints"
+    private static let key = "luar.hints"
     /// The ones that were shown; nil: not armed.
     private static var seen: [String]? {
         get { UserDefaults.standard.stringArray(forKey: key) }
@@ -73,11 +73,11 @@ enum HintKind: String, CaseIterable { case waiting, two, low, search }
     private(set) static var now: (kind: HintKind, about: String?, view: MHint)?
     private static var searches = 0
     /// Checks and pictures: over this window's sidebar.
-    static var host: (frame: AkariFrame, bar: AkariSidebar)? { MainWindowController.existing?.akari.map { ($0.frame, $0.sidebar) } }
+    static var host: (frame: SheetFrame, bar: SideColumn)? { MainWindowController.existing?.desk.map { ($0.frame, $0.sidebar) } }
 
     /// Once, at launch, in the new look.
     static func start() {
-        guard Look.akari, watch.isEmpty else { return }
+        guard Look.paper, watch.isEmpty else { return }
         let nc = NotificationCenter.default
         watch.append(nc.addObserver(forName: DataSpine.didChange, object: nil, queue: .main) { _ in MainActor.assumeIsolated { changed() } })
         watch.append(nc.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: .main) { n in
@@ -126,7 +126,7 @@ enum HintKind: String, CaseIterable { case waiting, two, low, search }
     /// Pictures: the account the ring hint speaks of.
     static var sample: (name: String, until: String)?
 
-    private static func anchor(_ k: HintKind, _ about: String?, _ bar: AkariSidebar) -> NSView? {
+    private static func anchor(_ k: HintKind, _ about: String?, _ bar: SideColumn) -> NSView? {
         let v: NSView?
         switch k {
         case .waiting, .two: v = about.flatMap(UUID.init).flatMap(bar.lantern)
@@ -165,7 +165,7 @@ enum HintKind: String, CaseIterable { case waiting, two, low, search }
         if MMotion.canAnimate(v) { MMotion.enter(v, offsetY: w.over ? 6 : -6, duration: DT.Motion.slide) }
     }
     /// Pictures: a window that isn't the app's.
-    static var sampleHost: (frame: AkariFrame, bar: AkariSidebar)?
+    static var sampleHost: (frame: SheetFrame, bar: SideColumn)?
 
     static func place() {
         guard let (k, about, v) = now, let (frame, bar) = host ?? sampleHost else { return }

@@ -5,7 +5,7 @@ import AppKit
 @MainActor protocol MTipSide: NSView { var tipSide: TipSide { get } }
 enum TipSide { case below, above, right }
 
-/// Akari's tooltip (ui.css `ui-tip`): ink with the words in paper, 24 high, the keys after them. The first one waits half
+/// Luar's tooltip (ui.css `ui-tip`): ink with the words in paper, 24 high, the keys after them. The first one waits half
 /// a second; while one shows, or just has, the next control's comes at once, and the tip slides over to it. There is one
 /// for the whole app: a view of the window it shows in, above everything, that takes no clicks. Any click, key or scroll
 /// ends it.
@@ -23,7 +23,7 @@ enum TipSide { case below, above, right }
     // MARK: From controls
 
     static func enter(_ v: NSView) {
-        guard Look.akari, v !== over || !isShowing, let words = v.toolTip, !words.isEmpty else { return }
+        guard Look.paper, v !== over || !isShowing, let words = v.toolTip, !words.isEmpty else { return }
         pending?.cancel()
         if isShowing || Date().timeIntervalSince(left) < DT.Motion.tipStays { show(v); return }
         later(DT.Motion.tipWait) { [weak v] in if let v, v.window != nil { show(v) } }
@@ -31,7 +31,7 @@ enum TipSide { case below, above, right }
     /// At once, without the wait: it was pressed and can't be used, and this is why. It stands until the pointer goes, or for a
     /// while when that isn't there.
     static func say(_ v: NSView) {
-        guard Look.akari, let words = v.toolTip, !words.isEmpty else { return }
+        guard Look.paper, let words = v.toolTip, !words.isEmpty else { return }
         pending?.cancel()
         show(v)
         if (v as? MInteractiveView)?.isPointedAt != true { later(DT.Motion.tipSaid) { [weak v] in if v == nil || v === over { hide() } } }
@@ -41,7 +41,7 @@ enum TipSide { case below, above, right }
     static var said: (words: String, over: NSView)? { isShowing ? over.flatMap { v in v.toolTip.map { ($0, v) } } : nil }
     #endif
     static func leave(_ v: NSView) {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         pending?.cancel()
         if isShowing, v === over { later(DT.Motion.tipGap) { hide() } }
     }

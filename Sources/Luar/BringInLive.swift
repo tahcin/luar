@@ -2,7 +2,7 @@ import AppKit
 #if DEBUG
 /// The whole path in the real window, off screen, on a made-up home folder: found, brought in, undone, brought in again,
 /// gone on with, hidden, moved, and one that runs in another terminal. `cat` stands in for Claude. The real home is not read.
-///   CFFIXED_USER_HOME=<scratch>/home MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch>/support … bring live --debug-control
+///   CFFIXED_USER_HOME=<scratch>/home LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch>/support … bring live --debug-control
 @MainActor enum BringLive {
     static func run(_ args: [String]) -> Never {
         let home = NSHomeDirectory(), fm = FileManager.default
@@ -33,7 +33,7 @@ import AppKit
         EarlierBook.shared.change { $0 = .init() }
         Pages.install()
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { print("no window"); exit(1) }
         func leave() -> Never {
             for t in wc.tabs.tabs + wc.tabs.parked where t.core.isRunning { t.core.terminate() }
             wait(0.5)
@@ -45,14 +45,14 @@ import AppKit
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1280, height: 800), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
-        akari.wirePages()
+        desk.shown(true)
+        desk.wirePages()
         Commands.hooks.home?(nil)
         BringIn.begin(wc)
         wait(8) { BringIn.isReady }
         check("read at launch, before anybody asks", BringIn.isReady && EarlierIndex.shared.sessions.count == 20, EarlierIndex.shared.sessions.count)
         wait(0.3)
-        check("the empty sidebar offers it", akari.sidebar.data.hasOld)
+        check("the empty sidebar offers it", desk.sidebar.data.hasOld)
 
         // Bring in
         Commands.run(.bringIn); wait(0.5)
@@ -68,28 +68,28 @@ import AppKit
         check("the box in the row isn't a second one", !boxes.isEmpty && boxes.allSatisfy { !$0.isAccessibilityElement() })
         page.look(home + "/Code/harbor"); page.sessions.onFlip?("harbor-3")
         page.bring(); wait(0.2)
-        check("the sheet is going, the rows are there from the first moment", Set(akari.sidebar.data.projects.map(\.name)) == ["harbor", "ledger", "moved"], akari.sidebar.data.projects.map(\.name))
+        check("the sheet is going, the rows are there from the first moment", Set(desk.sidebar.data.projects.map(\.name)) == ["harbor", "ledger", "moved"], desk.sidebar.data.projects.map(\.name))
         wait(1.2)
         check("no sheet, no lantern left over", MSheet.current == nil && !(w.contentView!.subviews.contains { $0 is BringFlight }))
-        check("rows at full strength", akari.sidebar.mark(of: home + "/Code/harbor")?.row.layer?.presentation()?.opacity ?? 1 > 0.99)
-        check("Home stays", { if case .home? = akari.page?.place { return true }; return false }())
+        check("rows at full strength", desk.sidebar.mark(of: home + "/Code/harbor")?.row.layer?.presentation()?.opacity ?? 1 > 0.99)
+        check("Home stays", { if case .home? = desk.page?.place { return true }; return false }())
         check("nothing was started", wc.tabs.tabs.isEmpty)
         let toast = all(MButton.self, w.contentView!).first { $0.title == "Undo" }
         check("a notice with Undo", toast != nil)
         toast?.perform(); wait(0.4)
-        check("Undo: the sidebar is empty again", akari.sidebar.data.projects.isEmpty, akari.sidebar.data.projects.map(\.name))
+        check("Undo: the sidebar is empty again", desk.sidebar.data.projects.isEmpty, desk.sidebar.data.projects.map(\.name))
         Commands.run(.bringIn); wait(0.4)
         if let again = (wc.openSheet?.keep as? BringInSheet)?.page {
             check("the ticks are as they were", again.pick.tick(home + "/Code/moved") == .on && again.pick.tick(home + "/Code/harbor") == .some, again.pick.on.mapValues(\.count))
             again.bring()
         }
         wait(1.2)
-        check("in again", akari.sidebar.data.projects.count == 3)
-        check("the one that is gone says so", akari.sidebar.data.projects.first { $0.name == "moved" }?.missing == true)
+        check("in again", desk.sidebar.data.projects.count == 3)
+        check("the one that is gone says so", desk.sidebar.data.projects.first { $0.name == "moved" }?.missing == true)
 
         // A project's page
         Commands.hooks.project?(home + "/Code/harbor"); wait(0.4)
-        guard let pp = akari.page as? ProjectPage else { check("its page", false); leave() }
+        guard let pp = desk.page as? ProjectPage else { check("its page", false); leave() }
         check("its sessions stand under Earlier, the one left out is hidden", pp.past.facts.total == 11 && pp.past.facts.hidden.map(\.sessionId) == ["harbor-3"], (pp.past.facts.total, pp.past.facts.hidden.count))
         check("by name", pp.past.facts.past.first?.title == "Mend part 0 of the harbour", pp.past.facts.past.first?.title ?? "")
         session("elsewhere", "Code/harbor", "made in the terminal meanwhile", days: 0)
@@ -100,12 +100,12 @@ import AppKit
         if let p = pp.past.facts.past.first(where: { $0.sessionId == "harbor-1" }) { BringIn.goOn(p, from: nil, wc) }
         wait(8) { wc.tabs.tabs.first?.core.shellPid ?? 0 > 0 }
         check("going on with one opens it here", wc.tabs.tabs.count == 1 && wc.tabs.tabs.first?.cwd == home + "/Code/harbor", wc.tabs.tabs.map(\.cwd))
-        if let id = wc.tabs.tabs.first?.id { akari.close([id]) }
+        if let id = wc.tabs.tabs.first?.id { desk.close([id]) }
         wait(0.5)
 
         // One whose folder is gone is asked for
         Commands.hooks.project?(home + "/Code/moved"); wait(0.4)
-        if let q = akari.page as? ProjectPage {
+        if let q = desk.page as? ProjectPage {
             check("the page says its folder is gone", q.facts.missing)
             if let p = q.past.facts.past.first { q.past.onOpen?(p, q.past) }
             wait(0.3)
@@ -132,7 +132,7 @@ import AppKit
         wait(6) { BringIn.runs()["ledger-1"] != nil }
         check("one that is open elsewhere is known", BringIn.runs()["ledger-1"]?.shut == false, BringIn.runs())
         Commands.hooks.project?(home + "/Code/ledger"); wait(0.5)
-        if let l = akari.page as? ProjectPage {
+        if let l = desk.page as? ProjectPage {
             check("it stands with what is alive, not under Earlier", l.facts.outside.map(\.sessionId) == ["ledger-1"] && !l.past.facts.past.contains { $0.sessionId == "ledger-1" })
         }
         let p1 = EarlierIndex.shared.session("ledger-1").flatMap { BringIn.past($0, Dictionary(BringIn.accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })) }
@@ -185,7 +185,7 @@ import AppKit
 
         // Out of the sidebar again
         BringIn.remove(home + "/Code/harbor", wc); wait(0.4)
-        check("taken out of the sidebar", !akari.sidebar.data.projects.contains { $0.name == "harbor" }, akari.sidebar.data.projects.map(\.name))
+        check("taken out of the sidebar", !desk.sidebar.data.projects.contains { $0.name == "harbor" }, desk.sidebar.data.projects.map(\.name))
         check("and it can be brought in again, not ticked", { let p = BringPick(BringIn.missing(), decided: Set(EarlierBook.shared.kept.decided)); return p.project(home + "/Code/harbor") != nil && p.tick(home + "/Code/harbor") == .off }())
         leave()
     }

@@ -7,7 +7,7 @@ import AppKit
 ///   the clipboard image itself (it shows `[Image #1]`). Everything else is the normal text paste.
 /// - Drop: file URLs → their shell-quoted paths, space-separated, pasted like Terminal/iTerm; image
 ///   data (from a browser, Preview, a screenshot thumbnail) → saved as a PNG under
-///   ~/Library/Caches/Mochi/dropped/ and that path pasted; Claude turns a pasted image path into an
+///   ~/Library/Caches/Luar/dropped/ and that path pasted; Claude turns a pasted image path into an
 ///   attachment.
 enum ImageInput {
     enum PasteAction: Equatable {
@@ -20,7 +20,7 @@ enum ImageInput {
     }
 
     /// Claude Code reads clipboard images on Ctrl+V. If a version ever stops doing that, flip this and
-    /// pastes save the image under ~/Library/Caches/Mochi/pasted/ and paste its path instead.
+    /// pastes save the image under ~/Library/Caches/Luar/pasted/ and paste its path instead.
     nonisolated(unsafe) static var claudeReadsClipboardImage = true
 
     static let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff, NSPasteboard.PasteboardType("public.jpeg"),
@@ -91,7 +91,7 @@ enum ImageInput {
     /// Images older than this are deleted when the next one is written.
     static let maxAge: TimeInterval = 7 * 24 * 3600
 
-    /// Writes the pasteboard's image as a PNG in Caches/Mochi/<folder>/ and returns its URL.
+    /// Writes the pasteboard's image as a PNG in Caches/Luar/<folder>/ and returns its URL.
     static func saveImage(from pb: NSPasteboard, folder: String, now: Date = Date()) -> URL? {
         guard let png = pngData(pb) else { return nil }
         return save(png: png, folder: folder, now: now)
@@ -128,7 +128,7 @@ enum ImageInput {
         for d in (try? FileManager.default.contentsOfDirectory(at: cacheRoot, includingPropertiesForKeys: nil)) ?? [] { pruneOld(in: d) }
     }
 
-    /// Deletes Mochi's own temp images older than `maxAge` (one directory listing, no timer).
+    /// Deletes Luar's own temp images older than `maxAge` (one directory listing, no timer).
     static func pruneOld(in dir: URL, now: Date = Date()) {
         let fm = FileManager.default
         guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey],

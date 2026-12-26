@@ -48,7 +48,7 @@ extension Commands {
     // MARK: Edit
 
     /// Text fields and editors answer these through their window's undo manager; the terminal never does and keeps the
-    /// keys for its program (MochiTerminalView), which gets them before this menu is asked.
+    /// keys for its program (LuarTerminalView), which gets them before this menu is asked.
     private static let edit: [Command] = [
         native(.undo, "Undo", "undo", "⌘Z", Selector(("undo:"))),
         native(.redo, "Redo", "restart", "⇧⌘Z", Selector(("redo:"))),
@@ -89,7 +89,7 @@ extension Commands {
                 why: { $0.closed == nil ? "Nothing was closed since \(AppName.shown) was opened" : nil }),
         Command(id: .bringIn, name: "Bring in sessions", icon: "arrow-right", picture: "cmd-resume", asks: true,
                 words: "import previous history terminal earlier old sessions claude code editor desktop", alias: "import", needs: [], opensWindow: true,
-                does: .act { r in r.wc.presentSheet(BringIn.sheet, from: r.scope.from) }, exists: { _ in Look.akari }),
+                does: .act { r in r.wc.presentSheet(BringIn.sheet, from: r.scope.from) }, exists: { _ in Look.paper }),
         split(.splitRight, "Split right", "⌘D", [Key("⌘\\")], .columns, #selector(MainWindowController.splitRight(_:)), "pane side beside"),
         split(.splitDown, "Split down", "⇧⌘D", [], .rows, #selector(MainWindowController.splitDown(_:)), "pane below under"),
         Command(id: .closePane, name: "Close pane", icon: "close", key: Key("⌥⌘W"), words: "unsplit", needs: [.open, .clear, .panes],
@@ -256,13 +256,13 @@ extension Commands {
 
     /// The terminals' type. With none in sight it is said how large it is now.
     private static func type(_ size: CGFloat, _ r: Run) {
-        MochiSettings.terminalFontSize = size
+        LuarSettings.terminalFontSize = size
         if r.facts.session == nil || r.facts.overlay { told("Text in the terminal: \(Int(DT.terminalFontSize)) pt", "terminal", r.wc) }
     }
 
     private static func sort(_ s: ProjectOrder.Sort, _ wc: MainWindowController) {
-        MochiSettings.sort = s
-        wc.akari?.arranged()
+        LuarSettings.sort = s
+        wc.desk?.arranged()
         // your own order begins as they stand, so nothing moves
         told(s == .recent ? "Projects now sort by most recent" : "Projects now keep your own order", "sort", wc)
     }
@@ -382,7 +382,7 @@ extension Commands {
         Command(id: .removeProject, name: "Remove from sidebar", icon: "close", words: "take out hide project",
                 does: .act { r in if let p = r.facts.project?.path { BringIn.remove(p, r.wc) } }, exists: { $0.project?.removable == true }),
         Command(id: .theme, name: "Switch to dark", icon: "sun", picture: "cmd-theme", words: "theme appearance dark light mode",
-                does: .act { r in MochiSettings.theme = r.facts.dark ? .light : .dark },
+                does: .act { r in LuarSettings.theme = r.facts.dark ? .light : .dark },
                 title: { $0.dark ? "Switch to light" : "Switch to dark" }),
         Command(id: .keepAwake, name: "Keep the Mac awake", icon: "moon", words: "sleep lid",
                 does: .act { r in
@@ -424,7 +424,7 @@ extension Commands {
         panel.directoryURL = PinnedProjects.nearestExisting(path)
         panel.beginSheetModal(for: window) { [weak wc] response in
             MainActor.assumeIsolated {
-                if response == .OK, let url = panel.url { if Look.akari, let wc { BringIn.moved(path, to: url.path, wc) } else { wc?.sidebar.relocatePin(path, to: url.path) } }
+                if response == .OK, let url = panel.url { if Look.paper, let wc { BringIn.moved(path, to: url.path, wc) } else { wc?.sidebar.relocatePin(path, to: url.path) } }
             }
         }
     }

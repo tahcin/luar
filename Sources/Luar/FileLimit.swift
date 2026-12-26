@@ -19,15 +19,15 @@ enum FileMask {
     }
 }
 
-/// The open-file limit. macOS gives an app 256, and Mochi sat at about 200 with eight tabs: every session is a
+/// The open-file limit. macOS gives an app 256, and this one sat at about 200 with eight tabs: every session is a
 /// socket and a pty, and FSEvents streams, Metal caches and databases come on top (the many FSEvents streams
 /// are by design). Past the limit, new tabs fail to open.
 ///
-/// Only Mochi's own limit (and the helper's, which inherits it) goes up. Shells, and so Claude and its tools,
+/// Only Luar's own limit (and the helper's, which inherits it) goes up. Shells, and so Claude and its tools,
 /// keep the limit they always started with: programs size tables or loop over descriptors by it, and some
 /// (anything on select()) break above 1,024. The user's dotfiles can raise it, as in any terminal.
 enum FileLimit {
-    /// The soft limit Mochi was started with, when `raise` changed it: what every session gets.
+    /// The soft limit Luar was started with, when `raise` changed it: what every session gets.
     nonisolated(unsafe) private(set) static var inherited: UInt64?
 
     /// First thing in main, before any thread or child exists.

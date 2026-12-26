@@ -120,7 +120,7 @@ enum RealData {
     /// one it made, and never one in an account folder.
     static func refusal(removing i: WorktreeInfo, listed: WorktreeInfo?, installed: Bool = AppCopy.isInstalled, home: String = RealData.home) -> String? {
         if installed { return nil }
-        guard let listed, listed.mochi, listed.path == i.path, listed.repo == i.repo, listed.branch == i.branch else { return Act.removeWorktree.why }
+        guard let listed, listed.ours, listed.path == i.path, listed.repo == i.repo, listed.branch == i.branch else { return Act.removeWorktree.why }
         return holds(i.path, home: home) || holds(i.repo, home: home) ? Act.changeRepository.why : nil
     }
 }

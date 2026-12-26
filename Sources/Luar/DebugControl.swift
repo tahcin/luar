@@ -13,9 +13,9 @@ final class Locked<T>: @unchecked Sendable {
 
 /// A line-based unix socket for driving the installed app from scripts and tests, off unless
 /// `defaults write <bundle id> debugControl -bool YES`. Only this user can connect (0600 socket
-/// in Mochi's support folder). One command per connection; the reply is written and it closes.
+/// in Luar's support folder). One command per connection; the reply is written and it closes.
 ///
-///   printf 'tabs\n' | nc -U ~/Library/Application\ Support/Mochi/control.sock
+///   printf 'tabs\n' | nc -U ~/Library/Application\ Support/Luar/control.sock
 ///
 /// A `swift build` binary or anything started with `--debug-control` uses control-dev.sock instead.
 ///
@@ -30,15 +30,15 @@ enum DebugControl {
     /// The installed app and a `swift build` binary (no bundle id) each get their own socket, so a
     /// debug run never takes over the live app's.
     /// `--debug-control` (test instances, bundled or not) always uses the dev socket.
-    /// MOCHI_CONTROL_SOCK gives each parallel test instance its own socket.
-    static let path = ProcessInfo.processInfo.environment["MOCHI_CONTROL_SOCK"] ?? Paths.support.appendingPathComponent(
+    /// LUAR_CONTROL_SOCK gives each parallel test instance its own socket.
+    static let path = ProcessInfo.processInfo.environment["LUAR_CONTROL_SOCK"] ?? Paths.support.appendingPathComponent(
         Bundle.main.bundleIdentifier == nil || CommandLine.arguments.contains("--debug-control") ? "control-dev.sock" : "control.sock").path
     private static var source: DispatchSourceRead?
 
     static func startIfEnabled() {
         guard UserDefaults.standard.bool(forKey: "debugControl") || CommandLine.arguments.contains("--debug-control") else { return }
-        // Tests keep real sessions cheap, e.g. MOCHI_EXTRA_CLAUDE_ARGS="--model haiku".
-        if let extra = ProcessInfo.processInfo.environment["MOCHI_EXTRA_CLAUDE_ARGS"] {
+        // Tests keep real sessions cheap, e.g. LUAR_EXTRA_CLAUDE_ARGS="--model haiku".
+        if let extra = ProcessInfo.processInfo.environment["LUAR_EXTRA_CLAUDE_ARGS"] {
             PtyHost.extraClaudeArgs = extra.split(separator: " ").map(String.init)
         }
         unlink(path)
@@ -87,6 +87,7 @@ enum DebugControl {
     private static func alertButtons(_ wc: MainWindowController) -> [NSButton] { alertViews(wc).compactMap { $0 as? NSButton } }
 
     private static func alertText(_ wc: MainWindowController) -> String? {
+        if let q = MAsk.current?.question { return [q.title, q.message, "[\(q.yes)]", "[\(q.no)]"].joined(separator: " | ") }
         guard wc.window?.attachedSheet != nil else { return nil }
         let texts = alertViews(wc).compactMap { ($0 as? NSTextField)?.stringValue }.filter { !$0.isEmpty }
         return (texts + alertButtons(wc).map { "[\($0.title)]" }).joined(separator: " | ")
@@ -148,6 +149,7 @@ enum DebugControl {
             // alert [button title]: the alert sheet on the window, or press one of its buttons
             guard parts.count > 1 else { return alertText(wc) ?? "none" }
             let title = parts.dropFirst().joined(separator: " ")
+            if let a = MAsk.current { guard [a.question.yes, a.question.no].contains(title) else { return "error: no such button" }; a.answer(title == a.question.yes); return "ok" }
             guard let b = alertButtons(wc).first(where: { $0.title == title }) else { return "error: no such button" }
             b.performClick(nil); return "ok"
         case "png":
@@ -156,8 +158,8 @@ enum DebugControl {
         case "stats":
             return stats()
         case "ptyd":
-            // M6: ptyd [list|stats|probe] — the mochi-ptyd helper this instance uses (its own support folder).
-            // The Outside Mochi rows too: helper sessions must not show up there.
+            // M6: ptyd [list|stats|probe] — the luar-ptyd helper this instance uses (its own support folder).
+            // The Outside Luar rows too: helper sessions must not show up there.
             let outside = MainWindowController.existing?.sessions.snapshot.outside.filter { !$0.ended }.map { "\($0.pid)" } ?? []
             return Ptyd.debug(parts.count > 1 ? parts[1] : "list") + "\noutside=[\(outside.joined(separator: ","))]"
         case "notice":
@@ -177,7 +179,7 @@ enum DebugControl {
             return (find(d, NSTextField.self).map(\.stringValue) + buttons.enumerated().map { "[\($0)] \($1.title)" }).joined(separator: "\n")
         case "toast":
             // toast [press]
-            if Look.akari { return Toasts.debug(press: parts.count > 1) }
+            if Look.paper { return Toasts.debug(press: parts.count > 1) }
             if parts.count > 1, let b = MToast.current.flatMap({ $0.body.subviews.compactMap { $0 as? MButton }.first }) { b.perform(); return "ok" }
             return MToast.current?.body.text ?? "none"
         case "panel":
@@ -602,7 +604,7 @@ enum R5UI {
     }
 
     static func handle(_ a: [String], _ wc: MainWindowController) -> String {
-        guard let w = wc.window as? MochiWindow, let sub = a.first else { return "error: ui <fr|at|click|hover|key|type|find|dump|force>" }
+        guard let w = wc.window as? LuarWindow, let sub = a.first else { return "error: ui <fr|at|click|hover|key|type|find|dump|force>" }
         func d(_ i: Int) -> Double { i < a.count ? Double(a[i]) ?? 0 : 0 }
         switch sub {
         case "force": w.snapshotMode = a.count > 1 ? a[1] == "on" : true; return frs(w)

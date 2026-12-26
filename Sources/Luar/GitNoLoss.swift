@@ -1,5 +1,5 @@
 // Compiled out of the shipped build, like the other checks.
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// No press may lose somebody's work (ChangesKeeping.swift): each check does what git does when it fails half way, or puts
@@ -244,7 +244,7 @@ import AppKit
         done = []; Editor.open(URL(fileURLWithPath: base + "/go.command"), with: nil)
         check("M6 the default app never runs a file", done.count == 1 && done[0].1, "\(done)")
         done = []
-        for s in ["file:///Applications/Calculator.app", "x-apple.systempreferences:", "ssh://h", "vscode://x", "javascript:1", "smb://h/x"] { if let u = URL(string: s) { SafeOpen.web(u); MochiSettings.openWebLink(u) } }
+        for s in ["file:///Applications/Calculator.app", "x-apple.systempreferences:", "ssh://h", "vscode://x", "javascript:1", "smb://h/x"] { if let u = URL(string: s) { SafeOpen.web(u); LuarSettings.openWebLink(u) } }
         check("H7 links go to the web and to mail only", done.isEmpty, "\(done)")
         SafeOpen.web(URL(string: "https://example.com")!)
         check("H7 and those do", done.count == 1 && !done[0].1)

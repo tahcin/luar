@@ -2,16 +2,16 @@ import AppKit
 
 // The tour as pictures, and gone through by keyboard and by mouse as a check. Off screen, with nothing real.
 //
-//   MOCHI_LOOK=akari Luar --component-png tour <folder> --debug-control [--show many,find] [--light] [--size 1440x900] [--at 0.4]
+//   LUAR_LOOK=paper Luar --component-png tour <folder> --debug-control [--show many,find] [--light] [--size 1440x900] [--at 0.4]
 //       shows: those of `TourPreview.states`; --at: that far through the crossing to Home
-//   MOCHI_LOOK=akari Luar --component-png tour check --debug-control
+//   LUAR_LOOK=paper Luar --component-png tour check --debug-control
 #if DEBUG
 @MainActor enum TourPreview {
     static let states = ["lanterns", "lanterns-calm", "many", "many-split", "many-inbox", "many-four", "find", "find-typed", "see", "see-files", "see-preview", "see-tasks", "see-wide", "accounts", "accounts-personal", "away", "away-open", "away-answered"]
     static func wait(_ s: Double, _ done: () -> Bool = { false }) { OnboardingPreview.wait(s, done) }
 
     static func run(to path: String, _ args: [String]) -> Never {
-        guard Look.akari, MainWindowController.isTestInstance else { print("needs MOCHI_LOOK=akari and --debug-control"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance else { print("needs LUAR_LOOK=paper and --debug-control"); exit(2) }
         func value(_ f: String) -> String? { args.firstIndex(of: f).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         let app = NSApplication.shared, dark = !args.contains("--light")
         app.setActivationPolicy(.accessory)
@@ -22,7 +22,7 @@ import AppKit
         TourDay.clock = { Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 14, minute: 55))! }
         MOverlayPaint.forceDraw = false
         try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-        let z = AkariSidePreview.size(NSSize(width: 1440, height: 900)), names = value("--show").map { $0.split(separator: ",").map(String.init) } ?? states
+        let z = SidePreview.size(NSSize(width: 1440, height: 900)), names = value("--show").map { $0.split(separator: ",").map(String.init) } ?? states
         for n in names {
             MMotion.enabled = false
             let set = OnbStageSet(z, dark: dark), v = open(in: set, at: stop(n))
@@ -288,7 +288,7 @@ import AppKit
         MMotion.movesOffscreen = true
         MOverlayPaint.forceDraw = false
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let akari = wc.akari else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let desk = wc.desk else { print("no window"); exit(1) }
         func leave() -> Never {
             for t in wc.tabs.tabs + wc.tabs.parked where t.core.isRunning { t.core.terminate() }
             wait(0.4)
@@ -299,7 +299,7 @@ import AppKit
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        akari.shown(true)
+        desk.shown(true)
         Pages.install()
         Welcome.atLaunch()
         wc.sync()
@@ -326,20 +326,20 @@ import AppKit
         for (c, k) in [(UInt16(2), "d"), (17, "t"), (13, "w"), (45, "n"), (43, ",")] { C.key(w, c, k, .command) }
         C.check("nothing of it happened in the app", wc.stage.panes.count == panes && wc.tabs.tabs.count == tabs && wc.sheetID == nil && v() != nil)
         v()?.walk(to: .away); wait(0.9); C.key(w, 36, "\r"); wait(1.2)
-        C.check("Start a session: Home, with every lantern", v() == nil && akari.page is HomePage && OnbHome.current?.isTour == true)
+        C.check("Start a session: Home, with every lantern", v() == nil && desk.page is HomePage && OnbHome.current?.isTour == true)
         Commands.run(.firstSteps); wait(1.2)
         C.check("again from there", v()?.stop == .lanterns, v()?.stop as Any)
         esc(); wait(0.3)
-        C.check("Close: the shell again", OnbHome.current == nil && akari.page == nil && wc.tabs.selectedID == shell)
+        C.check("Close: the shell again", OnbHome.current == nil && desk.page == nil && wc.tabs.selectedID == shell)
         // what was written on Home stays the person's
         Commands.run(.home); wait(0.5)
-        guard let home = akari.page as? HomePage else { C.check("Home", false); leave() }
+        guard let home = desk.page as? HomePage else { C.check("Home", false); leave() }
         C.check("Home has nothing of the tour's in its box", home.box.box.words.isEmpty, home.box.box.words)
         home.box.replace("My own words")
         Commands.run(.firstSteps); wait(0.5); v()?.walk(to: .away); wait(0.9); C.key(w, 36, "\r"); wait(1.2)
         Commands.run(.firstSteps); wait(1.2); esc(); wait(0.3)
         Commands.run(.home); wait(0.4)
-        C.check("the draft is there again", (akari.page as? HomePage)?.box.box.words == "My own words", (akari.page as? HomePage)?.box.box.words ?? "none")
+        C.check("the draft is there again", (desk.page as? HomePage)?.box.box.words == "My own words", (desk.page as? HomePage)?.box.box.words ?? "none")
         // the links lead out of it
         Commands.run(.firstSteps); wait(0.5); v()?.pressed(.link("careful")); wait(0.9)
         C.check("a link closes it and opens Settings", v() == nil && wc.sheetID == "settings", wc.sheetID ?? "none")

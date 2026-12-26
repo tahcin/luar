@@ -22,7 +22,7 @@ enum StartAccount {
         var title: String { self == .last ? "The project’s last account" : "The one with most usage left" }
         /// At the end of "New sessions will start …".
         var place: String { self == .last ? "on the account the project had last" : "where most usage is left" }
-        static var now: Rule { MochiSettings.startRule }
+        static var now: Rule { LuarSettings.startRule }
     }
 
     /// An account as the rule sees it, in the sidebar's order.

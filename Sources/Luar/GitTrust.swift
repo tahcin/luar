@@ -242,7 +242,7 @@ enum GitTrust {
     /// `look` is called with the folders whose answer changed: git may look into them now, or something else is asked.
     @MainActor static func observe(_ owner: AnyObject, _ look: @escaping @MainActor (Set<String>) -> Void) { observers.append(Observer(owner: owner, look: look)) }
 
-    #if !MOCHI_LEAN
+    #if !LUAR_LEAN
     static func forgetForChecks() { pressed.set([:]); read.set([:]); known.set([:]); listed.set([:]); waiting.set([:]) }
     #endif
 }

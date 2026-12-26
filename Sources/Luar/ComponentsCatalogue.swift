@@ -1,12 +1,12 @@
-// Compiled out of the shipped build (MOCHI_LEAN, set by build.sh; V15 footprint); dev and bench builds
+// Compiled out of the shipped build (LUAR_LEAN, set by the release build; V15 footprint); dev and bench builds
 // keep it.
-#if MOCHI_LEAN
+#if LUAR_LEAN
 import Foundation
 
 enum DesignCatalogue {
     static func run(_ args: [String]) -> Bool {
         guard args.contains("--design-catalogue") else { return false }
-        print("--design-catalogue isn't in this build (MOCHI_LEAN): run it from a dev build")
+        print("--design-catalogue isn't in this build (LUAR_LEAN): run it from a dev build")
         exit(2)
     }
 }
@@ -241,7 +241,7 @@ private final class CatalogueView: NSView {
         proj.accessories = [MIconButton("plus", label: "New session", size: .row), MIconButton("ellipsis", label: "More", size: .row)]
         proj.isHovered = true
         addRow(proj)
-        let r1 = MRow("Mochi terminal window", detail: "12m", leading: .status(.working)) {}
+        let r1 = MRow("Luar terminal window", detail: "12m", leading: .status(.working)) {}
         r1.accessories = [AvatarChip.small(n1, c1)]
         r1.isSelected = true
         addRow(r1)
@@ -293,7 +293,7 @@ private final class CatalogueView: NSView {
         y += DT.Size.paneHeader + DT.Space.s8
         let paneCard = MCard(fill: DT.termBg)
         place(paneCard, at: NSPoint(x: x, y: y), size: NSSize(width: colWidth - 20, height: DT.Size.paneHeader + 40))
-        let ph = MPaneHeader("Mochi terminal window", subtitle: "claudes", status: .working)
+        let ph = MPaneHeader("Luar terminal window", subtitle: "claudes", status: .working)
         ph.accessories = [AvatarChip(n1, c1), MIconButton("xmark", label: "Close pane", size: .row)]
         ph.frame = NSRect(x: 0, y: 0, width: colWidth - 20, height: DT.Size.paneHeader)
         paneCard.addSubview(ph)

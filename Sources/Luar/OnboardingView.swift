@@ -17,7 +17,7 @@ import AppKit
     let world: OnbWorld
     private(set) var run: OnbRun
     /// The app underneath, and its Home. nil: there is none to arrive at (a picture of a step).
-    var frameBelow: AkariFrame?
+    var frameBelow: SheetFrame?
     var goHome: ((OnbHome) -> HomePage?)?
     /// "Close" of the short form: back to where the person was.
     var onClose: (() -> Void)?
@@ -217,29 +217,9 @@ import AppKit
             self.run.lit.insert(.welcome)
             self.scene.stand()
             // the lantern has lit and the person reads: now the first field of all may cost what it costs
-            self.later(0.7 * OnbClock.slow) { Self.warm() }
+            self.later(0.7 * OnbClock.slow) { NameField.warm() }
         }
     }
-    /// The first field a program writes in has a good deal to fetch from macOS. Done in a window nobody sees, so that the
-    /// keyboard, and whoever listens to the page, stay where they are.
-    private static var isWarm = false
-    private static func warm() {
-        guard !isWarm else { return }
-        isWarm = true
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["MOCHI_COLD"] == "1" { return }
-        let began = CACurrentMediaTime()
-        defer { warmed = CACurrentMediaTime() - began }
-        #endif
-        let w = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 320, height: 60), styleMask: [.borderless], backing: .buffered, defer: true)
-        w.isReleasedWhenClosed = false
-        let f = NameField("", size: 24, placeholder: "Your name")
-        f.frame = NSRect(x: 0, y: 0, width: 300, height: 44)
-        w.contentView?.addSubview(f)
-        f.focus()
-        w.makeFirstResponder(nil)
-    }
-
     // MARK: Pressed
 
     func pressed(_ a: OnbAsk) {
@@ -509,7 +489,7 @@ import AppKit
     override func mouseDown(with e: NSEvent) {
         // a click on a lantern is a click on its tick
         if run.here == .projects, run.inside == nil, run.projects != .naming, let id = scene.project(at: convert(e.locationInWindow, from: nil)) { pressed(.tick(id)); return }
-        guard let w = window, convert(e.locationInWindow, from: nil).y < AkariTopRow.height else { return }
+        guard let w = window, convert(e.locationInWindow, from: nil).y < SideTopRow.height else { return }
         if e.clickCount == 2 { w.performZoom(nil) } else { w.performDrag(with: e) }
     }
     override func scrollWheel(with event: NSEvent) {}
@@ -616,7 +596,7 @@ import AppKit
     }
 
     #if DEBUG
-    static var warmed = 0.0
+    static var warmed: Double { NameField.warmed }
     var sceneForChecks: OnbScene { scene }
     var clockForChecks: OnbClock { clock }
     /// Pictures: what stands on the small terminal, and one moment of the crossing.

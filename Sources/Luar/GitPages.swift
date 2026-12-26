@@ -1,16 +1,16 @@
 import AppKit
 
-// The side panel's two Git pages, Changes and Pull request, in the look that is on, and the ways in. With Akari on the
+// The side panel's two Git pages, Changes and Pull request, in the look that is on, and the ways in. On paper the
 // Ship sheet is gone: committing, pushing and opening a pull request happen at the top of these pages.
 
 @MainActor
 enum GitPages {
-    static func changes() -> SidePanelPage { Look.akari ? ChangesPage() : DiffPage() }
-    static func pullRequest() -> SidePanelPage { Look.akari ? PullRequestView() : PullRequestPage() }
+    static func changes() -> SidePanelPage { Look.paper ? ChangesPage() : DiffPage() }
+    static func pullRequest() -> SidePanelPage { Look.paper ? PullRequestView() : PullRequestPage() }
 
     /// Once, when the window is made.
     static func install() {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         Commands.hooks.ship = { tab, what in commit(tab, what) }
     }
 

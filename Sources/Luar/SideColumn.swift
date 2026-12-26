@@ -1,8 +1,8 @@
 import AppKit
 
-// The new sidebar (docs/redesign/HANDOVER.md, "Sidebar"; `sidebar`, `holdStill`, `focusRow` in the prototype's app.js):
+// The sidebar as a column on the desk (docs/redesign/HANDOVER.md, "Sidebar"; `sidebar`, `holdStill`, `focusRow` in the prototype's app.js):
 // the top row with New session and Search, the list as Projects or Inbox, and the accounts' shelf. It shows `SideData` and says what was asked for;
-// the window does it (MainWindowAkari.swift).
+// the window does it (WindowDesk.swift).
 //
 // Nothing in the list moves under a hand: while the pointer is over the sidebar, a row is dragged, a menu is open or the
 // keyboard is in the list, rows are only repainted where they are, a closed one leaves a gap, and news waits as "1 new"
@@ -12,7 +12,7 @@ import AppKit
 // comes to the front.
 
 @MainActor
-final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
+final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
     var ground: Ground? { .desk }
     /// On the rail, names stand beside what they name.
     var tipSide: TipSide { folded ? .right : .below }
@@ -57,7 +57,7 @@ final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
     private(set) var shut: Set<String> = []
     private(set) var folded = false
 
-    let top = AkariTopRow(frame: .zero), shelf = AkariShelf(frame: .zero)
+    let top = SideTopRow(frame: .zero), shelf = SideShelf(frame: .zero)
     let list = SideListView(frame: .zero)
     private let scroll = NSScrollView(), fader = NSView(), fade = CAGradientLayer()
     private var fresh: MChip?
@@ -131,15 +131,15 @@ final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
     }
 
     /// `force`: the person's own change, so at once whatever holds the list.
-    private func refresh(force: Bool = false, crossfades: Bool = false) {
+    private func refresh(force: Bool = false, crossfades: Bool = false, moved: Bool = false) {
         shelf.show(data.accounts)
         wanted = SideList.entries(data, style, shut: shut)
         let keys = wanted.map(\.key), new = Set(keys), old = held.shown
         let moves: Bool
-        // Nothing of what is shown is left: there is nothing to hold still for. And the session you are in is never missing.
-        let bare = !old.contains(where: new.contains), missing = data.selected.map { new.contains(SideList.session($0)) && !old.contains(SideList.session($0)) } ?? false
+        // Nothing of what is shown is left: there is nothing to hold still for. And the session or the page you are in is never missing.
+        let bare = !old.contains(where: new.contains), missing = (data.selected.map(SideList.session) ?? data.page.map(SideList.project)).map { new.contains($0) && !old.contains($0) } ?? false
         let force = force || bare || missing
-        if force || held.shown.isEmpty { held.force(keys); moves = true } else { moves = held.want(keys) }
+        if force || held.shown.isEmpty { held.force(keys); moves = true } else { moves = held.want(keys) || moved }
         for e in wanted { entries[e.key] = e }
         if held.mayMove || force { let there = Set(held.shown); entries = entries.filter { there.contains($0.key) } }
         freshCount = SideList.fresh(shown: held.shown.compactMap { k in entries[k].map { e in SideEntry(key: k, kind: e.kind, group: list.group(of: k) ?? e.group) } }, wanted: held.mayMove ? [] : wanted)
@@ -152,7 +152,7 @@ final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
         if crossfades { MMotion.push(scroll, forward: style == .inbox) }
         _ = list.show(shown, gaps: gaps, style: style, folded: folded, moves: moves && !crossfades)
         syncRows()
-        top.show(style: style, wantsYou: data.wantsYou)
+        top.show(style: style, wantsYou: data.wantsYou, home: data.atHome)
         syncFresh()
         fit()
         tick()
@@ -248,7 +248,7 @@ final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
         func places() -> [String: NSRect] { list.rows.compactMapValues { v in v is SideRow && !v.isHidden || v is SideShellRow ? v.convert(v.bounds, to: self) : nil } }
         /// The same for New session and Search, which keep still while the list scrolls.
         func starts() -> [NSRect] { top.starts.map { $0.convert($0.bounds, to: self) } }
-        let was = softly ? places() : [:], stood = starts(), began = fader.frame, headings = list.rows.values.filter { !($0 is SideRow) }.map { ($0, $0.convert($0.bounds, to: self).minY) }, heads = Set(list.rows.values.compactMap { $0 as? SideHeading })
+        let was = softly ? places() : [:], stood = starts(), foot = shelf.spots(in: self), switched = top.spots(in: self), began = fader.frame, headings = list.rows.values.filter { !($0 is SideRow) }.map { ($0, $0.convert($0.bounds, to: self).minY) }, heads = Set(list.rows.values.compactMap { $0 as? SideHeading })
         folded = on
         MTip.hide()
         SideRow.foldsSoftly = softly
@@ -265,9 +265,11 @@ final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
         MMotion.softly {
             // The list begins further down on the rail and ends higher: the edges it goes under travel there with the rows, so
             // that none is cut at once and none passes over Search. (A layer's y goes up here.)
-            let head = fader.frame.minY - began.minY, foot = fader.frame.maxY - began.maxY
-            MMotion.shift(fade, "bounds.size.height", by: head - foot, over: time, key: key)
-            MMotion.shift(fade, "position.y", by: foot + (head - foot) * fade.anchorPoint.y, over: time, key: key)
+            let head = fader.frame.minY - began.minY, end = fader.frame.maxY - began.maxY
+            MMotion.shift(fade, "bounds.size.height", by: head - end, over: time, key: key)
+            MMotion.shift(fade, "position.y", by: end + (head - end) * fade.anchorPoint.y, over: time, key: key)
+            shelf.glide(from: foot, in: self, over: time, key: key)
+            top.glide(from: switched, in: self, over: time, key: key)
             for (r, (old, now)) in zip(top.starts, zip(stood, starts())) { r.glide(from: old.offsetBy(dx: r.frame.minX - now.minX, dy: r.frame.minY - now.minY), over: time, key: key) }
             // the headings go where they stood
             let by = headings.map { ($0.0, $0.1 - $0.0.convert($0.0.bounds, to: self).minY) }
@@ -279,7 +281,7 @@ final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
             }
             // What fades on the way goes along: the paper's left edge is one thing.
             let aside = on ? -SideList.Edge.toRail : SideList.Edge.toRail
-            for v in heads.map(\.label) + shelf.glides + top.glides { if let l = v.layer { MMotion.shift(l, "position.x", by: aside, over: time, key: key) } }
+            for v in heads.map(\.label) + shelf.glides { if let l = v.layer { MMotion.shift(l, "position.x", by: aside, over: time, key: key) } }
         }
     }
     private var folds = 0
@@ -369,7 +371,10 @@ final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
         hold(.pointer, on)
     }
     private func hold(_ why: HeldList<String>.Reason, _ on: Bool) {
-        if held.hold(why, on) || !on && held.mayMove { refresh() }
+        // Letting go already takes what was waiting, so the list has to be told that its rows move, or they would stand elsewhere
+        // from one picture to the next.
+        let moved = held.hold(why, on)
+        if moved || !on && held.mayMove { refresh(moved: moved) }
     }
 
     /// Resting on an account shows whose sessions are whose.
@@ -659,7 +664,7 @@ final class AkariSidebar: NSView, MGrounded, MTipSide, MHoverAware {
 /// The rows, placed by frame. Knows nothing about sessions.
 @MainActor
 final class SideListView: MDesk {
-    fileprivate weak var owner: AkariSidebar?
+    fileprivate weak var owner: SideColumn?
     fileprivate var onKey: ((NSEvent) -> Bool)?
     fileprivate var onFocus: ((Bool) -> Void)?
     private(set) var rows: [String: NSView] = [:]

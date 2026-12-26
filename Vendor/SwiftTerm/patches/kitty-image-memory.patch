@@ -5,7 +5,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/AppleTerminalView.swift b/Sources/SwiftTerm/
          frameSignal.markDirty()
      }
  
-+    /// Mochi patch (kitty-image-memory): lets go of this view's copies of Kitty
++    /// Luar patch (kitty-image-memory): lets go of this view's copies of Kitty
 +    /// image pixels: the last frame's image snapshot and the cropped bitmaps.
 +    /// Call it while the view is hidden, after
 +    /// ``Terminal/kittyGraphicsReleaseImageMemory(keepVisible:)``, so released
@@ -25,7 +25,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift b/Sources/SwiftTer
              context: context)
      }
  
-+    /// Mochi patch (kitty-image-memory): drops the last frame's Kitty images from the
++    /// Luar patch (kitty-image-memory): drops the last frame's Kitty images from the
 +    /// retained snapshot, which otherwise keeps their pixel arrays alive after the
 +    /// terminal released them. The next frame takes a fresh Kitty snapshot.
 +    func releaseKittyImageReferences() {
@@ -47,7 +47,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
      var contentGeneration: UInt64
      var transient: Bool
      var animation: KittyGraphicsAnimation?
-+    // Mochi patch (kitty-image-memory). While `resident` is false the payload
++    // Luar patch (kitty-image-memory). While `resident` is false the payload
 +    // keeps its width and height but no bytes.
 +    var source: KittyImageSource = .none
 +    /// The image's own pixel size, which placements and crops refer to. The
@@ -67,7 +67,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
 +    var canRelease: Bool { resident && animation == nil && source.isReloadable }
  }
  
-+/// Mochi patch (kitty-image-memory): where an image's pixels can be decoded
++/// Luar patch (kitty-image-memory): where an image's pixels can be decoded
 +/// from again.
 +enum KittyImageSource: Sendable {
 +    case none
@@ -87,7 +87,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
 +    }
 +}
 +
-+/// Mochi patch (kitty-image-memory): the pixel box an image is decoded to fit.
++/// Luar patch (kitty-image-memory): the pixel box an image is decoded to fit.
 +struct KittyDecodeTarget: Sendable, Equatable {
 +    var width: Int
 +    var height: Int
@@ -100,7 +100,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
  
  final class KittyGraphicsScreenState {
      var imagesById: [UInt32: KittyGraphicsImage] = [:]
-+    /// Mochi patch (kitty-image-memory): images the last snapshot found on screen.
++    /// Luar patch (kitty-image-memory): images the last snapshot found on screen.
 +    var visibleImageIds = Set<UInt32>()
      var imageNumbers: [UInt32: UInt32] = [:]
      var nextImplicitImageId: UInt32 = 0x8000_0000
@@ -109,7 +109,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
      /// screen and leave these behind, to be prepended to an unrelated
      /// transmission when the application comes back.
      var pending: KittyGraphicsPending?
-+    // Mochi patch (kitty-image-memory): set around one `t`/`T` transmission.
++    // Luar patch (kitty-image-memory): set around one `t`/`T` transmission.
 +    var decodeTarget: KittyDecodeTarget?
 +    var loadedSource: KittyImageSource = .none
 +    var loadedLogicalSize: (width: Int, height: Int)?
@@ -132,7 +132,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
                  : "ENOENT: image not found")
              return
          }
-+        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
++        // Luar patch (kitty-image-memory): full-size pixels before an edit.
 +        guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
 +            sendKittyError(control: control, message: "ENOENT: image data unavailable")
 +            return
@@ -152,7 +152,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
                  : "ENOENT: image not found")
              return
          }
-+        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
++        // Luar patch (kitty-image-memory): full-size pixels before an edit.
 +        guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
 +            sendKittyError(control: control, message: "ENOENT: image data unavailable")
 +            return
@@ -172,7 +172,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
                  : "ENOENT: image not found")
              return
          }
-+        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
++        // Luar patch (kitty-image-memory): full-size pixels before an edit.
 +        guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
 +            sendKittyError(control: control, message: "ENOENT: image data unavailable")
 +            return
@@ -216,7 +216,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
          guard let payload = decodeKittyPayloadData(control: control, rawData: rawData) else {
              return (nil, "EINVAL: invalid data")
          }
-+        // Mochi patch (kitty-image-memory): PNG/JPEG bytes can be decoded again.
++        // Luar patch (kitty-image-memory): PNG/JPEG bytes can be decoded again.
 +        if options.kittyGraphics.imageMemory != nil,
 +           control.format == 100, control.action == "t" || control.action == "T",
 +           rawData.count <= (options.kittyGraphics.imageMemory?.encodedSourceLimitBytes ?? 0) {
@@ -230,7 +230,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
          switch control.format {
          case 100:
 +            #if canImport(ImageIO) && canImport(CoreGraphics)
-+            // Mochi patch (kitty-image-memory): decode no larger than the placement.
++            // Luar patch (kitty-image-memory): decode no larger than the placement.
 +            if let target = kittyGraphicsState.decodeTarget {
 +                if rawData.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]), !validateKittyPNGHeader(rawData) {
 +                    return nil
@@ -259,7 +259,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
 +              let payload = decodeKittyPayloadData(control: control, rawData: file.data) else {
              return refused
          }
-+        // Mochi patch (kitty-image-memory): the file can be read again while unchanged.
++        // Luar patch (kitty-image-memory): the file can be read again while unchanged.
 +        if options.kittyGraphics.imageMemory != nil, control.action == "t" || control.action == "T" {
 +            kittyGraphicsState.loadedSource = file.source
 +        }
@@ -289,7 +289,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
 +        let source = KittyImageSource.file(path: path, device: UInt64(st.st_dev), inode: UInt64(st.st_ino),
 +                                           size: Int64(st.st_size), modified: modified, offset: offset, length: size)
 +        if let expected, case .file(_, let device, let inode, let expectedSize, let expectedModified, _, _) = expected {
-+            // Mochi patch (kitty-image-memory): decode again only from the same, unchanged file.
++            // Luar patch (kitty-image-memory): decode again only from the same, unchanged file.
 +            guard device == UInt64(st.st_dev), inode == UInt64(st.st_ino),
 +                  expectedSize == Int64(st.st_size), expectedModified == modified else { return nil }
 +        }
@@ -315,7 +315,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
          case .rgba(_, let width, let height):
              imageSize = (width, height)
          }
-+        // Mochi patch (kitty-image-memory): geometry uses the image's own size.
++        // Luar patch (kitty-image-memory): geometry uses the image's own size.
 +        if let stored = kittyGraphicsState.imagesById[imageId], stored.logicalWidth > 0, stored.logicalHeight > 0 {
 +            imageSize = (stored.logicalWidth, stored.logicalHeight)
 +        }
@@ -337,7 +337,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
                                                                     contentGeneration: contentGeneration,
                                                                     transient: transient,
                                                                     animation: nil)
-+        // Mochi patch (kitty-image-memory)
++        // Luar patch (kitty-image-memory)
 +        if options.kittyGraphics.imageMemory != nil, var image = kittyGraphicsState.imagesById[imageId] {
 +            let store = kittyGraphicsState.active
 +            var kept = source
@@ -367,7 +367,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
          let limit = clampedKittyImageCacheLimitBytes()
          guard bytes <= limit else { return false }
          guard kittyGraphicsState.totalImageBytes <= limit - bytes else {
-+            // Mochi patch (kitty-image-memory): release off-screen pixels that can be
++            // Luar patch (kitty-image-memory): release off-screen pixels that can be
 +            // decoded again before deleting any image.
 +            if options.kittyGraphics.imageMemory != nil {
 +                refreshKittyVisibleImages()
@@ -386,7 +386,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
          }
          var images: [UInt32: KittyGraphicsRenderImage] = [:]
          images.reserveCapacity(store.imagesById.count)
-+        // Mochi patch (kitty-image-memory): placements and crops refer to each
++        // Luar patch (kitty-image-memory): placements and crops refer to each
 +        // image's own size; the pixels can be smaller (downscaled, or a placeholder).
 +        var logicalSizes: [UInt32: (width: Int, height: Int)] = [:]
 +        if options.kittyGraphics.imageMemory != nil {
@@ -431,7 +431,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
 +            var sourceHeight = max(0, min(record.sourceHeight > 0 ? record.sourceHeight : availableHeight, availableHeight))
              guard sourceWidth > 0, sourceHeight > 0 else { continue }
 +            if logical.width != image.width || logical.height != image.height {
-+                // Mochi patch (kitty-image-memory): map the crop onto the pixels held.
++                // Luar patch (kitty-image-memory): map the crop onto the pixels held.
 +                let right = (sourceX + sourceWidth) * image.width / max(1, logical.width)
 +                let bottom = (sourceY + sourceHeight) * image.height / max(1, logical.height)
 +                sourceX = min(image.width - 1, sourceX * image.width / max(1, logical.width))
@@ -450,7 +450,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
 +}
 +
 +
-+// MARK: - Mochi patch (kitty-image-memory)
++// MARK: - Luar patch (kitty-image-memory)
 +
 +/// A terminal reference for work queued off its threads; the work only
 +/// touches the terminal under its lock.
@@ -915,7 +915,7 @@ diff -ruN a/Sources/SwiftTerm/TerminalOptions.swift b/Sources/SwiftTerm/Terminal
      /// Any program that can write to the terminal can still make it show an
      /// image file the user can read, the same as kitty.
      public var regularFileImageLimitBytes: Int = 0
-+    /// Mochi patch (kitty-image-memory): when set, decoded pixels of images
++    /// Luar patch (kitty-image-memory): when set, decoded pixels of images
 +    /// that can be decoded again (a `t=f` file that is unchanged, or the PNG
 +    /// or JPEG bytes of a direct transmission, kept within a budget) are
 +    /// released when off screen and decoded again, off the terminal's
@@ -942,7 +942,7 @@ diff -ruN a/Sources/SwiftTerm/TerminalOptions.swift b/Sources/SwiftTerm/Terminal
 +    }
 +}
 +
-+/// Mochi patch (kitty-image-memory): how a terminal keeps Kitty image memory
++/// Luar patch (kitty-image-memory): how a terminal keeps Kitty image memory
 +/// small. See ``KittyGraphicsConfiguration/imageMemory``.
 +public struct KittyImageMemoryPolicy: Sendable, Equatable {
 +    /// How long an image may stay decoded while nothing shows it.
@@ -970,7 +970,7 @@ diff -ruN a/Tests/SwiftTermTests/KittyImageMemoryTests.swift b/Tests/SwiftTermTe
 +//
 +//  KittyImageMemoryTests.swift
 +//
-+//  Mochi patch (kitty-image-memory): with
++//  Luar patch (kitty-image-memory): with
 +//  `KittyGraphicsConfiguration.imageMemory` set, images are decoded no larger
 +//  than their placement, off-screen pixels are released (before any image is
 +//  deleted) and decoded again from an unchanged source, and a changed source

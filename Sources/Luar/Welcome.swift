@@ -13,9 +13,9 @@ import AppKit
 enum Welcome {
     // MARK: Once
 
-    private static let shownKey = "akari.firstStepsShown", keptKey = "akari.onboarding"
+    private static let shownKey = "luar.firstStepsShown", keptKey = "luar.onboarding"
     /// Not seen, or not finished, yet. A test copy and a preview that opens behind everything never show it by themselves.
-    static var isDue: Bool { Look.akari && AppCopy.current != .test && !AppCopy.opensBehind && !UserDefaults.standard.bool(forKey: shownKey) }
+    static var isDue: Bool { Look.paper && AppCopy.current != .test && !AppCopy.opensBehind && !UserDefaults.standard.bool(forKey: shownKey) }
     /// What waits until it has been seen (the card about Full Disk Access).
     static var afterwards: (() -> Void)?
     private static var waiting: NSObjectProtocol?
@@ -23,12 +23,12 @@ enum Welcome {
 
     /// Once, after the window's first frame.
     static func atLaunch() {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         Commands.hooks.firstSteps = { show() }
         Hints.start()
         guard isDue else { return }
         // Never used before: the window opens for it, once this Mac has been looked at.
-        if MochiSettings.isNewcomer { setUp(); return }
+        if LuarSettings.isNewcomer { setUp(); return }
         waiting = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { soon() }
         }
@@ -50,7 +50,7 @@ enum Welcome {
     /// The short form. `from` is what the menu gives every sheet; this one is the window and grows out of nothing.
     static func show(from: NSView? = nil) { show(returning: false) }
     private static func show(returning: Bool) {
-        guard Look.akari, OnboardingView.current == nil, TourView.current == nil else { return }
+        guard Look.paper, OnboardingView.current == nil, TourView.current == nil else { return }
         let wc = MainWindowController.shared
         if !wc.isOpen { wc.present() }
         // It got as far as Home, and its lanterns still hang there: asked for again it goes back to its beginning from them.
@@ -61,7 +61,7 @@ enum Welcome {
             if home.hangs, home.string.window != nil, !home.string.isHiddenOrHasHiddenAncestor, !home.isTour, home.run.again || home.run.returning { home.back(); return }
             if home.isTour { Tour.open(in: wc, fromHome: home.hangs && home.string.window != nil && !home.string.isHiddenOrHasHiddenAncestor); return }
             // the set-up's own Home: the tour lies over it and comes back to it
-            guard home.run.again || home.run.returning else { if wc.akari?.page !== home.page { _ = wc.akari?.firstHome(remembers: false) }; Tour.open(in: wc); return }
+            guard home.run.again || home.run.returning else { if wc.desk?.page !== home.page { _ = wc.desk?.firstHome(remembers: false) }; Tour.open(in: wc); return }
             home.end()
         }
         if AppCopy.current != .test { UserDefaults.standard.set(true, forKey: shownKey) }
@@ -90,13 +90,13 @@ enum Welcome {
         wc.dismissSheet()
         wc.dismissLauncher(focus: false)
         let v = OnboardingView(run, world: world)
-        v.frameBelow = wc.akari?.frame
+        v.frameBelow = wc.desk?.frame
         v.goHome = { home in arrive(home, wc, world) }
         v.onStep = { keep($0) }
         v.onTour = { Tour.open(in: wc, then: over) }
         v.onClose = {
             if let home = OnbHome.current { home.end(); Commands.run(.back) }
-            if wc.tabs.selected != nil { wc.focusTerminal(nil) } else { _ = wc.akari?.page?.focusFirst() }
+            if wc.tabs.selected != nil { wc.focusTerminal(nil) } else { _ = wc.desk?.page?.focusFirst() }
             over()
         }
         v.open(in: window, fromHome: fromHome)
@@ -113,7 +113,7 @@ enum Welcome {
             over()
         }
         if !short { FirstPrompt.readyTimeout = 30 * 60 }
-        return wc.akari?.firstHome(remembers: short)
+        return wc.desk?.firstHome(remembers: short)
     }
     private static func over() { let next = afterwards; afterwards = nil; next?() }
 

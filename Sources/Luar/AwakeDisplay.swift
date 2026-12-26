@@ -16,15 +16,15 @@ final class AwakeDisplay {
     func follow(manual: Bool, auto: Bool) {
         self.manual = manual; self.auto = auto
         if watch == nil {
-            watch = NotificationCenter.default.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] n in
-                guard n.userInfo?["key"] as? String == MochiSettings.Key.awakeDisplay.rawValue else { return }
+            watch = NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] n in
+                guard n.userInfo?["key"] as? String == LuarSettings.Key.awakeDisplay.rawValue else { return }
                 MainActor.assumeIsolated { self?.update() }
             }
         }
         update()
     }
     private func update() {
-        let on = AppCopy.isInstalled && Self.wants(manual: manual, auto: auto, setting: MochiSettings.awakeDisplay)
+        let on = AppCopy.isInstalled && Self.wants(manual: manual, auto: auto, setting: LuarSettings.awakeDisplay)
         guard on != isHolding else { return }
         if on {
             let name = "\(AppName.shown) keeps the display on while the Mac is kept awake"

@@ -24,9 +24,9 @@ final class Store: ObservableObject {
     @Published private(set) var popoverOpen = false
     /// Natural height of the account tiles, so the popover can grow with them up to the screen's height.
     @Published var gridHeight: CGFloat = 0
-    /// Claude pids running in one of Mochi's own terminal tabs → that tab (spec 5.5). Followed only
+    /// Claude pids running in one of Luar's own terminal tabs → that tab (spec 5.5). Followed only
     /// while the popover is open.
-    @Published private(set) var mochiTabs: [Int32: UUID] = [:]
+    @Published private(set) var ownTabs: [Int32: UUID] = [:]
     /// Set by MenuPanel.
     var closePopover: () -> Void = {}
 
@@ -143,8 +143,8 @@ final class Store: ObservableObject {
         guard !fetching else { return }
         fetching = true
         startWatching()
-        // Akari asks only when the person presses the button (NoticePermission).
-        if canNotify, !AppCopy.opensBehind, !Look.akari { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+        // Luar asks only when the person presses the button (NoticePermission).
+        if canNotify, !AppCopy.opensBehind, !Look.paper { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
         // A look at the usage also says whether the login works: only the others are asked about that.
         let due = Set(accounts.filter { usageLook.looksAtLaunch($0) }.map(\.id))
         lookAtLogins(accounts.filter { !due.contains($0.id) })
@@ -174,7 +174,7 @@ final class Store: ObservableObject {
     func setPopoverOpen(_ open: Bool) {
         guard open != popoverOpen else { return }
         popoverOpen = open
-        followMochiTabs(open)
+        followOwnTabs(open)
         if open {
             // Cheap, and catches in-place edits the folder watch can't see (e.g. .primary-name).
             rediscoverAccounts()
@@ -302,11 +302,11 @@ final class Store: ObservableObject {
         }
     }
 
-    /// While the popover is open, follow which sessions run in Mochi's own window so their rows link there.
-    private func followMochiTabs(_ on: Bool) {
+    /// While the popover is open, follow which sessions run in Luar's own window so their rows link there.
+    private func followOwnTabs(_ on: Bool) {
         snapshotWatch = nil
         guard on, let live = MainWindowController.existing?.sessions else {
-            if on, !mochiTabs.isEmpty { mochiTabs = [:] }
+            if on, !ownTabs.isEmpty { ownTabs = [:] }
             return
         }
         snapshotWatch = live.$snapshot
@@ -316,16 +316,16 @@ final class Store: ObservableObject {
                 return map
             }
             .removeDuplicates()
-            .sink { [weak self] map in if self?.mochiTabs != map { self?.mochiTabs = map } }
+            .sink { [weak self] map in if self?.ownTabs != map { self?.ownTabs = map } }
     }
 
-    /// The Mochi tab a session runs in, if any.
-    func mochiTab(for session: RunningSession) -> UUID? { mochiTabs[session.pid] }
+    /// The Luar tab a session runs in, if any.
+    func tab(for session: RunningSession) -> UUID? { ownTabs[session.pid] }
 
     // MARK: login (AccountLogin.swift)
 
     /// A turn ended: did Claude answer, or say that the login expired? One read of the transcript's end per turn, a
-    /// moment later so its last line is there. `first`: Mochi just started; only note where each session stands.
+    /// moment later so its last line is there. `first`: Luar just started; only note where each session stands.
     private func listenForAnswers(_ a: Account, _ list: [RunningSession], first: Bool) {
         let pids = Set(list.map(\.pid)).union(sessions.values.flatMap { $0.map(\.pid) })
         answersReadAt = answersReadAt.filter { pids.contains($0.key) }
@@ -356,7 +356,7 @@ final class Store: ObservableObject {
     /// After this long the popover looks again.
     private static let loginsHold: TimeInterval = 24 * 3600
     /// Test copies run beside the app on the same accounts, often on made-up ones: they ask only when told to.
-    private static let asksClaude = AppCopy.current != .test || ProcessInfo.processInfo.environment["MOCHI_CLAUDE_AUTH"] == "1"
+    private static let asksClaude = AppCopy.current != .test || ProcessInfo.processInfo.environment["LUAR_CLAUDE_AUTH"] == "1"
 
     /// Looks at one account now, or as soon as it may be asked again: Claude just said that its login expired, its
     /// settings changed while it was in doubt (/login writes them), or one look alone wouldn't prove anything.
@@ -599,11 +599,11 @@ final class Store: ObservableObject {
         // Before its reset time: Anthropic has started the window over.
         if highs[a.id] != nil, s.percent < 20 { highs[a.id] = nil; tellFresh(a) }
         if s.percent >= 80 { highs[a.id] = reset }
-        guard MochiSettings.notifyLimitNear, !u.isOld(now: now) else { return }
+        guard LuarSettings.notifyLimitNear, !u.isOld(now: now) else { return }
         let window = Int(reset.timeIntervalSince1970)
         for threshold in [80.0, 95.0] where s.percent >= threshold {
             if firedAlerts.insert("\(a.id)|\(window)|\(threshold)").inserted {
-                guard !Look.akari else {
+                guard !Look.paper else {
                     // Once per threshold as before; the words are about what is used and how long the rest lasts.
                     var line = "Resets " + Forecast.moment(reset)
                     if let f = DataSpine.shared?.forecast(a.id), case .early = f, let said = f.line() { line = said }
@@ -624,8 +624,8 @@ final class Store: ObservableObject {
     }
 
     private func tellFresh(_ a: Account) {
-        guard MochiSettings.notifyLimitNear else { return }
-        if Look.akari { notify("\(a.displayName) is fresh again", "Its 5-hour limit was reset") }
+        guard LuarSettings.notifyLimitNear else { return }
+        if Look.paper { notify("\(a.displayName) is fresh again", "Its 5-hour limit was reset") }
         else { notify("\(a.name) is fresh again ✨", "5-hour window reset") }
     }
 
@@ -634,7 +634,7 @@ final class Store: ObservableObject {
         let c = UNMutableNotificationContent()
         c.title = title
         c.body = body
-        c.sound = MochiSettings.notifySound ? .default : nil
+        c.sound = LuarSettings.notifySound ? .default : nil
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
     }
 
@@ -689,7 +689,7 @@ final class Store: ObservableObject {
     /// A SwiftUI view drawn to a 2x image through an offscreen NSHostingView, not ImageRenderer.
     /// ImageRenderer brings up Metal, and once Metal is up its driver runs a memory-pool timer that
     /// wakes the process every ~3 s for as long as it lives. This path draws with CoreGraphics, so
-    /// a Mochi whose popover and window were never opened stays at ~0 wakeups (spec 6a).
+    /// a Luar whose popover and window were never opened stays at ~0 wakeups (spec 6a).
     static func snapshot<V: View>(_ view: V, scale: CGFloat = 2, appearance: NSAppearance? = nil) -> NSImage? {
         let host = NSHostingView(rootView: view)
         host.appearance = appearance

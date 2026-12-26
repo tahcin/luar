@@ -686,7 +686,7 @@ open class TerminalView: NSView, NSUserInterfaceValidations, TerminalDelegate {
         }
     }
 
-    // MARK: Mochi patch (metal-shared-renderer)
+    // MARK: Luar patch (metal-shared-renderer)
     //
     // A Metal surface is two or three images the size of the pane, 10 MB each on a large one. A host with
     // many terminals and one pane needs one surface, not one per terminal: the terminal that leaves the

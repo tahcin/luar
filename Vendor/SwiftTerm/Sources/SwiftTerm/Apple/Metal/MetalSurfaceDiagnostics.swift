@@ -35,7 +35,7 @@ extension TerminalView {
         public let nonUniformPixels: Int
         /// Set when the comparison could not run; both counts are zero then.
         public let unavailableReason: String?
-        /// Mochi patch (metal-shared-renderer): rows built from their text for each frame of the kept renderer.
+        /// Luar patch (metal-shared-renderer): rows built from their text for each frame of the kept renderer.
         public var rowsBuilt: [Int] = []
 
         /// True only when the surfaces agree *and* they actually drew
@@ -113,7 +113,7 @@ extension TerminalView {
                                       unavailableReason: nil)
     }
 
-    /// Mochi patch (metal-shared-renderer): draws a terminal that scrolls, rewrites its screen and shares its
+    /// Luar patch (metal-shared-renderer): draws a terminal that scrolls, rewrites its screen and shares its
     /// glyph atlas with another one with a renderer kept throughout, and with a new one each time. The pixels must
     /// be the same. Counts add up over all steps; `saveLast` gets the last frame of the kept one as a PNG.
     public static func compareReusedMetalRows(width: Int = 640, height: Int = 320, saveLast path: String? = nil) -> MetalSurfaceComparison {
@@ -162,7 +162,7 @@ extension TerminalView {
         return MetalSurfaceComparison(differingPixels: differing, totalPixels: total, nonUniformPixels: nonUniform, unavailableReason: nil, rowsBuilt: built)
     }
 
-    /// Mochi patch (metal-shared-renderer): two terminals take turns in a window that is off every screen, handing
+    /// Luar patch (metal-shared-renderer): two terminals take turns in a window that is off every screen, handing
     /// one surface back and forth. What went wrong, or nothing.
     public static func checkMetalSurfaceHandover() -> [String] {
         var wrong: [String] = []

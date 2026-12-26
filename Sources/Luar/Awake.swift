@@ -5,7 +5,7 @@ import IOKit.pwr_mgt
 
 // Two separate things keep the Mac awake:
 // - AwakeController, the manual switch: `disablesleep`, lid closed too, with a heat cut-off. Always starts off.
-// - AutoAwake: while a session in Mochi works, an ordinary idle-sleep assertion. A closed lid still sleeps.
+// - AutoAwake: while a session in Luar works, an ordinary idle-sleep assertion. A closed lid still sleeps.
 
 /// Keep-awake mode, carried over from an earlier app: the Mac stays awake with the lid closed so
 /// Claude Code sessions keep working. Owns everything that touches the system: pmset
@@ -48,14 +48,14 @@ final class AwakeController: ObservableObject {
 
     // MARK: Lifecycle
 
-    /// `startOn` is only for an explicit hand-over (the installer passes `--keep-awake` when an earlier app
-    /// was on), never for restoring state after a quit or crash.
+    /// `startOn` is only for an explicit hand-over (the installer passes `--keep-awake` when the Mac
+    /// was kept awake), never for restoring state after a quit or crash.
     func start(startOn: Bool = false) {
         guard Self.isOwner else { installSignalHandlers(); return }
         // Never restore awake mode after a restart or crash. Start off and
         // make sure the system agrees.
         if defaults.bool(forKey: wasOnKey) {
-            NSLog("Mochi: last session ended while kept awake. Starting off.")
+            NSLog("Luar: last session ended while kept awake. Starting off.")
         }
         defaults.set(false, forKey: wasOnKey)
         installSignalHandlers()
@@ -82,7 +82,7 @@ final class AwakeController: ObservableObject {
                         return
                     }
                     self.setupNeeded = !ok
-                    if self.setupNeeded { NSLog("Mochi: sudo rule missing, run build.sh") }
+                    if self.setupNeeded { NSLog("Luar: sudo rule missing, see scripts/allow-keep-awake.sh") }
                     if startOn && !self.setupNeeded { self.turnOn() }
                 }
             }
@@ -183,7 +183,7 @@ final class AwakeController: ObservableObject {
         if isOn && !actual {
             // Something reset it behind our back. Try once to put it back.
             if !Power.setSleepDisabled(true) {
-                NSLog("Mochi: could not re-apply disablesleep, turning off")
+                NSLog("Luar: could not re-apply disablesleep, turning off")
                 setupNeeded = true
                 turnOff()
             }
@@ -243,9 +243,9 @@ struct AutoAwakePolicy {
     }
 }
 
-/// Holds off idle sleep while a session in Mochi works: the same assertion as `caffeinate -i`. The display may sleep,
+/// Holds off idle sleep while a session in Luar works: the same assertion as `caffeinate -i`. The display may sleep,
 /// and closing the lid or choosing Sleep still sleeps the Mac. macOS drops the assertion with the process, so a crash
-/// can't leave it behind. Covers sessions while Mochi runs; those that go on in mochi-ptyd after Mochi quit aren't.
+/// can't leave it behind. Covers sessions while Luar runs; those that go on in luar-ptyd after Luar quit aren't.
 ///
 /// Event-driven (spec 9b.8): session changes, the setting, and macOS's power notices, which are followed only while
 /// something works. The only timers are two one-shots, also only then: the grace and the end of `shellLimit`.
@@ -269,7 +269,7 @@ final class AutoAwake {
     private var recheck: DispatchWorkItem?
     private var ended = false
 
-    /// Mochi's own tabs, for as long as Mochi runs.
+    /// Luar's own tabs, for as long as Luar runs.
     func follow(_ store: SessionStore) {
         guard !ended, AwakeController.isOwner else { return }
         // @Published delivers the new value before it is set: use the one passed in.
@@ -283,13 +283,13 @@ final class AutoAwake {
                 }
             }
         guard settingWatch == nil else { return }
-        settingWatch = NotificationCenter.default.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] note in
-            guard note.userInfo?["key"] as? String == MochiSettings.Key.awakeWhileWorking.rawValue else { return }
+        settingWatch = NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] note in
+            guard note.userInfo?["key"] as? String == LuarSettings.Key.awakeWhileWorking.rawValue else { return }
             MainActor.assumeIsolated { self?.update() }
         }
     }
 
-    /// Mochi is quitting.
+    /// Luar is quitting.
     func end() {
         ended = true
         watch = nil
@@ -300,7 +300,7 @@ final class AutoAwake {
         guard !ended else { return }
         recheck?.cancel(); recheck = nil
         let (working, until) = policy.decide(sessions, now: Date())
-        guard MochiSettings.awakeWhileWorking else { letGo(); return }
+        guard LuarSettings.awakeWhileWorking else { letGo(); return }
         if working {
             release?.cancel(); release = nil
             followPower(true)
@@ -375,7 +375,7 @@ final class AutoAwake {
     }
 }
 
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 extension AutoAwakePolicy {
     /// The rules on made-up sessions and times (part of `--accounts-selftest`): nothing is asserted.
     static func selfTest() -> Bool {
@@ -409,7 +409,7 @@ enum Power {
         let result = run("/usr/bin/sudo",
                          ["-n", "/usr/bin/pmset", "-a", "disablesleep", disabled ? "1" : "0"])
         if result.status != 0 {
-            NSLog("Mochi: pmset disablesleep %@ failed: %@",
+            NSLog("Luar: pmset disablesleep %@ failed: %@",
                   disabled ? "1" : "0", result.output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         return result.status == 0
@@ -427,7 +427,7 @@ enum Power {
         return nil
     }
 
-    /// A small shell process that outlives a crash or `kill -9`: once Mochi's
+    /// A small shell process that outlives a crash or `kill -9`: once Luar's
     /// process is gone it sets `disablesleep 0`, since the heat cut-off dies
     /// with the app. Runs only while awake mode is on.
     static func startWatchdog() -> Process? {
@@ -437,7 +437,7 @@ enum Power {
             "-c",
             "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 2; done; "
                 + "exec /usr/bin/sudo -n /usr/bin/pmset -a disablesleep 0",
-            "mochi-watchdog",
+            "luar-watchdog",
             String(ProcessInfo.processInfo.processIdentifier),
         ]
         process.standardInput = FileHandle.nullDevice
@@ -447,7 +447,7 @@ enum Power {
             try process.run()
             return process
         } catch {
-            NSLog("Mochi: could not start the watchdog: %@", error.localizedDescription)
+            NSLog("Luar: could not start the watchdog: %@", error.localizedDescription)
             return nil
         }
     }

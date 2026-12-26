@@ -8,7 +8,7 @@ import UserNotifications
 @MainActor
 enum NoticePermission {
     enum State { case notAsked, on, off }
-    static let didChange = Notification.Name("AkariNoticePermission")
+    static let didChange = Notification.Name("LuarNoticePermission")
     /// As of the last `look`.
     private(set) static var now = State.notAsked { didSet { if now != oldValue { NotificationCenter.default.post(name: didChange, object: nil) } } }
 
@@ -58,8 +58,6 @@ enum NoticePermission {
 final class AccessPaper: NSView, MGrounded {
     var ground: Ground? { .paper }
     static let width: CGFloat = 440
-    /// For somebody who has used an earlier app of ours.
-    static let again = "macOS takes \(AppName.shown) for a new app and asks once more what you had allowed Mochi. With Full Disk Access, sessions can work in any folder, and macOS doesn’t ask about each one."
     private static let top: CGFloat = 132, side: CGFloat = 32
     private let door = ArtStrip("general")
     private let title = MWords("Let \(AppName.shown) open your projects", font: DT.verdict(), line: 34, balanced: true)
@@ -71,7 +69,7 @@ final class AccessPaper: NSView, MGrounded {
     var granted = false { didSet { voice.text = granted ? "Thank you. The door is open" : "Waiting for macOS"; go.isEnabled = !granted; go.disabledReason = granted ? "It is allowed already" : nil; needsLayout = true } }
     var micGranted = false { didSet { mic.text = micGranted ? "The microphone is allowed for voice input." : "Voice input needs the microphone, if you use it."; allow.isHidden = micGranted; needsLayout = true } }
 
-    init(_ why: String? = nil, open: @escaping () -> Void, microphone: @escaping () -> Void, dismiss: @escaping () -> Void) {
+    init(open: @escaping () -> Void, microphone: @escaping () -> Void, dismiss: @escaping () -> Void) {
         steps = ["Open Full Disk Access in System Settings", "Turn on \(AppName.shown)", "Come back here"].enumerated().map { i, s in
             (MWords("\(i + 1)", font: DT.iowan(15), color: DT.ink), MWords(s, font: DT.font(.body)))
         }
@@ -79,7 +77,6 @@ final class AccessPaper: NSView, MGrounded {
         later = MButton("Not now", style: .ghost, action: dismiss)
         allow = MButton("Allow", style: .secondary, action: microphone)
         allow.inRow = true
-        if let why { text.text = why }
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 100))
         for v in [door, title, text, voice, mic, allow, later, go] as [NSView] + steps.flatMap({ [$0.0, $0.1] }) { addSubview(v) }
         frame.size.height = arrange()

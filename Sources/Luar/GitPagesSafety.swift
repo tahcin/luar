@@ -1,5 +1,5 @@
 // Compiled out of the shipped build, like the other checks.
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// What the independent review of the git code found (docs/redesign/review-git.md), done again: each check is its

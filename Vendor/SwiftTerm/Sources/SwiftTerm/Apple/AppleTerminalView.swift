@@ -3721,7 +3721,7 @@ extension TerminalView {
             }
 
             if !lineInfo.kittyPlaceholders.isEmpty {
-                // Mochi patch (kitty-render-speed): one clipped draw per run of adjacent
+                // Luar patch (kitty-render-speed): one clipped draw per run of adjacent
                 // cells of the same picture row, not one per cell (see the Metal renderer).
                 var runs: [(record: KittyGraphicsRenderPlacement, image: TTImage, placeholderRow: Int,
                             firstCol: Int, firstPlaceholderCol: Int, count: Int)] = []
@@ -4164,7 +4164,7 @@ extension TerminalView {
         frameSignal.markDirty()
     }
 
-    /// Mochi patch (kitty-image-memory): lets go of this view's copies of Kitty
+    /// Luar patch (kitty-image-memory): lets go of this view's copies of Kitty
     /// image pixels: the last frame's image snapshot and the cropped bitmaps.
     /// Call it while the view is hidden, after
     /// ``Terminal/kittyGraphicsReleaseImageMemory(keepVisible:)``, so released

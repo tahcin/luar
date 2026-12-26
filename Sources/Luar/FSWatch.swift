@@ -60,7 +60,7 @@ final class FSWatch {
     /// FSEvents work (create, start, stop, callbacks) runs here: FSEventStreamStart is a blocking
     /// round trip to fseventsd that showed up in main-thread turns right after the first frame.
     /// Only `deliver` (path filtering) and the handler run on main.
-    private static let fsQueue = DispatchQueue(label: "mochi.fswatch", qos: .utility)
+    private static let fsQueue = DispatchQueue(label: "luar.fswatch", qos: .utility)
 
     /// The stream's context: a weak reference, retained by the stream itself, so a callback already
     /// queued when the watch goes away finds nil instead of a freed object.

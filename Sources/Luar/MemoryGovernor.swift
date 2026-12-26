@@ -1,12 +1,12 @@
 import AppKit
 import Darwin
 
-// V8 (spec 9b.5, 9b.6): when the Mac runs short of memory, Mochi gives some back, quietly.
+// V8 (spec 9b.5, 9b.6): when the Mac runs short of memory, Luar gives some back, quietly.
 //
 // DispatchSource memory-pressure events (and the level at start, from kern.memorystatus_vm_pressure_level)
 // drive three steps:
 // It never touches a Claude process: no closing, pausing, signalling or restarting a session, ever (the
-// person's rule; V8 hibernation was removed). Only Mochi's own memory and work:
+// person's rule; V8 hibernation was removed). Only Luar's own memory and work:
 // - warning:  again every 60 s while the warning lasts: drop caches: malloc returns
 //             free pages to the system (malloc_zone_pressure_relief, off main), the resume-list cache is
 //             emptied, and URLCache too.
@@ -88,7 +88,7 @@ final class MemoryGovernor {
             repeatTimer?.cancel(); repeatTimer = nil
             relax()
         case .warning, .critical:
-            guard MochiSettings.memoryGovernor else { note("governor off in Settings"); return }
+            guard LuarSettings.memoryGovernor else { note("governor off in Settings"); return }
             if now { act() } else { actWhenQuiet() }
         }
     }
@@ -100,7 +100,7 @@ final class MemoryGovernor {
 
     /// Acts once input has been idle for `inputIdleNeeded`. One-shot checks, each timed for the earliest
     /// moment input could have been idle long enough (not a 1 Hz poll: under a lasting warning that woke
-    /// Mochi every second for as long as the user kept typing in any app).
+    /// Luar every second for as long as the user kept typing in any app).
     private func actWhenQuiet() {
         guard pendingAct == nil else { return }
         let t = DispatchSource.makeTimerSource(queue: .main)
@@ -161,7 +161,7 @@ final class MemoryGovernor {
     private func dropCaches() {
         SwiftTermCore.releaseWarmRenderers()
         MainWindowController.existing?.releaseCaches()   // V15: launcher prebuild, recent sessions
-        if Look.akari { EarlierIndex.shared.purge() }
+        if Look.paper { EarlierIndex.shared.purge() }
         DispatchQueue.global(qos: .utility).async {
             PastSessionIndex.shared.purge()
             URLCache.shared.removeAllCachedResponses()
@@ -244,7 +244,7 @@ final class MemoryGovernor {
     }
 
     func debugState() -> String {
-        (["governor: enabled=\(MochiSettings.memoryGovernor) level=\(level.rawValue) mac=\(MacMemory.read().pressure.title) inputIdle=\(String(format: "%.1f", Self.secondsSinceInput))s pausedActivity=\(pausedActivity) trimmed=\(trimmed.count) lastAct=\(String(format: "%.2f", lastActMs))ms"]
+        (["governor: enabled=\(LuarSettings.memoryGovernor) level=\(level.rawValue) mac=\(MacMemory.read().pressure.title) inputIdle=\(String(format: "%.1f", Self.secondsSinceInput))s pausedActivity=\(pausedActivity) trimmed=\(trimmed.count) lastAct=\(String(format: "%.2f", lastActMs))ms"]
          + log.suffix(12).map { "  " + $0 }).joined(separator: "\n")
     }
 }

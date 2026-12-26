@@ -2,17 +2,17 @@ import AppKit
 
 // I1 (spec 9c.4): rendered answers in the side panel.
 //
-// Mochi reads the selected session's transcript and, for each FINISHED assistant message (the last message of a
+// Luar reads the selected session's transcript and, for each FINISHED assistant message (the last message of a
 // turn: stop_reason end_turn, stop_sequence or max_tokens; main chain only), applies the relevance rule from the
 // cc-intelligent-ui spike (`AnswerRelevance.worthDrawing`). A message that qualifies becomes a "rendered answer"
 // the Preview page can show with the offline Markdown renderer (plus KaTeX for math).
 //
 // Never forced, never in Claude's way:
-// - Nothing is added to Claude's prompt or session, nothing runs in it, no clipboard access. Mochi only reads
+// - Nothing is added to Claude's prompt or session, nothing runs in it, no clipboard access. Luar only reads
 //   the transcript file Claude Code already writes.
 // - It never opens the side panel. A new qualifying answer while the panel isn't on Preview lights a quiet dot on
 //   the Preview page icon (MainWindow.refreshPanelTabs); a panel already on Preview updates in place.
-// - One global switch: Settings › General › Rendered answers (`MochiSettings.renderedAnswers`, on by default).
+// - One global switch: Settings › General › Rendered answers (`LuarSettings.renderedAnswers`, on by default).
 //
 // Cost: only the selected session's transcript is watched (FSWatch on its folder, file events, no polling). Reads
 // are incremental (bytes appended since the last read) on a utility queue; the first read of a session looks at
@@ -22,7 +22,7 @@ import AppKit
 
 // MARK: - Setting
 
-extension MochiSettings {
+extension LuarSettings {
     static let renderedAnswersKey = "settings.renderedAnswers"
 
     /// Rendered answers in the side panel's Preview (I1). On by default.
@@ -34,7 +34,7 @@ extension MochiSettings {
         }
     }
 
-    /// For "Reset Mochi settings" (SettingsPage): the key lives outside `Key`, so it's cleared here.
+    /// For "Reset Luar settings" (SettingsPage): the key lives outside `Key`, so it's cleared here.
     static func resetRenderedAnswers() {
         UserDefaults.standard.removeObject(forKey: renderedAnswersKey)
         changed(renderedAnswersKey)
@@ -44,7 +44,7 @@ extension MochiSettings {
 extension Notification.Name {
     /// RenderedAnswers changed: the followed session, its answers, or the unseen dot. userInfo["arrived"] = true
     /// when a new qualifying answer arrived (not on a session switch or the first read).
-    static let mochiRenderedAnswersChanged = Notification.Name("MochiRenderedAnswersChanged")
+    static let renderedAnswersChanged = Notification.Name("LuarRenderedAnswersChanged")
 }
 
 // MARK: - Relevance rule
@@ -52,7 +52,7 @@ extension Notification.Name {
 /// The spike's `worthDrawing` (spikes/intelligent-ui/patches/relevance-gate.diff), ported. An answer is worth
 /// drawing when it has a Markdown table, display math, two or more inline LaTeX spans, a local image, or long
 /// structured Markdown (3+ headings, or 2 headings over 25 non-empty lines). Plain prose, short replies and
-/// code-only replies stay text. `$5` and `$PATH` aren't math. (The spike's Typst branch is left out: Mochi doesn't
+/// code-only replies stay text. `$5` and `$PATH` aren't math. (The spike's Typst branch is left out: Luar doesn't
 /// render Typst, so a typst block counts as code, like a mermaid one.)
 enum AnswerRelevance {
     enum Reason: String {
@@ -303,9 +303,9 @@ final class RenderedAnswers {
         return seen[tabId] != last
     }
 
-    var enabled: Bool { MochiSettings.renderedAnswers }
+    var enabled: Bool { LuarSettings.renderedAnswers }
 
-    private let queue = DispatchQueue(label: "mochi.answers", qos: .utility)
+    private let queue = DispatchQueue(label: "luar.answers", qos: .utility)
     private var path: String?
     private var watch: FSWatch?
     private var reading = false
@@ -321,8 +321,8 @@ final class RenderedAnswers {
     private var settingWatch: NSObjectProtocol?
 
     private init() {
-        settingWatch = NotificationCenter.default.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { [weak self] n in
-            guard n.userInfo?["key"] as? String == MochiSettings.renderedAnswersKey else { return }
+        settingWatch = NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] n in
+            guard n.userInfo?["key"] as? String == LuarSettings.renderedAnswersKey else { return }
             MainActor.assumeIsolated { self?.settingChanged() }
         }
     }
@@ -438,12 +438,12 @@ final class RenderedAnswers {
     }
 
     private func post(arrived: Bool) {
-        NotificationCenter.default.post(name: .mochiRenderedAnswersChanged, object: self, userInfo: ["arrived": arrived])
+        NotificationCenter.default.post(name: .renderedAnswersChanged, object: self, userInfo: ["arrived": arrived])
     }
 
-    // MARK: Test log (MOCHI_ANSWERS_LOG=<file>): one line per finished message with the decision.
+    // MARK: Test log (LUAR_ANSWERS_LOG=<file>): one line per finished message with the decision.
 
-    private nonisolated static let logPath = ProcessInfo.processInfo.environment["MOCHI_ANSWERS_LOG"]
+    private nonisolated static let logPath = ProcessInfo.processInfo.environment["LUAR_ANSWERS_LOG"]
 
     private nonisolated static func logLine(_ t: AnswerTail) -> String? {
         guard logPath != nil else { return nil }

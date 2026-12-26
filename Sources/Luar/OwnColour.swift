@@ -14,11 +14,11 @@ enum OwnColour {
     private static var d: UserDefaults { .standard }
 
     static var on: Bool {
-        get { d.bool(forKey: MochiSettings.Key.ownColours.rawValue) }
+        get { d.bool(forKey: LuarSettings.Key.ownColours.rawValue) }
         set {
             guard newValue != on else { return }
-            if newValue { d.set(true, forKey: MochiSettings.Key.ownColours.rawValue) } else { d.removeObject(forKey: MochiSettings.Key.ownColours.rawValue) }
-            MochiSettings.changed(MochiSettings.Key.ownColours.rawValue)
+            if newValue { d.set(true, forKey: LuarSettings.Key.ownColours.rawValue) } else { d.removeObject(forKey: LuarSettings.Key.ownColours.rawValue) }
+            LuarSettings.changed(LuarSettings.Key.ownColours.rawValue)
             refresh()
         }
     }

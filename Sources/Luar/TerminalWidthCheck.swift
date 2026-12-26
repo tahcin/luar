@@ -1,5 +1,5 @@
-// Compiled out of the shipped build (MOCHI_LEAN), like the rest of the terminal self-tests.
-#if !MOCHI_LEAN
+// Compiled out of the shipped build (LUAR_LEAN), like the rest of the terminal self-tests.
+#if !LUAR_LEAN
 import Foundation
 import SwiftTerm
 
@@ -12,7 +12,7 @@ import SwiftTerm
 ///
 /// Rows: spikes/indic-width/corpus.tsv (2,760 generated clusters: Indic signs and conjuncts in ten
 /// scripts, emoji, flags, CJK) plus tokens.tsv (the 53 hand-picked samples and sample lines).
-/// Each row is fed to a fresh SwiftTerm `Terminal` with Mochi's options, whole and one scalar at a
+/// Each row is fed to a fresh SwiftTerm `Terminal` with Luar's options, whole and one scalar at a
 /// time, and the cursor advance is compared with Claude's width. Claude's widths come from the
 /// installed CLI's own segmenter (Bun.ant.CellSegmenter, run read-only through
 /// spikes/indic-width/claude_widths.js as a preload; Claude itself never starts), or from
@@ -62,11 +62,11 @@ enum TerminalWidthCheck {
         return t.getCursorLocation().x
     }
 
-    /// The installed Claude Code CLI: MOCHI_CLAUDE_BIN, else the usual install locations.
+    /// The installed Claude Code CLI: LUAR_CLAUDE_BIN, else the usual install locations.
     static func claudeBinary() -> String? {
         let env = ProcessInfo.processInfo.environment
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let candidates = [env["MOCHI_CLAUDE_BIN"], home + "/.local/bin/claude", "/opt/homebrew/bin/claude",
+        let candidates = [env["LUAR_CLAUDE_BIN"], home + "/.local/bin/claude", "/opt/homebrew/bin/claude",
                           "/usr/local/bin/claude", home + "/.claude/local/claude"].compactMap { $0 }
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
@@ -97,7 +97,7 @@ enum TerminalWidthCheck {
         guard let claude = claudeBinary() else { return nil }
         let version = runProcess(claude, ["--version"], timeout: 30)?.out
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? "?"
-        let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("mochi-widths-\(getpid())")
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("luar-widths-\(getpid())")
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let input = tmp.appendingPathComponent("in.tsv"), output = tmp.appendingPathComponent("out.tsv")
@@ -131,7 +131,7 @@ enum TerminalWidthCheck {
     static func writeGolden(_ rows: [Row], _ widths: [Int], version: String) -> Bool {
         let date = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
         var s = "# Claude Code \(version), Bun.ant.CellSegmenter (ambiguousIsNarrow), measured \(date)\n"
-        s += "# label\ttext\tcells (written by `Mochi --term-selftest widths --update-golden`)\n"
+        s += "# label\ttext\tcells (written by `Luar --term-selftest widths --update-golden`)\n"
         for (r, w) in zip(rows, widths) { s += "\(r.label)\t\(r.text)\t\(w)\n" }
         return (try? s.write(to: spikeDir.appendingPathComponent("claude-golden.tsv"), atomically: true,
                              encoding: .utf8)) != nil

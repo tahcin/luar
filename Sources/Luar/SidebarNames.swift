@@ -2,14 +2,14 @@ import AppKit
 
 // Names people give their sessions (from Sidebar.swift).
 
-// MARK: - Mochi-side session names
+// MARK: - Luar-side session names
 
 /// Names given to sessions in the sidebar (double-click to rename). Keyed by Claude's session id when it
-/// is known, so a name survives resume and a Mochi restart, else by the tab id. Stored in UserDefaults
+/// is known, so a name survives resume and a Luar restart, else by the tab id. Stored in UserDefaults
 /// under `sidebarSessionNames`; posts `didChange` so the header and window title can follow.
 @MainActor
 enum SidebarNames {
-    static let didChange = Notification.Name("MochiSessionNamesChanged")
+    static let didChange = Notification.Name("LuarSessionNamesChanged")
     private static let key = "sidebarSessionNames"
     private static var cache: [String: String] = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
 

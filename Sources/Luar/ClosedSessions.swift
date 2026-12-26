@@ -92,7 +92,7 @@ enum ClosedSessions {
     static func continueLast(in project: String, _ wc: MainWindowController) {
         // The new look knows more of them: those of its worktrees and of the folder's old places, without the hidden ones.
         // It is the one ⌘L on the project's page goes on with.
-        if Look.akari {
+        if Look.paper {
             BringIn.look { [weak wc] in
                 guard let wc else { return }
                 let snap = wc.sessions.snapshot, here = Set(snap.live.filter { $0.status != .exited }.compactMap(\.claudeSessionId) + snap.outside.filter { !$0.ended }.map(\.sessionId))

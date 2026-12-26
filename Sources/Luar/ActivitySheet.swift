@@ -311,7 +311,7 @@ final class ActivityPaper: NSView {
             }
         }
     }
-    private static let queue = DispatchQueue(label: "akari.activity", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "luar.activity", qos: .userInitiated)
 
     /// Projects by how much went into them, over all time.
     private static func names(_ h: ActivityHistory) -> [String] {

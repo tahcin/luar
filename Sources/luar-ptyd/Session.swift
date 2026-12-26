@@ -230,7 +230,7 @@ final class Session {
 
     // MARK: Close (explicit user action only)
 
-    /// Like closing a terminal tab (PtyHost.terminate in Mochi): SIGHUP + SIGCONT to every process group of
+    /// Like closing a terminal tab (PtyHost.terminate in Luar): SIGHUP + SIGCONT to every process group of
     /// the pty's session, SIGKILL to what's left of it after `grace` seconds. Only processes whose session id
     /// is the shell's pid are touched, each checked against its start time.
     func terminate(grace: Double) {

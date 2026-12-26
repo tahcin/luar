@@ -299,7 +299,7 @@ extension OnbWorld {
     func askNotices(_ then: @escaping (Bool) -> Void) { NoticePermission.ask { then($0 == .on) } }
     func noticesAllowed(_ then: @escaping (Bool) -> Void) { NoticePermission.look { then($0 == .on) } }
     func openNoticeSettings() { if why == nil, madeUp == nil { NoticePermission.openSettings() } }
-    func openHelp() { if why == nil, madeUp == nil { MochiSettings.openWebLink(ClaudeCode.help) } }
+    func openHelp() { if why == nil, madeUp == nil { LuarSettings.openWebLink(ClaudeCode.help) } }
     private func open(_ s: String) { if why == nil, madeUp == nil, let u = URL(string: s) { NSWorkspace.shared.open(u) } }
 
     // MARK: The choices
@@ -310,9 +310,9 @@ extension OnbWorld {
     func call(_ name: String?) { You.answer(name) }
     func settle(_ run: OnbRun) {
         guard !run.again, !run.returning else { return }
-        MochiSettings.skipPermissions = !run.asks
-        MochiSettings.asksFirst = run.asks
-        MochiSettings.notifyWaiting = run.tells
+        LuarSettings.skipPermissions = !run.asks
+        LuarSettings.asksFirst = run.asks
+        LuarSettings.notifyWaiting = run.tells
         let ids = accounts
         for l in run.facts.logins {
             if let a = ids.first(where: { $0.id == l.id }), AccountPrefs.customName(for: a) == nil, l.name != a.displayName { AccountPrefs.setDisplayName(l.name, for: a) }

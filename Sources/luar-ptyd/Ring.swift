@@ -287,7 +287,7 @@ final class Ring {
     private let queue: DispatchQueue
     /// `stored` moved by this much.
     private var onChange: ((Int) -> Void)?
-    private static let packer = DispatchQueue(label: "mochi.ptyd.pack", qos: .utility)
+    private static let packer = DispatchQueue(label: "luar.ptyd.pack", qos: .utility)
     private var packing = false
 
     /// `outputCap`: most output kept (it is what a replay costs in time); `storedCap`: most memory (what doesn't

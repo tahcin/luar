@@ -6,7 +6,7 @@ import AppKit
 @MainActor enum BringFilms {
     static var all: [Film.Scene] {
         func open(_ f: Film) -> BringInView? { (f.wc.openSheet?.keep as? BringInSheet)?.page }
-        func clean(_ f: Film) { BringInSheet.sample = nil; EarlierBook.shared.change { $0 = .init() }; BringIn.kept = [:]; f.wc.akari?.refresh(mine: true) }
+        func clean(_ f: Film) { BringInSheet.sample = nil; EarlierBook.shared.change { $0 = .init() }; BringIn.kept = [:]; f.wc.desk?.refresh(mine: true) }
         return [
             Film.Scene("bring", "Bring in your sessions opens and closes", stage: .app) { f in
                 BringInSheet.sample = BringSample.facts("many")
@@ -18,15 +18,15 @@ import AppKit
             },
             Film.Scene("bring-in", "The lanterns become the projects' drawings in the sidebar", stage: .app) { f in
                 BringInSheet.sample = BringSample.facts("many")
-                Commands.run(.bringIn, on: .init(from: f.wc.akari?.sidebar.searchButton)); f.wait(0.8)
+                Commands.run(.bringIn, on: .init(from: f.wc.desk?.sidebar.searchButton)); f.wait(0.8)
                 open(f)?.answered("Documents", true)
                 f.wait(0.2)
                 // 480 for each lantern, 22 apart
                 f.stands = 0.48 + 6 * 0.022 + 0.12
                 f.take("bring in 7 projects", for: 0.95) { open(f)?.bring() }
                 f.wait(0.4)
-                let rows = f.wc.akari?.sidebar.data.projects.filter { $0.path.hasPrefix("/demo/") } ?? []
-                f.expect("seven rows, at full strength", rows.count == 7 && rows.allSatisfy { (f.wc.akari?.sidebar.mark(of: $0.path)?.row.layer?.presentation()?.opacity ?? 0) > 0.99 })
+                let rows = f.wc.desk?.sidebar.data.projects.filter { $0.path.hasPrefix("/demo/") } ?? []
+                f.expect("seven rows, at full strength", rows.count == 7 && rows.allSatisfy { (f.wc.desk?.sidebar.mark(of: $0.path)?.row.layer?.presentation()?.opacity ?? 0) > 0.99 })
                 f.expect("no lantern is left over", !(f.window.contentView?.subviews.contains { $0 is BringFlight } ?? true))
                 clean(f)
             },

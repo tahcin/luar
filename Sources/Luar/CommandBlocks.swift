@@ -237,7 +237,7 @@ final class CommandBlocksOverlay: NSView, CommandBlockObserver, MHoverAware {
         let tickX = gutter >= 6 ? gutter - 6 : 0
         for b in visible {
             let y0 = y(b.promptRow, vp), y1 = y(end(of: b, vp), vp)
-            if Look.akari {
+            if Look.paper {
                 if b.failed, b.promptRow >= top {
                     s.ticks.append(.init(rect: NSRect(x: -1, y: y0 + ((vp.cellHeight - Self.signSize) / 2).rounded(), width: Self.signSize, height: Self.signSize), state: 2))
                 }
@@ -386,7 +386,7 @@ final class CommandBlocksOverlay: NSView, CommandBlockObserver, MHoverAware {
         renderedLayered = isLayered
         Self.drawCount += 1
         chrome.isHidden = !isLayered
-        if Look.akari { renderPaper() }
+        if Look.paper { renderPaper() }
         guard isLayered else {
             headerView.isHidden = true
             toolbarView.isHidden = true
@@ -405,7 +405,7 @@ final class CommandBlocksOverlay: NSView, CommandBlockObserver, MHoverAware {
             let l = hoverLayer ?? { let l = CALayer(); host?.insertSublayer(l, at: 0); hoverLayer = l; return l }()
             if recolor || modeChanged || l.backgroundColor == nil { l.backgroundColor = MOverlayPaint.cg(Self.hoverFill, for: self) }
             l.frame = h
-            if Look.akari { l.cornerRadius = DT.Radius.control; l.cornerCurve = .continuous }
+            if Look.paper { l.cornerRadius = DT.Radius.control; l.cornerCurve = .continuous }
             l.isHidden = false
         } else {
             hoverLayer?.isHidden = true
@@ -424,7 +424,7 @@ final class CommandBlocksOverlay: NSView, CommandBlockObserver, MHoverAware {
             l.isHidden = false
         }
         // Status ticks.
-        let bars = Look.akari ? [] : s.ticks
+        let bars = Look.paper ? [] : s.ticks
         while tickLayers.count < bars.count {
             let l = CALayer()
             l.cornerCurve = .continuous
@@ -456,7 +456,7 @@ final class CommandBlocksOverlay: NSView, CommandBlockObserver, MHoverAware {
             headerView.isHidden = true
             drawnHeader = nil
         }
-        if let tb = s.toolbar, !Look.akari {
+        if let tb = s.toolbar, !Look.paper {
             if toolbarView.frame != tb.frame { toolbarView.frame = tb.frame }
             toolbarView.isHidden = false
             var moved = tb
@@ -532,24 +532,24 @@ final class CommandBlocksOverlay: NSView, CommandBlockObserver, MHoverAware {
         let s = scene
         if let h = s.hover {
             Self.hoverFill.setFill()
-            if Look.akari { MDraw.rounded(h, DT.Radius.control).fill() } else { h.fill() }
+            if Look.paper { MDraw.rounded(h, DT.Radius.control).fill() } else { h.fill() }
         }
         DT.line.setFill()
         let hair = 1 / max(1, window?.backingScaleFactor ?? 2)
         for y in s.separators {
             NSRect(x: 0, y: (y - hair / 2), width: bounds.width, height: hair).fill(using: .sourceOver)
         }
-        for t in s.ticks where !Look.akari {
+        for t in s.ticks where !Look.paper {
             Self.tickColor(t.state).setFill()
             MDraw.rounded(t.rect, DT.Radius.pill(t.rect.width)).fill()
         }
         if let h = s.header { drawHeader(h, hair: hair) }
-        if let tb = s.toolbar, !Look.akari { drawToolbar(tb) }
+        if let tb = s.toolbar, !Look.paper { drawToolbar(tb) }
     }
 
     private func drawHeader(_ h: Header, hair: CGFloat) {
         Self.headerFill.setFill()
-        if Look.akari { MDraw.rounded(h.rect, DT.Radius.tile).fill() } else {
+        if Look.paper { MDraw.rounded(h.rect, DT.Radius.tile).fill() } else {
             h.rect.fill()
             DT.line.setFill()
             NSRect(x: 0, y: h.rect.maxY - hair, width: h.rect.width, height: hair).fill(using: .sourceOver)
@@ -608,13 +608,13 @@ final class CommandBlocksOverlay: NSView, CommandBlockObserver, MHoverAware {
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let tb = scene.toolbar, !isHidden else { return nil }
         let p = convert(point, from: superview)
-        if Look.akari { return tb.frame.contains(p) ? actions.hitTest(p) : nil }
+        if Look.paper { return tb.frame.contains(p) ? actions.hitTest(p) : nil }
         // Disabled buttons swallow the click too, so it never falls through to the terminal underneath.
         return tb.rects.contains { $0.contains(p) } ? self : nil
     }
 
     override func resetCursorRects() {
-        guard let tb = scene.toolbar, !Look.akari else { return }
+        guard let tb = scene.toolbar, !Look.paper else { return }
         for (i, r) in tb.rects.enumerated() where tb.enabled[i] { addCursorRect(r, cursor: .arrow) }
     }
 
@@ -637,7 +637,7 @@ final class CommandBlocksOverlay: NSView, CommandBlockObserver, MHoverAware {
     }
 
     private func hover(at p: NSPoint) {
-        let b = Look.akari ? nil : button(at: p)
+        let b = Look.paper ? nil : button(at: p)
         if b != hoveredButton { hoveredButton = b; render() }
         // Keep the toolbar's block while the pointer is on the toolbar itself.
         if let tb = scene.toolbar, tb.frame.insetBy(dx: -2, dy: -2).contains(p) { return }

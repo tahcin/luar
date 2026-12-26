@@ -1,6 +1,6 @@
 import AppKit
 
-// Akari's places to write (docs/redesign/prototype/ui.css). One line in a form is MTextField, a search is MSearchField.
+// Luar's places to write (docs/redesign/prototype/ui.css). One line in a form is MTextField, a search is MSearchField.
 //
 //   MTitleField("Name this project")          28 bold, no frame: the name of the thing the page is about
 //   MWritingArea("Say what changed")             several lines on a quiet ground: a commit message, a pull request

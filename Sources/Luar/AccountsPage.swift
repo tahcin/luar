@@ -7,7 +7,7 @@ import Combine
 // Data: Store (accounts, usage, tokens), SessionStore (live sessions), each account's .claude.json
 // (`oauthAccount` profile fields and `projects` keys only; never credentials) and the past-session index
 // for recent sessions. Everything is read while the page is visible and dropped from the subscriptions
-// when it's hidden. Built from M* components only, no animations. Rename, colour, order and default are Mochi-side
+// when it's hidden. Built from M* components only, no animations. Rename, colour, order and default are Luar-side
 // preferences (AccountPrefs); account folders are never renamed, since Claude Code ties the login to
 // the folder's path.
 
@@ -27,7 +27,7 @@ final class AccountsPage: SheetPage {
         // Removal guards against temp folders only; see AccountRemoval.selfTest.
         if args.contains("--accounts-selftest") {
             var ok = AccountRemoval.selfTest()
-            #if !MOCHI_LEAN
+            #if !LUAR_LEAN
             ok = LoginEvidence.selfTest() && ok
             ok = AutoAwakePolicy.selfTest() && ok
             #endif
@@ -36,7 +36,7 @@ final class AccountsPage: SheetPage {
             #endif
             exit(ok ? 0 : 1)
         }
-        if Look.akari {
+        if Look.paper {
             let p = PassesController(env: env)
             (passes, controller, viewController) = (p, nil, p)
             return
@@ -60,7 +60,7 @@ final class AccountsPage: SheetPage {
 
 // MARK: - Profile (.claude.json)
 
-/// What Mochi shows about an account, from its .claude.json. Only `oauthAccount` profile fields, the
+/// What Luar shows about an account, from its .claude.json. Only `oauthAccount` profile fields, the
 /// cached extra-usage reason and the `projects` keys; never anything of the login itself.
 struct AccountProfile: Equatable {
     struct Project: Equatable {
@@ -304,7 +304,7 @@ final class AccountsViewController: NSViewController {
             env.store.$usage.sink(receiveValue: poke).store(in: &bag)
             env.store.$tokens.sink(receiveValue: poke).store(in: &bag)
             env.sessions?.$snapshot.sink(receiveValue: poke).store(in: &bag)
-            for name in [AccountPrefs.didChange, AccountLogin.didChange, .mochiSettingsChanged] {
+            for name in [AccountPrefs.didChange, AccountLogin.didChange, .settingsChanged] {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.scheduleRender() }
                 })

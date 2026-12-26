@@ -30,8 +30,8 @@ final class MProgressBar: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // Akari: ticks, a plan's warmer as it fills. MTickedBar's, and it says how much is used, as everywhere.
-        if Look.akari {
+        // On paper: ticks, a plan's warmer as it fills. MTickedBar's, and it says how much is used, as everywhere.
+        if Look.paper {
             MTickedBar.paint(value, ticks: max(8, Int(bounds.width / 12)), in: NSRect(x: 0, y: (bounds.height - DT.Size.progress) / 2, width: bounds.width, height: DT.Size.progress), ofPlan: isPlan)
             return
         }
@@ -77,10 +77,10 @@ class MCard: NSView, MGrounded {
     override var isFlipped: Bool { true }
     // On screen a plain card is layer properties (MSurface); subclasses that draw more keep draw(_:).
     override var wantsUpdateLayer: Bool { MSurface.usesLayer(self, base: MCard.self) }
-    /// Akari: a card is a shade of paper without an outline (Increase Contrast brings one back). A border that means
+    /// On paper: a card is a shade of paper without an outline (Increase Contrast brings one back). A border that means
     /// something, like the chosen account's, stays.
     private var edge: NSColor? {
-        guard Look.akari, let border, border === DT.line || border === DT.line2 else { return border }
+        guard Look.paper, let border, border === DT.line || border === DT.line2 else { return border }
         return HighContrast.on ? DT.outline : nil
     }
     override func updateLayer() {
@@ -129,7 +129,7 @@ final class MDivider: NSView {
     let vertical: Bool
     /// Inset at both ends of the line (a form card's separators stop at its rows' content edges).
     let inset: CGFloat
-    /// Takes its place without drawing (Akari's form rows).
+    /// Takes its place without drawing (paper's form rows).
     var isBlank = false { didSet { needsDisplay = true } }
     init(vertical: Bool = false, inset: CGFloat = .zero) {
         self.vertical = vertical
@@ -155,10 +155,10 @@ final class MDivider: NSView {
 final class MEmptyState: NSView {
     override init(frame: NSRect) { super.init(frame: frame) }
 
-    /// Akari: the drawing named by `art`, else the one about the symbol's thing.
+    /// On paper: the drawing named by `art`, else the one about the symbol's thing.
     init(symbol: String, art: MEmptyArt? = nil, title: String, message: String, action: (title: String, handler: () -> Void)? = nil) {
         super.init(frame: .zero)
-        if Look.akari { build((art ?? MEmptyArt.of(symbol: symbol)).view(), title, message, action.map { MButton($0.title, action: $0.handler) }); return }
+        if Look.paper { build((art ?? MEmptyArt.of(symbol: symbol)).view(), title, message, action.map { MButton($0.title, action: $0.handler) }); return }
         let icon = NSImageView()
         icon.image = DT.Icon.image(symbol, DT.Icon.hero, label: nil)
         icon.contentTintColor = DT.muted
@@ -191,7 +191,7 @@ final class MEmptyState: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // MARK: Akari's
+    // MARK: Luar's
 
     private var stack: NSStackView?, art: NSView?, words: MWords?, top: NSLayoutConstraint?
     private var usual: CGFloat = 0
@@ -302,7 +302,7 @@ extension MEmptyState {
 
 // MARK: - Logo
 
-/// The Mochi tile: a clay square with the mochi's silhouette and two eyes. Brand art, so its corner
+/// The old look's tile: a clay square with the mascot's silhouette and two eyes. Brand art, so its corner
 /// follows its own proportions (5/18 of the side), not the radius scale. One copy for the whole app.
 final class MLogo: NSView {
     let side: CGFloat
@@ -317,8 +317,8 @@ final class MLogo: NSView {
     override var isFlipped: Bool { true }
 
     static func draw(in bounds: NSRect) {
-        // Akari's mark is its lantern, lit.
-        if Look.akari { MMark.paint(.lantern(.working), in: bounds, size: bounds.width); return }
+        // Luar's mark is its lantern, lit.
+        if Look.paper { MMark.paint(.lantern(.working), in: bounds, size: bounds.width); return }
         let k = bounds.width / 18
         func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: bounds.minX + x * k, y: bounds.minY + y * k) }
         DT.accent.setFill()

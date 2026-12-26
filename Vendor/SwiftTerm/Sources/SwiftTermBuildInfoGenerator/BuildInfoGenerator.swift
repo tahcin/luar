@@ -15,7 +15,7 @@ struct BuildInfoGenerator {
         let repository = GitRepository(repositoryPath: repositoryPath)
         let git = GitCommand(repositoryPath: repositoryPath)
 
-        // A vendored copy (Mochi's Vendor/SwiftTerm) has no .git of its own: git would answer for
+        // A vendored copy (Luar's Vendor/SwiftTerm) has no .git of its own: git would answer for
         // the enclosing repository. VENDORED_COMMIT names the upstream commit it was imported from,
         // so the build info (and the XTVERSION reply built from it) stays what the pinned checkout gave.
         let vendoredCommit = (try? String(

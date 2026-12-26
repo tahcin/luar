@@ -3,11 +3,11 @@ import AppKit
 import Combine
 import Darwin
 
-// The live-session model behind the Mochi Terminal sidebar (spec 4, 5.2, 5.3, 7).
+// The live-session model behind the Luar Terminal sidebar (spec 4, 5.2, 5.3, 7).
 //
-// Live sessions = Mochi-spawned ptys ⨝ <configDir>/sessions/<pid>.json, joined by pid: the Claude pid
+// Live sessions = Luar-spawned ptys ⨝ <configDir>/sessions/<pid>.json, joined by pid: the Claude pid
 // is the tab's shell itself (when zsh execs claude) or one of its descendants. Everything else found in
-// any account's sessions/ folder is an "outside Mochi" session.
+// any account's sessions/ folder is an "outside Luar" session.
 //
 // On-disk facts this relies on (Claude Code 2.1.299 / 2.1.302, checked 2026-10-18):
 // - sessions/<pid>.json: pid, sessionId, cwd, startedAt (epoch ms), procStart (process start time,
@@ -30,7 +30,7 @@ struct LiveSession: Identifiable, Equatable {
     enum Kind: String { case claude, shell }
     enum Status: String { case working, idle, waiting, exited }
 
-    let id: UUID                      // Mochi's id for the tab
+    let id: UUID                      // Luar's id for the tab
     var account: Account              // can change if a shell tab runs claude under another CLAUDE_CONFIG_DIR
     var cwd: String                   // project folder: Claude's cwd when Claude runs, else the tab's
     let kind: Kind                    // what the tab was opened as
@@ -64,7 +64,7 @@ struct LiveSession: Identifiable, Equatable {
     var asksTrust = false
     /// With `blockedMidTurn`: what Claude says it waits for ("permission prompt", "input needed", …; SessionFile).
     var waitingFor: String? = nil
-    /// REMOVED: Mochi never closes a Claude session to save memory, so a session is
+    /// REMOVED: Luar never closes a Claude session to save memory, so a session is
     /// never asleep. Kept only so Sidebar/Launcher code written against it still compiles; always `.awake`
     /// and nothing sets it. Delete together with those references.
     var sleep: Sleep = .awake
@@ -95,11 +95,11 @@ struct OutsideSession: Identifiable, Equatable {
     /// Best guess at the hosting app: "Claude app", "Terminal", "iTerm", "Warp", "VS Code", …
     var app: String?
     /// The running app the session lives in (nearest regular-app ancestor), nil when it can't be told.
-    /// Clicking the row brings that app to the front; Mochi never attaches to or controls the session.
+    /// Clicking the row brings that app to the front; Luar never attaches to or controls the session.
     var hostAppPid: pid_t?
     var transcriptPath: String?
     var agents: [SubagentInfo]
-    /// Set for a background session (spec 9c.2 point 3): `claude attach <jobId>` opens it in a Mochi tab.
+    /// Set for a background session (spec 9c.2 point 3): `claude attach <jobId>` opens it in a Luar tab.
     var jobId: String? = nil
     var id: String { "\(account.id)#\(pid)" }
     var isBackground: Bool { jobId != nil && !ended }
@@ -264,8 +264,8 @@ final class SessionStore: ObservableObject {
     private var exitedPids = Set<pid_t>()
     private var appGuessCache: [pid_t: String?] = [:]
     private var hostAppCache: [pid_t: pid_t?] = [:]
-    /// Outside sessions that ended while Mochi was running (sessionId → row), so they can be resumed in
-    /// Mochi. Memory only; dropped after a day, when the session runs again anywhere, or past 8.
+    /// Outside sessions that ended while Luar was running (sessionId → row), so they can be resumed in
+    /// Luar. Memory only; dropped after a day, when the session runs again anywhere, or past 8.
     private var endedOutside: [String: OutsideSession] = [:]
     /// When restored tabs first started (TabRestore), so their rows keep their age across a restart (QA B-9).
     private var restoredStarts: [UUID: Date] = [:]
@@ -286,7 +286,7 @@ final class SessionStore: ObservableObject {
             namesAsked[sessionId] = Date()
             DispatchQueue.global(qos: .utility).async { [weak self] in
                 let title: String, typed: String
-                if Look.akari {
+                if Look.paper {
                     // the same rule as for the earlier ones, so a session keeps its name when it is closed
                     let s = (try? EarlierReader.read(transcript, account: "")) ?? nil
                     title = s?.title ?? ""; typed = s?.words ?? ""
@@ -315,7 +315,7 @@ final class SessionStore: ObservableObject {
     /// transcript paths and app guesses are gathered on `ioQueue`, then matched on main. Requests in
     /// one run loop turn (opening six tabs at launch) share one table; requests while a scan is in
     /// flight get exactly one more.
-    private let ioQueue = DispatchQueue(label: "mochi.sessions.join", qos: .userInitiated)
+    private let ioQueue = DispatchQueue(label: "luar.sessions.join", qos: .userInitiated)
     private var rejoinScheduled = false
     private var rejoinInFlight = false
     private var rejoinAgain = false
@@ -655,7 +655,7 @@ final class SessionStore: ObservableObject {
                         scan.sessionDirs[key] = dir.appendingPathComponent(f.sessionId)
                     }
                     let needsGuess = !cachedGuesses.contains(pid), needsHost = !cachedHosts.contains(pid)
-                    if needsGuess || needsHost, !ProcTable.isOurs(pid, mochi: ownPid, in: scan.table) {
+                    if needsGuess || needsHost, !ProcTable.isOurs(pid, app: ownPid, in: scan.table) {
                         if needsGuess { scan.appGuesses[pid] = ProcTable.appGuess(pid: pid, entrypoint: f.entrypoint, table: scan.table) }
                         if needsHost { scan.hostApps[pid] = ProcTable.hostApp(pid: pid, table: scan.table) }
                     }
@@ -745,10 +745,10 @@ final class SessionStore: ObservableObject {
             recomputeStatus(id)
         }
 
-        // Outside Mochi: everything not claimed, minus processes that are ours but not registered yet.
+        // Outside Luar: everything not claimed, minus processes that are ours but not registered yet.
         var out: [OutsideSession] = []
         for (pid, (a, f)) in alive where !claimed.contains(pid) {
-            if ProcTable.isOurs(pid, mochi: ownPid, in: table) { continue }
+            if ProcTable.isOurs(pid, app: ownPid, in: table) { continue }
             // A tab whose helper died: its shell lives on until the tab is closed or restarted.
             if tabs.values.contains(where: { $0.shellPid > 1 && ProcTable.isDescendant(pid, of: $0.shellPid, in: table) }) { continue }
             let app: String?
@@ -1013,7 +1013,7 @@ final class SessionStore: ObservableObject {
 
     /// Read once: `ProcessInfo.environment` builds a new dictionary on every call, and this is asked
     /// per tab on every snapshot.
-    nonisolated static let shellName: String = Look.akari ? "Shell" :
+    nonisolated static let shellName: String = Look.paper ? "Shell" :
         ((ProcessInfo.processInfo.environment["SHELL"] ?? "zsh") as NSString).lastPathComponent
 
     // MARK: debug
@@ -1032,7 +1032,7 @@ final class SessionStore: ObservableObject {
                            + "keys=\(f.keys.sorted().joined(separator: ","))")
             }
         }
-        out.append("live (Mochi tabs): \(store.snapshot.live.count)")
+        out.append("live (Luar tabs): \(store.snapshot.live.count)")
         out.append("outside: \(store.snapshot.outside.count)")
         for o in store.snapshot.outside {
             let running = o.agents.filter(\.running).count
@@ -1206,7 +1206,7 @@ final class SubagentWatcher {
     private var entries: [(info: SubagentInfo, ended: Bool)] = []
     private var stopped = false
 
-    private let io = DispatchQueue(label: "mochi.subagents", qos: .utility)
+    private let io = DispatchQueue(label: "luar.subagents", qos: .utility)
     /// Queue only.
     private var cache: [String: (stamp: String, info: SubagentInfo, ended: Bool)] = [:]
 
@@ -1580,9 +1580,9 @@ enum ProcTable {
         return false
     }
 
-    /// Started by this Mochi: under Mochi itself (in-process ptys) or under its mochi-ptyd helper (M6).
-    static func isOurs(_ pid: pid_t, mochi: pid_t, in table: [pid_t: Proc]) -> Bool {
-        if isDescendant(pid, of: mochi, in: table) { return true }
+    /// Started by this Luar: under Luar itself (in-process ptys) or under its luar-ptyd helper (M6).
+    static func isOurs(_ pid: pid_t, app: pid_t, in table: [pid_t: Proc]) -> Bool {
+        if isDescendant(pid, of: app, in: table) { return true }
         return Ptyd.helperPids.contains { isDescendant(pid, of: $0, in: table) }
     }
 

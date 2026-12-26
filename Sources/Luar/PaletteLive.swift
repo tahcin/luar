@@ -2,26 +2,26 @@
 import AppKit
 
 /// ⌘K in the app's own window, far off screen, over two plain shells in a made-up folder. It never starts Claude.
-/// `MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> .build/debug/Luar --term-selftest palette-live --debug-control`
+/// `LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> .build/debug/Luar --term-selftest palette-live --debug-control`
 @MainActor enum PaletteLive {
     static func run(_ check: (String, Bool, [String: Any]) -> Void) async -> Bool {
-        guard Look.akari, MainWindowController.isTestInstance, !AppCopy.isInstalled else { check("needs MOCHI_LOOK=akari and --debug-control", false, [:]); return false }
+        guard Look.paper, MainWindowController.isTestInstance, !AppCopy.isInstalled else { check("needs LUAR_LOOK=paper and --debug-control", false, [:]); return false }
         func wait(_ s: Double, _ done: () -> Bool = { false }) async {
             let end = Date().addingTimeInterval(s)
             while !done(), Date() < end { try? await Task.sleep(nanoseconds: 10_000_000) }
         }
         var ok = true
         func say(_ what: String, _ good: Bool, _ more: [String: Any] = [:]) { ok = ok && good; check(what, good, more) }
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-palette-\(getpid())"), fm = FileManager.default
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-palette-\(getpid())"), fm = FileManager.default
         defer { try? fm.removeItem(atPath: base) }
         for n in ["harbor", "ledger"] { try? fm.createDirectory(atPath: base + "/" + n, withIntermediateDirectories: true) }
         _ = Git.run(["init", "-q", "-b", "main"], in: base + "/harbor", timeout: 10)
         MOverlayPaint.forceDraw = false
-        let clip = NSPasteboard(name: NSPasteboard.Name("akari-palette-live"))
+        let clip = NSPasteboard(name: NSPasteboard.Name("luar-palette-live"))
         PaletteView.pasteboard = clip
         defer { clip.releaseGlobally() }
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow else { return false }
+        guard let w = wc.window as? LuarWindow else { return false }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -9000, y: -9000, width: 1440, height: 900), display: false)
@@ -34,7 +34,7 @@ import AppKit
         await wait(1.5)
         (wc.tabs.tab(a)?.core as? SwiftTermCore)?.focus()
         let terminal = w.firstResponder
-        say("palette-terminal-has-the-keyboard", terminal is MochiTerminalView)
+        say("palette-terminal-has-the-keyboard", terminal is LuarTerminalView)
         wc.prewarmLauncher()
         wc.parkLauncher()
         await wait(4) { PaletteWarm.isDone }
@@ -76,7 +76,7 @@ import AppKit
             v.page.select(shell)
             v.activate()
             await wait(0.4)
-            say("palette-goes-to-the-shell", wc.tabs.selectedID == b && wc.launcher == nil && !wc.hasOverlay && w.firstResponder is MochiTerminalView, ["keyboard": String(describing: w.firstResponder)])
+            say("palette-goes-to-the-shell", wc.tabs.selectedID == b && wc.launcher == nil && !wc.hasOverlay && w.firstResponder is LuarTerminalView, ["keyboard": String(describing: w.firstResponder)])
         }
         // A command acts, and ⌘K is gone
         let was = wc.sidebarOpen
@@ -84,7 +84,7 @@ import AppKit
             say("palette-finds-a-command", v.page.selectedEntry?.key == "c:sidebar", ["got": v.page.selectedKey ?? "none"])
             v.handle(enter)
             await wait(0.6)
-            say("palette-runs-it", wc.sidebarOpen != was && wc.launcher == nil && w.firstResponder is MochiTerminalView)
+            say("palette-runs-it", wc.sidebarOpen != was && wc.launcher == nil && w.firstResponder is LuarTerminalView)
         }
         // Another sheet takes its place
         if let v = await open("usage") {
@@ -104,7 +104,7 @@ import AppKit
             say("palette-worktree", v.step?.what.worktree == true && v.step?.branchName.hasPrefix(GitWorktree.prefix) == true, ["branch": v.step?.branchName ?? ""])
             wc.dismissSheet()
             await wait(0.4)
-            say("palette-closed", wc.launcher == nil && !wc.hasOverlay && !v.isUp && w.firstResponder is MochiTerminalView, ["up": v.isUp])
+            say("palette-closed", wc.launcher == nil && !wc.hasOverlay && !v.isUp && w.firstResponder is LuarTerminalView, ["up": v.isUp])
         }
         if let v = await open() {
             say("palette-starts-over", v.step == nil && MSheet.current?.hasSecondCard == false && v.isQueryEmpty && (w.firstResponder as? NSTextView)?.delegate === v.field.field)

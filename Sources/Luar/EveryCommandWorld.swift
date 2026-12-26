@@ -185,7 +185,7 @@ enum EveryWorld {
         }
         Self.put(NSApplication.self, "activateIgnoringOtherApps:", { _, _ in say("activate") } as @convention(block) (AnyObject, Bool) -> Void)
         for (s, word) in [("performMiniaturize:", "minimize"), ("performZoom:", "zoom"), ("toggleFullScreen:", "full screen")] {
-            Self.put(MochiWindow.self, s, { _, _ in say(word) } as @convention(block) (AnyObject, AnyObject?) -> Void)
+            Self.put(LuarWindow.self, s, { _, _ in say(word) } as @convention(block) (AnyObject, AnyObject?) -> Void)
         }
         // Quick Look is a panel of macOS's own, on the person's screen
         if let q = NSClassFromString("QLPreviewPanel") {

@@ -3,7 +3,7 @@ import Darwin
 
 // The account button at the sidebar's bottom and its menu (from Sidebar.swift).
 
-// MARK: - Mochi's own footprint (account menu caption)
+// MARK: - Luar's own footprint (account menu caption)
 
 /// CPU and memory of this process, sampled only when the menu opens or updates, never on a timer.
 @MainActor
@@ -134,7 +134,7 @@ final class AccountMenuButton: MInteractiveView {
 
 /// The menu above the account button, on MPopover with MMenu's metrics (4 pt padding, 32 pt rows,
 /// separators with 4 pt margins): each account with its 5-hour bar and reset time, the four sheets, Keep
-/// awake as an inline toggle, and Mochi's own footprint as a caption. ↑ ↓ Return Esc.
+/// awake as an inline toggle, and Luar's own footprint as a caption. ↑ ↓ Return Esc.
 final class AccountMenuView: NSView {
     struct AccountItem: Equatable { var account: Account; var percent: Double?; var reset: String?; var stale: Bool; var read: String? = nil; var login: LoginProblem? }
     struct Model: Equatable { var accounts: [AccountItem]; var awake: Bool; var stats: String; var current: String? }

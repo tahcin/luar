@@ -1,8 +1,8 @@
 import Darwin
 
-// mochi-status: the status line of a Claude session this app started (StatusLine.swift in the app).
+// luar-status: the status line of a Claude session this app started (StatusLine.swift in the app).
 //
-//   mochi-status <folder>          run by Claude Code, with its status line input on stdin
+//   luar-status <folder>          run by Claude Code, with its status line input on stdin
 //
 // Claude Code tells its status line how much of the plan is used (`rate_limits`,
 // https://code.claude.com/docs/en/statusline). This notes those numbers in <folder> and then BECOMES the person's own
@@ -405,7 +405,7 @@ func nothing() -> Never {
 }
 
 // Their command is this helper (settings copied from a session's): don't go round in circles.
-guard env("MOCHI_STATUS") == nil else { nothing() }
+guard env("LUAR_STATUS") == nil else { nothing() }
 
 let raw = readAll(0)
 let input = Json(raw)
@@ -420,7 +420,7 @@ guard let command = ownCommand(project: project, account: account), let stdin = 
 
 dup2(stdin, 0)
 if stdin != 0 { close(stdin) }
-setenv("MOCHI_STATUS", "1", 1)
+setenv("LUAR_STATUS", "1", 1)
 var argv: [UnsafeMutablePointer<CChar>?] = [strdup("sh"), strdup("-c"), strdup(command), nil]
 execv("/bin/sh", &argv)
 exit(127)

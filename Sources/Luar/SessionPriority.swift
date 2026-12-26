@@ -18,7 +18,7 @@ import Darwin
 // - a tab still working on a turn the user started while looking at it (status working and focused in the
 //   last 10 minutes): the user is waiting on that;
 // - a tab pinned "Full speed".
-// Everything else descending from Mochi's own tab shells goes to background; nothing else is touched
+// Everything else descending from Luar's own tab shells goes to background; nothing else is touched
 // (only pids found under a TerminalTab's shell, re-checked with their start time before each call).
 //
 // Main-thread cost: the decision per tab is a few comparisons; the tree walk (one sysctl) and the
@@ -39,7 +39,7 @@ final class SessionPriority {
     private var boostedUntil: [UUID: Date] = [:]
     private var timer: DispatchSourceTimer?
     private var pending = false
-    private let queue = DispatchQueue(label: "mochi.v8.priority", qos: .utility)
+    private let queue = DispatchQueue(label: "luar.v8.priority", qos: .utility)
     /// pid → (start time, background?) for every process this class changed. Queue only.
     nonisolated(unsafe) private var applied: [pid_t: (start: Double, bg: Bool)] = [:]
     /// Main-thread copy of which tabs are in background, for the UI and debug.
@@ -53,7 +53,7 @@ final class SessionPriority {
     init(tabs: TabsModel) {
         self.tabs = tabs
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-            // Sessions die with Mochi, but a daemon one of them double-forked must not stay throttled.
+            // Sessions die with Luar, but a daemon one of them double-forked must not stay throttled.
             MainActor.assumeIsolated { self?.restoreAllSync() }
         }
     }
@@ -98,7 +98,7 @@ final class SessionPriority {
     // MARK: deciding
 
     func wantsBackground(_ t: TerminalTab, now: Date = Date()) -> Bool {
-        guard MochiSettings.backgroundPriority, t.core.isRunning, t.core.shellPid > 1 else { return false }
+        guard LuarSettings.backgroundPriority, t.core.isRunning, t.core.shellPid > 1 else { return false }
         if t.id == tabs.selectedID || t.id == tabs.focusedTabID || visibleTabIDs().contains(t.id) { return false }
         if let until = boostedUntil[t.id], until > now { return false }
         let last = lastFocused[t.id] ?? t.startedAt
@@ -109,9 +109,9 @@ final class SessionPriority {
         return true
     }
 
-    /// Held while any session is working: keeps Mochi itself out of App Nap, which would otherwise put
+    /// Held while any session is working: keeps Luar itself out of App Nap, which would otherwise put
     /// it (and every tab shell it spawns while napped) in the background band, so its pty reading could
-    /// fall behind a streaming Claude. Released when everything is idle, so an idle Mochi still naps.
+    /// fall behind a streaming Claude. Released when everything is idle, so an idle Luar still naps.
     private var napActivity: NSObjectProtocol?
 
     private func updateAppNap() {
@@ -228,7 +228,7 @@ final class SessionPriority {
 
     func debugState() -> String {
         let now = Date()
-        var out = ["priority: enabled=\(MochiSettings.backgroundPriority) appNapHeld=\(napActivity != nil) mochiPri=\(SessionResources.taskPriority(getpid()).map(String.init) ?? "?") lastPass=\(String(format: "%.2f", lastPassMs))ms timer=\(timer != nil)"]
+        var out = ["priority: enabled=\(LuarSettings.backgroundPriority) appNapHeld=\(napActivity != nil) luarPri=\(SessionResources.taskPriority(getpid()).map(String.init) ?? "?") lastPass=\(String(format: "%.2f", lastPassMs))ms timer=\(timer != nil)"]
         for t in tabs.tabs {
             let pri = SessionResources.taskPriority(t.core.shellPid).map(String.init) ?? "?"
             out.append("  \(t.id.uuidString.prefix(8)) wantsBG=\(wantsBackground(t, now: now)) shellPri=\(pri) state=\(t.state)")
@@ -243,9 +243,9 @@ final class SessionPriority {
 /// survives restarts and resumes; a tab without a session id yet is pinned by tab id (in memory).
 @MainActor
 enum SessionPins {
-    static let didChange = Notification.Name("MochiSessionPinsChanged")
+    static let didChange = Notification.Name("LuarSessionPinsChanged")
     private static var fullTabs = Set<UUID>()
-    private static let fullKey = MochiSettings.Key.fullSpeedSessions.rawValue
+    private static let fullKey = LuarSettings.Key.fullSpeedSessions.rawValue
 
     /// Read from defaults once, then kept in step by `setFullSpeed` (the 15 s priority pass asks per tab).
     private static var cachedIds: Set<String>?
@@ -269,7 +269,7 @@ enum SessionPins {
             let kept = Array(s.sorted().suffix(200))
             UserDefaults.standard.set(kept, forKey: fullKey)
             cachedIds = Set(kept)
-            MochiSettings.changed(fullKey)
+            LuarSettings.changed(fullKey)
         }
         NotificationCenter.default.post(name: didChange, object: nil, userInfo: ["tab": tabId])
     }

@@ -12,7 +12,7 @@ import SQLite3
     static func index(_ n: Int, _ state: String? = nil) -> ActivityIndex {
         let k = "\(n)|\(state ?? "")"
         if let i = made[k] { return i }
-        let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["MOCHI_SAMPLE_DIR"] ?? NSTemporaryDirectory()).appendingPathComponent("luar-sample-\(ProcessInfo.processInfo.processIdentifier)")
+        let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["LUAR_SAMPLE_DIR"] ?? NSTemporaryDirectory()).appendingPathComponent("luar-sample-\(ProcessInfo.processInfo.processIdentifier)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent("\(n)-\(state ?? "year").sqlite")
         try? FileManager.default.removeItem(at: url)

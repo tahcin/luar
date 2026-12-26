@@ -4,17 +4,17 @@ import AppKit
 /// Usage and Activity over a window, off every screen, as the window server composes them, with the prototype's day in them
 /// (dev builds).
 ///
-///     MOCHI_LOOK=akari .build/debug/Luar --component-png year <file.png> --show usage|activity [--light] [--size 1440x900] [--back <picture of a window>]
+///     LUAR_LOOK=paper .build/debug/Luar --component-png year <file.png> --show usage|activity [--light] [--size 1440x900] [--back <picture of a window>]
 ///         [--accounts 1|2|4|7]
 ///         usage:    [--state fine|asof|updating|old|none|start|week|out|empty] [--look <minute>]
 ///         activity: [--state first|reading|building|failed] [--month 2026-10] [--day 2026-12-17] [--low projects|accounts] [--only <project or account>]
-///                   [--hover <day>|bar:<number>] [--real] (the index of MOCHI_ACTIVITY_DB)
+///                   [--hover <day>|bar:<number>] [--real] (the index of LUAR_ACTIVITY_DB)
 ///     … --component-png year <folder> --check     the words, the numbers, and the two pages in a window nobody sees
 @MainActor enum YearPreview {
     static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 14, minute: 55))!
 
     static func run(to path: String, _ args: [String]) {
-        guard Look.akari else { print("This shows the new look: run it with MOCHI_LOOK=akari."); exit(2) }
+        guard Look.paper else { print("This shows the new look: run it with LUAR_LOOK=paper."); exit(2) }
         func value(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         MOverlayPaint.forceDraw = false
         Calm.pretend = .full
@@ -355,7 +355,7 @@ import AppKit
 
         ActivityChecks.run(check)
 
-        if ProcessInfo.processInfo.environment["MOCHI_ACTIVITY_DB"] != nil {
+        if ProcessInfo.processInfo.environment["LUAR_ACTIVITY_DB"] != nil {
             let t = Date(), r = ActivityIndex.shared.history(filter: nil), ms = Date().timeIntervalSince(t) * 1000
             if case .counted(let h) = r { print(String(format: "index: %d days, %d months, read in %.0f ms", h.days.count, h.months.count, ms)) } else { print("index: \(r)") }
         }

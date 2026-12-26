@@ -121,7 +121,7 @@ enum LauncherFormat {
     static func relative(_ date: Date, now: Date = Date()) -> String {
         let s = Int(now.timeIntervalSince(date))
         // from yesterday on in the words of a project's own list: "2 days ago", "17 Dec"
-        if Look.akari, SessionDays.days(date, now) > 0 { return SessionDays.ago(date, now) }
+        if Look.paper, SessionDays.days(date, now) > 0 { return SessionDays.ago(date, now) }
         if s < 60 { return "now" }
         if s < 3600 { return "\(s / 60)m ago" }
         if s < 86400 { return "\(s / 3600)h ago" }

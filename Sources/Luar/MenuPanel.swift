@@ -71,8 +71,8 @@ final class MenuPanel: NSObject, NSWindowDelegate {
             let at = NSEvent.mouseLocation, when = e.timestamp
             Task { @MainActor in self?.elsewhere(at, when) }
         }
-        // Starting a session (the + button, the folder menu) or opening a tab brings up Mochi's own
-        // window; get out of its way. Mochi becomes active then, so windowDidResignKey won't hide us.
+        // Starting a session (the + button, the folder menu) or opening a tab brings up Luar's own
+        // window; get out of its way. Luar becomes active then, so windowDidResignKey won't hide us.
         keyWindowWatch = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil,
                                                                 queue: .main) { [weak self] note in
             MainActor.assumeIsolated {

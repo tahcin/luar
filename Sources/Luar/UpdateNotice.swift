@@ -24,7 +24,7 @@ enum PublicHome {
 
     /// In the browser chosen in Settings. A Mac without one that works says so.
     @MainActor static func open(_ url: URL) {
-        if let app = MochiSettings.linkOpenerAppPath, FileManager.default.fileExists(atPath: app) { OpenRouter.open(.web(url)); return }
+        if let app = LuarSettings.linkOpenerAppPath, FileManager.default.fileExists(atPath: app) { OpenRouter.open(.web(url)); return }
         if !NSWorkspace.shared.open(url) { Toasts.failed("Couldn’t open the browser", url.host.map { "The page is on \($0)" } ?? "") }
     }
 }
@@ -102,7 +102,7 @@ struct Release: Comparable {
 
     /// Found and still newer than this copy.
     static var found: (tag: String, version: Release)? {
-        guard MochiSettings.tellNewVersions, PublicHome.isKnown, let t = d.string(forKey: foundKey), let v = Release(t), let mine = Release.running, v > mine else { return nil }
+        guard LuarSettings.tellNewVersions, PublicHome.isKnown, let t = d.string(forKey: foundKey), let v = Release(t), let mine = Release.running, v > mine else { return nil }
         return (t, v)
     }
 
@@ -118,8 +118,8 @@ struct Release: Comparable {
 
     private static func turn() {
         countDay()
-        if mayAsk(days: d.stringArray(forKey: daysKey)?.count ?? 0, asked: d.bool(forKey: askedKey), on: MochiSettings.tellNewVersions) { ask(); return }
-        if MochiSettings.tellNewVersions, isDue(last: d.object(forKey: lastKey) as? Date, now: Date()) { look() } else { tell() }
+        if mayAsk(days: d.stringArray(forKey: daysKey)?.count ?? 0, asked: d.bool(forKey: askedKey), on: LuarSettings.tellNewVersions) { ask(); return }
+        if LuarSettings.tellNewVersions, isDue(last: d.object(forKey: lastKey) as? Date, now: Date()) { look() } else { tell() }
     }
 
     /// The first three days it was used on, by date; not needed any more once it has asked.
@@ -136,7 +136,7 @@ struct Release: Comparable {
         guard canSpeak else { return }
         d.set(true, forKey: askedKey)
         d.removeObject(forKey: daysKey)
-        Toasts.show(question { MochiSettings.tellNewVersions = true; look() })
+        Toasts.show(question { LuarSettings.tellNewVersions = true; look() })
     }
     static func question(_ yes: @escaping () -> Void) -> Toast {
         var t = Toast("Hear about new versions?", "\(AppName.shown) would ask GitHub once a day. Also in Settings.", lead: .icon("bell"))

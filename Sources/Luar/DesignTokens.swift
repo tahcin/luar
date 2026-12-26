@@ -8,10 +8,10 @@ import SwiftUI
 /// view's effective appearance by itself. Fonts are the system's own: SF Pro, SF Mono, and New York for
 /// the occasional large title (never Anthropic's fonts).
 ///
-/// Two looks (Look.swift). Every name picks its value once, when it is first used: `look(today's, Akari's)`. Akari's
-/// values, and the names only Akari has (desk, sheet, ink, needs, add, cut …), are in DesignTokensPaper.swift.
+/// Two looks (Look.swift). Every name picks its value once, when it is first used: `look(the old one's, paper's)`. Paper's
+/// values, and the names only paper has (desk, sheet, ink, needs, add, cut …), are in DesignTokensPaper.swift.
 enum DT {
-    static func look<T>(_ old: @autoclosure () -> T, _ akari: @autoclosure () -> T) -> T { Look.akari ? akari() : old() }
+    static func look<T>(_ old: @autoclosure () -> T, _ paper: @autoclosure () -> T) -> T { Look.paper ? paper() : old() }
 
     // MARK: Surfaces
 
@@ -56,14 +56,14 @@ enum DT {
 
     // MARK: Accent and status
 
-    /// Brand accent (clay), both themes. Akari: ink, because its accent (`needs`) only ever says "this wants you".
+    /// Brand accent (clay), both themes. On paper: ink, because its accent (`needs`) only ever says "this wants you".
     static let accent = look(NSColor(hex: 0xD97757), ink)
     /// Links and focus rings.
     static let link = look(NSColor(hex: 0x2C84DB), ink)
     static let focus = look(NSColor(hex: 0x2C84DB), ink)
     /// Waiting for you: the link blue.
     static let waiting = look(NSColor(hex: 0x2C84DB), needsDot)
-    // Akari tells states apart by shape (lanterns, signs), so working and done are ink; green and red stay in code
+    // Luar tells states apart by shape (lanterns, signs), so working and done are ink; green and red stay in code
     // (`add`, `cut`), and red elsewhere only on a button that destroys.
     /// Working: a warm amber that sits with clay.
     static let working = look(pair(0xE3A34B, 0xB86E0F), ink2)
@@ -95,7 +95,7 @@ enum DT {
     }
 
     /// The menu bar's account colours, so an account looks the same in both places.
-    /// The account's colour, as chosen on the Accounts page (Mochi-side preference).
+    /// The account's colour, as chosen on the Accounts page (Luar-side preference).
     static func color(for account: Account) -> NSColor {
         AccountPrefs.color(for: account)
     }
@@ -105,7 +105,7 @@ enum DT {
     /// SF Pro.
     /// SF Pro, scaled by Settings › General › interface text size.
     static func font(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
-        .systemFont(ofSize: (size * MochiSettings.uiTextSize.scale).rounded(), weight: weight)
+        .systemFont(ofSize: (size * LuarSettings.uiTextSize.scale).rounded(), weight: weight)
     }
 
     /// SF Mono.
@@ -114,9 +114,9 @@ enum DT {
     }
 
     /// New York, for the occasional large title only. Falls back to SF Pro.
-    /// Akari: Iowan Old Style, for every serif title, verdict and number (Bold), and for its own voice (Roman).
+    /// On paper: Iowan Old Style, for every serif title, verdict and number (Bold), and for its own voice (Roman).
     static func serif(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
-        if Look.akari { return iowan(size, bold: weight.rawValue >= NSFont.Weight.medium.rawValue) }
+        if Look.paper { return iowan(size, bold: weight.rawValue >= NSFont.Weight.medium.rawValue) }
         let base = NSFont.systemFont(ofSize: size, weight: weight)
         guard let d = base.fontDescriptor.withDesign(.serif) else { return base }
         return NSFont(descriptor: d, size: size) ?? base
@@ -139,7 +139,7 @@ enum DT {
     /// visible); bright black is text-500 so dim text reads like the app's muted text. Dark: soft,
     /// slightly warm hues on #262624, bright black is text-500 again.
     static func terminalTheme(dark: Bool) -> TerminalTheme {
-        if Look.akari { return paperTerminal(dark: dark) }
+        if Look.paper { return paperTerminal(dark: dark) }
         let hex: [UInt32] = dark
             ? [0x3A3936, 0xE5615C, 0x8DBF78, 0xE3A34B, 0x62A4E8, 0xC08AD6, 0x63BBBE, 0xC2C0B6,
                0x9C9A92, 0xF07E78, 0xA6D493, 0xF0C47C, 0x86BAF0, 0xD5A8E6, 0x88D2D4, 0xFAF9F5]
@@ -154,7 +154,7 @@ enum DT {
             ansi: hex.map { NSColor(hex: $0) })
     }
 
-    /// Akari: the sheet's exact colour, so the terminal and the paper around it are one surface. The colours are
+    /// On paper: the sheet's exact colour, so the terminal and the paper around it are one surface. The colours are
     /// today's, except those that fell under 4.5:1 on white paper (the light theme's bright ones). Two are not for
     /// text and stay below it: black on the dark sheet and bright white on the light one, which programs use as grounds.
     private static func paperTerminal(dark: Bool) -> TerminalTheme {
@@ -188,7 +188,7 @@ extension DT {
         static let s24: CGFloat = 24
         static let s32: CGFloat = 32
         static let s48: CGFloat = 48
-        /// Optical steps, inside parts only (Akari).
+        /// Optical steps, inside parts only (on paper).
         static let s2: CGFloat = 2
         static let s6: CGFloat = 6
         /// A hairline: borders and dividers only, never a gap.
@@ -199,13 +199,13 @@ extension DT {
     enum Radius {
         /// Keycaps, file-status letter badges, checkboxes: anything under 20 pt tall.
         static let small: CGFloat = look(4, tile)
-        /// Akari: key caps, checkboxes, icon buttons in rows.
+        /// On paper: key caps, checkboxes, icon buttons in rows.
         static let tile: CGFloat = 6
         /// Buttons, text and search fields, icon buttons, row and menu-row washes, segmented tracks.
         static let control: CGFloat = 8
         /// Cards, terminal panes, popovers, menus, sheets, toasts, banners.
         static let card: CGFloat = 12
-        /// Akari: sheets, the window's papers, the prompt box. Menus, toasts and questions are `card`.
+        /// On paper: sheets, the window's papers, the prompt box. Menus, toasts and questions are `card`.
         static let sheet: CGFloat = look(12, 16)
         /// Heatmap cells and chart bars.
         static let mark: CGFloat = 2
@@ -219,33 +219,33 @@ extension DT {
     /// Fixed component heights and sizes.
     enum Size {
         /// Sidebar rows, panel rows, menu rows: one height everywhere.
-        static var row: CGFloat { Look.akari ? step(26, 28, 30) : 32 }
+        static var row: CGFloat { Look.paper ? step(26, 28, 30) : 32 }
         /// A line on a page, and a row with two lines.
         static var rowTall: CGFloat { step(34, 36, 38) }
-        static var rowDouble: CGFloat { Look.akari ? step(44, 48, 52) : 48 }
+        static var rowDouble: CGFloat { Look.paper ? step(44, 48, 52) : 48 }
         /// Buttons and text fields.
-        static var control: CGFloat { Look.akari ? step(26, 28, 30) : 28 }
+        static var control: CGFloat { Look.paper ? step(26, 28, 30) : 28 }
         /// The arrow in front of something that folds.
         static let fold: CGFloat = 12
         /// A control inside a row, and a section label.
         static var controlInRow: CGFloat { step(22, 24, 26) }
-        /// Text fields: as high as buttons today, a step higher in Akari.
-        static var field: CGFloat { Look.akari ? step(30, 32, 34) : 28 }
+        /// Text fields: as high as buttons today, a step higher on paper.
+        static var field: CGFloat { Look.paper ? step(30, 32, 34) : 28 }
         /// Toolbar icon buttons (square).
-        static var iconButton: CGFloat { Look.akari ? step(26, 28, 30) : 28 }
+        static var iconButton: CGFloat { Look.paper ? step(26, 28, 30) : 28 }
         /// Icon buttons inside a row (square).
-        static var iconButtonInRow: CGFloat { Look.akari ? step(22, 24, 26) : 24 }
+        static var iconButtonInRow: CGFloat { Look.paper ? step(22, 24, 26) : 24 }
         static let chip: CGFloat = look(22, 20)
         static let counter: CGFloat = 16
         static let keyCap: CGFloat = 18
-        static var sectionHeader: CGFloat { Look.akari ? step(22, 24, 26) : 28 }
+        static var sectionHeader: CGFloat { Look.paper ? step(22, 24, 26) : 28 }
         static let paneHeader: CGFloat = 32
         static let headerBar: CGFloat = 52
         static let progress: CGFloat = 4
         static let toggleWidth: CGFloat = look(32, 34)
         static let toggleHeight: CGFloat = look(18, 20)
         static let checkbox: CGFloat = 16
-        /// The leading slot of a row (icon, dot or avatar sits centred in it). Akari's holds a 20 pt drawing or ring.
+        /// The leading slot of a row (icon, dot or avatar sits centred in it). Luar's holds a 20 pt drawing or ring.
         static let leadingSlot: CGFloat = look(16, 20)
         /// The leading slot of a menu row and a pane header.
         static let menuSlot: CGFloat = 16
@@ -273,7 +273,7 @@ extension DT {
         case body
         /// 15: card and sheet section titles.
         case headline
-        /// 22: page and sheet titles, big numbers. Akari: 28.
+        /// 22: page and sheet titles, big numbers. On paper: 28.
         case title
         /// SF Mono 12: code, paths in code context, diff lines.
         case mono
@@ -281,7 +281,7 @@ extension DT {
         case monoCaption
 
         var size: CGFloat {
-            if Look.akari { return akariSize }
+            if Look.paper { return paperSize }
             switch self {
             case .caption, .monoCaption: return 11
             case .footnote, .mono: return 12
@@ -291,8 +291,8 @@ extension DT {
             }
         }
         var isMono: Bool { self == .mono || self == .monoCaption }
-        /// Akari's sizes have their own value per interface size (`step`), so nothing scales them again.
-        private var akariSize: CGFloat {
+        /// Luar's sizes have their own value per interface size (`step`), so nothing scales them again.
+        private var paperSize: CGFloat {
             switch self {
             case .caption, .monoCaption: return step(11, 11, 12)
             case .footnote, .mono: return step(11, 12, 13)
@@ -305,8 +305,8 @@ extension DT {
 
     /// A type-scale font. Weights other than regular, medium and semibold are not part of the scale.
     static func font(_ style: TextStyle, _ weight: NSFont.Weight = .regular) -> NSFont {
-        if Look.akari { return style.isMono ? mono(style.size, weight) : .systemFont(ofSize: style.size, weight: weight) }
-        return style.isMono ? mono((style.size * MochiSettings.uiTextSize.scale).rounded(), weight) : font(style.size, weight)
+        if Look.paper { return style.isMono ? mono(style.size, weight) : .systemFont(ofSize: style.size, weight: weight) }
+        return style.isMono ? mono((style.size * LuarSettings.uiTextSize.scale).rounded(), weight) : font(style.size, weight)
     }
 
     /// The type-scale font with tabular (fixed-width) digits, for numbers that tick: ages, elapsed times,
@@ -328,8 +328,8 @@ extension DT {
 
     /// New York for page and sheet titles (the only serif use).
     static func titleSerif(_ weight: NSFont.Weight = .medium) -> NSFont {
-        if Look.akari { return verdict() }
-        return serif((TextStyle.title.size * MochiSettings.uiTextSize.scale).rounded(), weight)
+        if Look.paper { return verdict() }
+        return serif((TextStyle.title.size * LuarSettings.uiTextSize.scale).rounded(), weight)
     }
 
     /// SF Symbols: one point size and weight per context.
@@ -345,14 +345,14 @@ extension DT {
         /// Empty states.
         static let hero = NSImage.SymbolConfiguration(pointSize: 22, weight: .light)
 
-        /// Akari's icons are drawings on a 16 grid (ComponentsIcons.swift): their size where a screen asks with one of
+        /// Luar's icons are drawings on a 16 grid (ComponentsIcons.swift): their size where a screen asks with one of
         /// the configurations above.
         static func points(_ config: NSImage.SymbolConfiguration) -> CGFloat {
             config === inline ? 14 : config === hero ? 28 : 16
         }
 
         static func image(_ name: String, _ config: NSImage.SymbolConfiguration, label: String? = nil) -> NSImage? {
-            if Look.akari, let drawn = MIcon.template(name, size: points(config), label: label) { return drawn }
+            if Look.paper, let drawn = MIcon.template(name, size: points(config), label: label) { return drawn }
             return NSImage(systemSymbolName: name, accessibilityDescription: label)?.withSymbolConfiguration(config)
         }
     }
@@ -383,7 +383,7 @@ extension DT {
     static let accentWash = look(NSColor(hex: 0xD97757, alpha: 0.14), press)
     static let dangerWash = look(NSColor(name: nil) { isDark($0) ? NSColor(hex: 0xDD5353, alpha: 0.16) : NSColor(hex: 0xB53333, alpha: 0.10) }, cutSoft)
     /// Heatmap and chart intensity, level 0 (empty) to 4: clay over the theme's surface.
-    static let heat: [NSColor] = Look.akari ? (0..<5).map { i in NSColor(name: nil) { (isDark($0) ? PaperTable.dark : .light).heat[i] } } : [line] + [0.24, 0.45, 0.68, 0.95].map { a in
+    static let heat: [NSColor] = Look.paper ? (0..<5).map { i in NSColor(name: nil) { (isDark($0) ? PaperTable.dark : .light).heat[i] } } : [line] + [0.24, 0.45, 0.68, 0.95].map { a in
         NSColor(name: nil) { ap in
             let base = isDark(ap) ? NSColor(hex: 0x262624) : NSColor(hex: 0xFAF9F5)
             return base.blended(withFraction: a, of: NSColor(hex: 0xD97757)) ?? NSColor(hex: 0xD97757)
@@ -407,14 +407,14 @@ extension DT {
         /// On the primary (ink) button: the paper colour over the fill, so hover and press lighten it
         /// the way the old 90% / 80% fill did.
         case primaryHover, primaryPressed
-        /// Akari's quiet button has a ground of its own; these lie over it. `askHover`: ink over a red button.
+        /// Luar's quiet button has a ground of its own; these lie over it. `askHover`: ink over a red button.
         case quietHover, quietPressed, askHover
 
         /// text-000 for the neutral washes, the primary label colour on the primary button.
         var ink: NSColor { self == .primaryHover || self == .primaryPressed ? DT.primaryFg : DT.text }
 
         func opacity(dark: Bool) -> CGFloat {
-            if Look.akari { return akariOpacity(dark) }
+            if Look.paper { return paperOpacity(dark) }
             switch self {
             case .hover: return dark ? 0.04 : 0.035
             case .selected: return dark ? 0.075 : 0.065
@@ -428,7 +428,7 @@ extension DT {
 
         /// The prototype's grounds: hover, press, and a button's own press (ink at 14%). Over a ground that is
         /// already there, only what is missing.
-        private func akariOpacity(_ dark: Bool) -> CGFloat {
+        private func paperOpacity(_ dark: Bool) -> CGFloat {
             let loud = HighContrast.on
             let hover: CGFloat = loud ? 0.09 : dark ? 0.055 : 0.045, press: CGFloat = loud ? 0.16 : dark ? 0.10 : 0.08, deep: CGFloat = loud ? 0.24 : 0.14
             switch self {
@@ -451,7 +451,7 @@ extension DT {
         }
 
         var color: NSColor {
-            if Look.akari {
+            if Look.paper {
                 return NSColor(name: nil) { ap in
                     let dark = DT.isDark(ap), t = dark ? PaperTable.dark : .light
                     return (self == .primaryHover || self == .primaryPressed ? t.sheet : t.ink).withAlphaComponent(opacity(dark: dark))
@@ -485,8 +485,11 @@ extension DT {
         /// The sidebar folding and unfolding, with all that goes along: long enough to see the sheet travel over it, and with
         /// a softer start (`Travel.softly`). At 0.34 it had gone half its way after four pictures and read as a cut.
         static let fold: TimeInterval = 0.48
+        /// Words that go under the sheet's edge on the way: how long they are seen going, and evenly, not at once.
+        static let covered: TimeInterval = fold * 0.6
+        static let covering = CAMediaTimingFunction(name: .easeInEaseOut)
 
-        // Akari (docs/redesign/HANDOVER.md, "Motion as built"). Whatever changes its place or size does it on the one spring
+        // On paper (docs/redesign/HANDOVER.md, "Motion as built"). Whatever changes its place or size does it on the one spring
         // of ComponentsTravel.swift. Its times are until it stands; one sees it arrive at three quarters of that.
 
         /// A sheet out of its control, and back into it, which is clearly quicker: what one is done with shouldn't be waited
@@ -530,6 +533,9 @@ extension DT {
         static let release: TimeInterval = 0.18
         /// How far a pressed button and icon button shrink.
         static let pressScale: CGFloat = 0.97
+        /// The most a control gives under the finger, in points. By its scale alone a wide button gave 3.4 and went two of them
+        /// from one picture to the next.
+        static let pressMost: CGFloat = 2.5
         static let pressScaleIcon: CGFloat = 0.94
         /// The tooltip going to the next button.
         static let tip: TimeInterval = 0.2
@@ -588,13 +594,13 @@ extension DT {
 
     /// A type-scale font for SwiftUI.
     static func swiftFont(_ style: TextStyle, _ weight: Font.Weight = .regular) -> Font {
-        let size = Look.akari ? style.size : (style.size * MochiSettings.uiTextSize.scale).rounded()
+        let size = Look.paper ? style.size : (style.size * LuarSettings.uiTextSize.scale).rounded()
         return style.isMono ? .system(size: size, weight: weight, design: .monospaced) : .system(size: size, weight: weight)
     }
 
     /// New York at the title size, for SwiftUI.
     static func swiftTitle(_ weight: Font.Weight = .medium) -> Font {
-        if Look.akari { return Font(verdict() as CTFont) }
-        return .system(size: (TextStyle.title.size * MochiSettings.uiTextSize.scale).rounded(), weight: weight, design: .serif)
+        if Look.paper { return Font(verdict() as CTFont) }
+        return .system(size: (TextStyle.title.size * LuarSettings.uiTextSize.scale).rounded(), weight: weight, design: .serif)
     }
 }

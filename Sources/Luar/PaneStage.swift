@@ -205,7 +205,7 @@ extension TerminalStage {
     func glide(from old: [UUID: NSRect], over duration: TimeInterval) {
         guard MMotion.canAnimate(self), !MMotion.reduceMotion else { return }
         glides += 1
-        let key = "akari.pane\(glides)", now = paneFrames()
+        let key = "luar.pane\(glides)", now = paneFrames()
         for p in panes {
             guard let id = p.tabID, let to = now[id], let l = p.view.layer else { continue }
             guard let from = old[id] else { MMotion.appear(p.view, duration: duration); continue }
@@ -223,7 +223,7 @@ extension TerminalStage {
             // The terminal keeps its grid and its width until the end: what gets narrower is covered by the edge that moves,
             // never cut in the middle of a word by the width it will have.
             p.shownCore?.view.clipsToBounds = dw <= 0.5 && dh <= 0.5
-            p.chrome.glide(dw, dh, over: duration, key: key)
+            p.chrome.glide(dw, dh, dx: from.minX - to.minX, over: duration, key: key)
         }
         for d in paperDividers { MMotion.appear(d, duration: duration) }
         let run = glides

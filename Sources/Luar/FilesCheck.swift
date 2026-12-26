@@ -1,14 +1,14 @@
-#if DEBUG && !MOCHI_LEAN
+#if DEBUG && !LUAR_LEAN
 import AppKit
 
 /// The Files page used the way a person does, off screen, on the panel preview's own sample project:
 ///
-///     MOCHI_LOOK=akari MOCHI_FILES_CHECK=<folder for pictures> <debug binary> --component-png panel <out.png> --page files
+///     LUAR_LOOK=paper LUAR_FILES_CHECK=<folder for pictures> <debug binary> --component-png panel <out.png> --page files
 ///
 /// Clicks and keys are events sent to the preview's window. Not tried here, because it would open things on the screen:
 /// a double click (the editor), Space on a file (Quick Look), and the menu's rows.
 @MainActor enum FilesCheck {
-    static let folder = ProcessInfo.processInfo.environment["MOCHI_FILES_CHECK"]
+    static let folder = ProcessInfo.processInfo.environment["LUAR_FILES_CHECK"]
     private static var failed = 0, ran = false
 
     static func run(_ page: FilesPage) {

@@ -5,7 +5,7 @@ import AppKit
 /// cards of ⌘K, a question, a menu and a notice. Left, right, twice, a scroll, a press that wanders out or in. Nothing of it
 /// may close them; one click beside them does.
 ///
-///     MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --component-png overlays <folder> --clicks --debug-control
+///     LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --component-png overlays <folder> --clicks --debug-control
 ///
 /// What takes a click itself (a button, a field, a row) is left out: it would do what it is for.
 @MainActor enum OverlayClicks {
@@ -35,7 +35,7 @@ import AppKit
     }
 
     static func run(_ folder: String) -> Never {
-        guard Look.akari, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs MOCHI_LOOK=akari and --debug-control"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs LUAR_LOOK=paper and --debug-control"); exit(2) }
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         func wait(_ s: Double, _ done: () -> Bool = { false }) {
             let end = Date().addingTimeInterval(s)
@@ -45,16 +45,16 @@ import AppKit
         NSApplication.shared.appearance = NSAppearance(named: .aqua)
         MMotion.movesOffscreen = true
         MOverlayPaint.forceDraw = false
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-clicks-\(getpid())"), fm = FileManager.default
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-clicks-\(getpid())"), fm = FileManager.default
         try? fm.createDirectory(atPath: base + "/harbor", withIntermediateDirectories: true)
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow, let root = w.contentView else { print("no window"); exit(1) }
+        guard let w = wc.window as? LuarWindow, let root = w.contentView else { print("no window"); exit(1) }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1440, height: 900), display: false)
         wc.isOpen = true
         w.orderBack(nil)
-        wc.akari?.shown(true)
+        wc.desk?.shown(true)
         wc.sync()
         wait(0.4)
 
@@ -119,7 +119,7 @@ import AppKit
             wait(0.35)
         }
 
-        if CommandLine.arguments.contains("--ax") { wc.akari?.sample = SideSample.make(busy: false); held(w, wait) }
+        if CommandLine.arguments.contains("--ax") { wc.desk?.sample = SideSample.make(busy: false); held(w, wait) }
         for id in ["usage", "activity", "accounts"] { try_(id, MSheet.current) { wc.presentSheet(id) } }
         for t in SettingsTab.allCases { try_("settings, \(t.rawValue)", MSheet.current) { wc.showSettings(t) } }
         try_("new project", MSheet.current) { wc.showNewProject() }

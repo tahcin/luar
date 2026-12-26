@@ -369,7 +369,7 @@ import AppKit
     }
     /// The new session has its row in the sidebar a moment after it was started.
     private static func whenItsRowIsThere(_ then: @escaping (LanternView?) -> Void, tries: Int = 20) {
-        let lantern = MainWindowController.existing.flatMap { wc in wc.tabs.selectedID.flatMap { wc.akari?.sidebar.lantern(of: $0) } }
+        let lantern = MainWindowController.existing.flatMap { wc in wc.tabs.selectedID.flatMap { wc.desk?.sidebar.lantern(of: $0) } }
         guard lantern == nil, tries > 0 else { then(lantern); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { MainActor.assumeIsolated { whenItsRowIsThere(then, tries: tries - 1) } }
     }

@@ -1,5 +1,5 @@
 // Part of `--term-selftest guards` (a dev build only, like the rest of it).
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// Checks for interface behaviour that needs no session: what a second click does, how a panel slide turns round,
@@ -133,10 +133,10 @@ enum InterfaceChecks {
         func page(_ js: String) async -> String {
             await withCheckedContinuation { c in view.evaluate(js) { c.resume(returning: $0) } }
         }
-        let count = "[document.querySelectorAll('.mochi-img').length, document.querySelectorAll('img').length].join()"
+        let count = "[document.querySelectorAll('.luar-img').length, document.querySelectorAll('img').length].join()"
         let one = "https://badges.invalid/one.svg", two = "https://badges.invalid/two.svg"
         let text = "# ![Logo](\(one)) Title\n\n[![Build](\(two))](https://example.invalid)\n\n![Old](http://badges.invalid/old.png)\n"
-        let file = URL(fileURLWithPath: NSTemporaryDirectory() + "mochi-images-check.md")
+        let file = URL(fileURLWithPath: NSTemporaryDirectory() + "luar-images-check.md")
 
         view.show(markdown: text, file: file, keepScroll: false)
         check("images-page-renders", await rendered(1))
@@ -147,7 +147,7 @@ enum InterfaceChecks {
         check("images-after-click", await rendered(2) && MarkdownView.mayLoadWebImage(one) && MarkdownView.mayLoadWebImage(two) && !MarkdownView.canLoadWebImages)
 
         // Another document asks again, and an answer's click covers only what was there.
-        let answer = URL(fileURLWithPath: NSTemporaryDirectory() + "mochi-images-answer.md")
+        let answer = URL(fileURLWithPath: NSTemporaryDirectory() + "luar-images-answer.md")
         view.show(markdown: "![a](\(one))", file: answer, keepScroll: false, fromClaude: true)
         check("images-next-document-asks", await rendered(3) && !MarkdownView.mayLoadWebImage(one) && MarkdownView.canLoadWebImages)
         MarkdownView.loadWebImages()

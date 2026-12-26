@@ -209,7 +209,7 @@ private struct AccountTile: View {
             if expanded && !sessions.isEmpty {
                 VStack(spacing: 2) {
                     ForEach(sessions) { s in
-                        SessionRow(session: s, accent: account.palette.accent, mochiTab: store.mochiTab(for: s)) { tab in
+                        SessionRow(session: s, accent: account.palette.accent, tab: store.tab(for: s)) { tab in
                             store.closePopover()
                             MainWindowController.shared.present()
                             MainWindowController.shared.select(tab)
@@ -267,12 +267,12 @@ private struct Meter: View {
     }
 }
 
-/// A session in the account's list. One running in Mochi's own window is a link to its tab (spec 5.5);
+/// A session in the account's list. One running in Luar's own window is a link to its tab (spec 5.5);
 /// others reveal their folder on double-click.
 private struct SessionRow: View {
     let session: RunningSession
     let accent: Color
-    var mochiTab: UUID?
+    var tab: UUID?
     var open: (UUID) -> Void = { _ in }
     /// @State is a macro the Command Line Tools can't expand; a tiny observable object does the same.
     @StateObject private var hover = HoverState()
@@ -283,7 +283,7 @@ private struct SessionRow: View {
             Circle().fill(session.isBusy ? accent : Color.secondary.opacity(0.5)).frame(width: 6, height: 6)
             Text(session.name).font(sans(11, .medium)).lineLimit(1)
             Spacer(minLength: 6)
-            if mochiTab != nil && hovering {
+            if tab != nil && hovering {
                 Image(systemName: "chevron.right").font(sans(9, .bold)).foregroundStyle(.secondary)
             } else {
                 Text(Fmt.ago(session.startedAt).replacingOccurrences(of: " ago", with: ""))
@@ -291,10 +291,10 @@ private struct SessionRow: View {
             }
         }
         .padding(.horizontal, 10).frame(height: 24)
-        .background(Capsule().fill(.primary.opacity(mochiTab != nil && hovering ? 0.1 : 0.05)))
+        .background(Capsule().fill(.primary.opacity(tab != nil && hovering ? 0.1 : 0.05)))
         .contentShape(Capsule())
 
-        if let tab = mochiTab {
+        if let tab = tab {
             row
                 .onHover { if hover.on != $0 { hover.on = $0 } }
                 .onTapGesture { open(tab) }

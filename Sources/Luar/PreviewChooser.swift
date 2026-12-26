@@ -193,7 +193,7 @@ struct PreviewMemory: Equatable {
 }
 
 @MainActor enum PreviewMemories {
-    private static let key = "akari.preview.sessions", most = 100
+    private static let key = "luar.preview.sessions", most = 100
     private static var all = UserDefaults.standard.dictionary(forKey: key) as? [String: [String: Any]] ?? [:]
     private static var queued = false
 

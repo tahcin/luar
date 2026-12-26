@@ -1,5 +1,5 @@
 // Part of `--term-selftest guards`, and by itself as `--term-selftest commands` (a dev build only).
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// The one list of commands, the two menu bars, and what a test copy must never do to the real accounts. No window,
@@ -34,13 +34,13 @@ enum CommandChecks {
             let end = Date().addingTimeInterval(s)
             while !done(), Date() < end { try? await Task.sleep(nanoseconds: 30_000_000) }
         }
-        let base = TurnChanges.normalize(NSTemporaryDirectory() + "akari-live-\(getpid())"), fm = FileManager.default
+        let base = TurnChanges.normalize(NSTemporaryDirectory() + "luar-live-\(getpid())"), fm = FileManager.default
         defer { try? fm.removeItem(atPath: base) }
         for n in ["harbor", "orchard"] { try? fm.createDirectory(atPath: base + "/" + n, withIntermediateDirectories: true) }
         PtyHost.claudeCommandOverride = "stty raw -echo; cat -v"
         defer { PtyHost.claudeCommandOverride = nil }
         let wc = MainWindowController.shared
-        guard let w = wc.window as? MochiWindow else { return false }
+        guard let w = wc.window as? LuarWindow else { return false }
         w.snapshotMode = true
         w.setFrameAutosaveName("")
         w.setFrame(NSRect(x: -4000, y: -4000, width: 1500, height: 900), display: false)
@@ -48,8 +48,8 @@ enum CommandChecks {
         w.orderBack(nil)
         func why(_ id: Commands.ID) -> String? { Commands.why(id, Commands.facts(.init())) }
         /// About today's sidebar and panes: shells as rows, ⌘D that takes the next session, a closed tab that comes back as
-        /// a new one. In the new look `--component-png akari-side live` asks the same of the new ones.
-        func today(_ name: String, _ ok: @autoclosure () -> Bool, _ got: @autoclosure () -> [String: Any]) { if !Look.akari { check(name, ok(), got()) } }
+        /// a new one. In the new look `--component-png side live` asks the same of the new ones.
+        func today(_ name: String, _ ok: @autoclosure () -> Bool, _ got: @autoclosure () -> [String: Any]) { if !Look.paper { check(name, ok(), got()) } }
         check("live-nothing-open", why(.rename) == "No session is open" && why(.splitRight) != nil && why(.newShell) == nil && why(.close) == nil, [:])
 
         for n in ["harbor", "harbor", "orchard"] { Commands.run(.newShell, on: .init(project: base + "/" + n)); await wait(0.3) }
@@ -57,7 +57,7 @@ enum CommandChecks {
         check("live-new-shells", wc.tabs.tabs.count == 3 && Set(wc.tabs.tabs.map(\.launch.cwd)) == [base + "/harbor", base + "/orchard"], [:])
 
         // The menu, checked against the window, the way AppKit does before every ⌘ key.
-        let menu = MainMenu.akari()
+        let menu = MainMenu.fromCommands()
         for i in items(menu) where i.action == #selector(MainWindowController.runCommand(_:)) { i.target = wc }
         menu.items.forEach { $0.submenu?.update() }
         let silent = items(menu).filter { $0.target === wc && !$0.isEnabled && !$0.isHidden && ($0.toolTip ?? "").isEmpty && $0.identifier?.rawValue.hasSuffix(".twin") == false }.map(\.title)
@@ -218,8 +218,8 @@ enum CommandChecks {
         ("⇧⌘R", "renameSession:", .rename), ("⌘D", "splitRight:", .splitRight), ("⇧⌘D", "splitDown:", .splitDown), ("⌥⌘W", "closeFocusedPane:", .closePane),
         ("⌘W", "closeTab:", .close), ("⇧⌘W", "performClose:", .closeWindow), ("⌥⌘K", "clearTerminal:", .clear), ("⌘F", "findInTerminal:", .find),
         ("⌘G", "findNext:", .findNext), ("⇧⌘G", "findPrevious:", .findPrevious), ("⌃⌘S", "toggleSidebarPane:", .sidebar), ("⌥⌘I", "toggleInspectorPane:", .panel),
-        ("⌥⌘1", "showPanelPage:", .pageOverview), ("⌥⌘2", "showPanelPage:", Look.akari ? .pageChanges : .pagePreview), ("⌥⌘3", "showPanelPage:", .pageFiles),
-        ("⌥⌘4", "showPanelPage:", Look.akari ? .pagePreview : .pageChanges), ("⌥⌘5", "showPanelPage:", .pageTasks), ("⌥⌘6", "showPanelPage:", .pagePullRequest),
+        ("⌥⌘1", "showPanelPage:", .pageOverview), ("⌥⌘2", "showPanelPage:", Look.paper ? .pageChanges : .pagePreview), ("⌥⌘3", "showPanelPage:", .pageFiles),
+        ("⌥⌘4", "showPanelPage:", Look.paper ? .pagePreview : .pageChanges), ("⌥⌘5", "showPanelPage:", .pageTasks), ("⌥⌘6", "showPanelPage:", .pagePullRequest),
         ("⌃⌘←", "focusSidebar:", .focusSidebar), ("⌃⌘→", "focusSidePanel:", .focusPanel), ("⌃⌘↓", "focusTerminal:", .focusTerminal),
         ("⌃⌘G", "toggleGrouping:", .sidebarStyle), ("⌃⌘=", "equalizePanes:", .equalize), ("⌘+", "biggerText:", .bigger), ("⌘=", "biggerText:", .bigger),
         ("⌘-", "smallerText:", .smaller), ("⌘0", "actualSizeText:", .actualSize), ("⌃⌘F", "toggleFullScreen:", .fullScreen),
@@ -245,7 +245,7 @@ enum CommandChecks {
     }
 
     private static func newMenu(_ check: Check) {
-        let m = MainMenu.akari(), all = items(m), keyed = all.filter { !$0.keyEquivalent.isEmpty }
+        let m = MainMenu.fromCommands(), all = items(m), keyed = all.filter { !$0.keyEquivalent.isEmpty }
         check("menu-new-titles", m.items.map(\.title) == [AppName.shown, "Edit", "Session", "View", "Go", "Window", "Help"], ["got": m.items.map(\.title)])
         check("menu-new-help-search", NSApp.helpMenu === m.items.last?.submenu && NSApp.windowsMenu?.title == "Window", [:])
         var wrong: [String] = []
@@ -346,7 +346,7 @@ enum CommandChecks {
         add("one account") { $0.accounts = [($0.session!.account!, nil)] }
         add("no room anywhere") { $0.accounts[1].why = "Out of usage until 7:40 pm" }
         add("test copy") { $0.installed = false }
-        let m = MainMenu.akari()
+        let m = MainMenu.fromCommands()
         var silent: [String] = [], long: [String] = []
         for (name, f) in states {
             for c in Commands.all {
@@ -451,7 +451,7 @@ enum CommandChecks {
 
     private static func makeHome() -> (home: String, was: String) {
         let fm = FileManager.default, was = RealData.home
-        let home = TurnChanges.normalize(NSTemporaryDirectory() + "akari-guard-\(getpid())-\(UInt32.random(in: 0 ... .max))")
+        let home = TurnChanges.normalize(NSTemporaryDirectory() + "luar-guard-\(getpid())-\(UInt32.random(in: 0 ... .max))")
         for d in ["/.claude/skills/mine", "/.claude-accounts/work", "/dotfiles", "/Code/harbor", "/.config"] {
             try? fm.createDirectory(atPath: home + d, withIntermediateDirectories: true)
         }
@@ -561,7 +561,7 @@ enum CommandChecks {
             _ = Git.run(who + ["commit", "-q", "--allow-empty", "-m", "first"], in: repo)
             _ = Git.run(["worktree", "add", "-q", "-b", "theirs", theirs], in: repo)
             _ = Git.run(["worktree", "add", "-q", "-b", "ours", ours], in: repo)
-            func info(_ path: String, _ branch: String) -> WorktreeInfo { WorktreeInfo(path: path, repo: repo, branch: branch, base: nil, created: nil, mochi: true) }
+            func info(_ path: String, _ branch: String) -> WorktreeInfo { WorktreeInfo(path: path, repo: repo, branch: branch, base: nil, created: nil, ours: true) }
             @MainActor func remove(_ i: WorktreeInfo) async -> String? {
                 let was = TurnChanges.trash
                 TurnChanges.trash = { try FileManager.default.moveItem(atPath: $0, toPath: home + "/trash-\(UUID().uuidString)"); return nil }
@@ -572,7 +572,7 @@ enum CommandChecks {
             check("worktree-of-others-refused", no == RealData.Act.removeWorktree.why && there(theirs) && Git.run(["show-ref", "-q", "refs/heads/theirs"], in: repo).ok, [:])
             GitWorktree.register(info(ours, "ours"))
             // The entry has to be this very one.
-            let bent = await remove(WorktreeInfo(path: ours, repo: repo, branch: "main", base: nil, created: nil, mochi: true))
+            let bent = await remove(WorktreeInfo(path: ours, repo: repo, branch: "main", base: nil, created: nil, ours: true))
             check("worktree-other-branch-refused", bent == RealData.Act.removeWorktree.why && there(ours), [:])
             let yes = await remove(info(ours, "ours"))
             check("worktree-of-its-own-removed", yes == nil && !there(ours) && !Git.run(["show-ref", "-q", "refs/heads/ours"], in: repo).ok, ["said": yes ?? "removed"])
@@ -618,11 +618,11 @@ enum CommandChecks {
         check("what-is-off-says-why", silent.isEmpty, ["give a reason": silent])
     }
     // Checks and pictures work in folders of their own.
-    private static let checks: Set<String> = ["CommandChecks.swift", "TurnSelfTest.swift", "LauncherTests.swift", "TerminalSelfTest.swift", "AkariWindowChecks.swift"]
+    private static let checks: Set<String> = ["CommandChecks.swift", "TurnSelfTest.swift", "LauncherTests.swift", "TerminalSelfTest.swift", "WindowChecks.swift"]
     private static func isCheck(_ n: String, _ text: String) -> Bool {
         // A file that is left out of the shipped app as a whole says so in its first lines.
         let first = text.split(separator: "\n", omittingEmptySubsequences: true).prefix { $0.hasPrefix("//") || $0.hasPrefix("import ") || $0.hasPrefix("#if") }
-        return checks.contains(n) || first.contains("#if DEBUG") || first.contains("#if !MOCHI_LEAN")
+        return checks.contains(n) || first.contains("#if DEBUG") || first.contains("#if !LUAR_LEAN")
     }
 
     /// New code that throws things away has to come through here: the calls that can are only in files known to ask first.
@@ -638,13 +638,13 @@ enum CommandChecks {
             ("removeItem(", ["AccountPrefs.swift": "its check's own folder", "Accounts.swift": "the app's own index", "ImageInput.swift": "pictures it wrote itself", "NewProject.swift": "its check's own folder", "SupportFolder.swift": "the app's own folder",
                              "Bench.swift": "its own output", "BenchFootprint.swift": "its own output",
                              "PanelWideChecks.swift": "its made-up project", "StatusLine.swift": "its own small files", "OnboardingWorld.swift": "its made-up home", "UsageLook.swift": "its own output",
-                             "SelfPlacement.swift": "its own unfinished copy of the app", "MoveFromMochiFiles.swift": "its own unfinished copy (\".moving\"), never anything of Mochi's",
+                             "SelfPlacement.swift": "its own unfinished copy of the app",
                              "TurnChanges.swift": "its own copies, after a week", "TurnSnapshots.swift": "its own copies"]),
             (".moveItem(", ["Accounts.swift": "the app's own index", "TurnChanges.swift": "Put back"]),
             ("rmdir(", ["TurnChanges.swift": "Undo turn: folders the turn made, and only empty ones"]),
             ("unlink(", ["DebugControl.swift": "its own socket", "GitShip.swift": "a check's socket", "GitHunks.swift": "its copy of the index, and a check's socket", "PtydClient.swift": "its own socket", "TabRestore.swift": "its own list",
                          "ChangesMerge.swift": "a file in the way of an abort, copied first and named in the question", "StatusLine.swift": "its own small files, once they are old",
-                         "EarlierIndex.swift": "its own list, half written", "MoveFromMochiFiles.swift": "its own files, half written, and its own mark", "TurnChanges.swift": "a link replaced by its copy", "TurnSnapshots.swift": "its own copies"]),
+                         "EarlierIndex.swift": "its own list, half written", "TurnChanges.swift": "a link replaced by its copy", "TurnSnapshots.swift": "its own copies"]),
             (".recycle(", [:]),
             ("Git.discard(", ["ChangesKeeping.swift": "asked, unchanged since, copied first", "ChangesWork.swift": "a deleted file back, where nothing stands", "ChangesMerge.swift": "before an abort, copied first", "GitDiff.swift": "today's Diff page: a deleted file back"]),
             (".discard)", ["ChangesKeeping.swift": "a part, asked, copied first", "GitDiff.swift": "opens the question"]),

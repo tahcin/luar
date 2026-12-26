@@ -14,7 +14,7 @@ extension MainWindowController {
             : Account(index: 2, name: "claude", dir: Paths.accountsDir.appendingPathComponent("claude"), isPrimary: false)
         let repo = FileManager.default.currentDirectoryPath
         for (i, sample) in DemoOutput.samples.enumerated() {
-            let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("mochi-demo-\(i).txt")
+            let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("luar-demo-\(i).txt")
             try? sample.write(to: file, atomically: true, encoding: .utf8)
             let tab = tabs.open(Launch(kind: .shell, cwd: repo, configDir: nil), account: i == 0 ? second : primary, theme: theme)
             tab.poseAsClaude = true
@@ -26,7 +26,7 @@ extension MainWindowController {
     /// The demo's titles and states, set last so nothing the shells report overrides them.
     func poseDemo() {
         guard tabs.tabs.count >= 2 else { return }
-        tabs.tabs[0].title = "Mochi terminal window"
+        tabs.tabs[0].title = "Luar terminal window"
         tabs.tabs[0].claudeState = .working
         tabs.tabs[1].title = "Garden opening video"
         tabs.tabs[1].attention = true
@@ -45,18 +45,18 @@ extension MainWindowController {
         DT.registerFonts()
 
         let wc = MainWindowController.shared
-        guard let window = wc.window as? MochiWindow else { exit(1) }
+        guard let window = wc.window as? LuarWindow else { exit(1) }
         window.snapshotMode = true
         window.setFrameAutosaveName("")
         // --split (R8): the two demo tabs side by side, side panel hidden, wide enough for 80 columns each.
         let split = demo && CommandLine.arguments.contains("--split")
         window.setFrame(NSRect(x: -4000, y: -4000, width: split ? 1680 : 1280, height: split ? 940 : 800), display: false)
         // The new look: `--size 1440x900`, `--sample normal|busy` (the prototype's sidebar), `--inbox`, `--folded`.
-        if let akari = wc.akari {
-            window.setFrame(NSRect(origin: NSPoint(x: -4000, y: -4000), size: AkariSidePreview.size(NSSize(width: 1440, height: 900))), display: false)
-            if let s = AkariSidePreview.value("--sample") { akari.sample = SideSample.make(busy: s == "busy") }
-            if CommandLine.arguments.contains("--inbox") { akari.sidebar.setStyle(.inbox, animated: false) }
-            if CommandLine.arguments.contains("--folded") { akari.fold(true) }
+        if let desk = wc.desk {
+            window.setFrame(NSRect(origin: NSPoint(x: -4000, y: -4000), size: SidePreview.size(NSSize(width: 1440, height: 900))), display: false)
+            if let s = SidePreview.value("--sample") { desk.sample = SideSample.make(busy: s == "busy") }
+            if CommandLine.arguments.contains("--inbox") { desk.sidebar.setStyle(.inbox, animated: false) }
+            if CommandLine.arguments.contains("--folded") { desk.fold(true) }
         }
         if demo { wc.loadDemo() }
         // The new pane (second demo tab) is focused, as after ⌘D. Set up before the window shows: a
@@ -86,7 +86,7 @@ extension MainWindowController {
                 FileHandle.standardError.write(String(format: "panel click %@ %.1f ms\n", String(id), (CACurrentMediaTime() - t0) * 1000).data(using: .utf8)!)
             }
         }
-        if args.contains("--sidebar-collapsed") { if let a = wc.akari { a.fold(true) } else { wc.sidebarItem.isCollapsed = true } }
+        if args.contains("--sidebar-collapsed") { if let a = wc.desk { a.fold(true) } else { wc.sidebarItem.isCollapsed = true } }
         wc.isOpen = true
         window.orderFrontRegardless()
         wc.sync()

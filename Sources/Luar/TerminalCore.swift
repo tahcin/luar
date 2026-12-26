@@ -1,6 +1,6 @@
 import AppKit
 
-/// The seam between Mochi and whatever terminal library draws a session (spec section 3: SwiftTerm
+/// The seam between Luar and whatever terminal library draws a session (spec section 3: SwiftTerm
 /// now, libghostty-vt possibly later). Everything outside SwiftTermCore.swift talks to this only.
 ///
 /// Performance contract (spec 6a): a core keeps parsing its pty while detached, but draws nothing.
@@ -200,10 +200,10 @@ struct Launch: Equatable {
     var configDir: String?
     var cols = 120
     var rows = 36
-    /// Mochi's tab id, exported as MOCHI_SESSION_ID: the chrome-browser skill names its browser session
-    /// after it, so two Mochi sessions never drive the same Chrome tab.
+    /// The id of its tab, exported as LUAR_SESSION_ID: a tool that needs something of its own for each session, a browser
+    /// tab for instance, can go by it.
     var sessionId: String? = nil
-    /// The session's id in mochi-ptyd when it isn't the tab's: a tab started over in place gets a new one each
+    /// The session's id in luar-ptyd when it isn't the tab's: a tab started over in place gets a new one each
     /// time, so nothing still on its way for the old session can reach the new one.
     var helperId: String? = nil
 }

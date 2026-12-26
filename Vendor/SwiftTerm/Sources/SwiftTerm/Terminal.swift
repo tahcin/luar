@@ -1345,7 +1345,7 @@ open class Terminal {
         }
     }
 
-    /// Mochi patch (kitty-placeholder-resize): direct Kitty placements are anchored to an
+    /// Luar patch (kitty-placeholder-resize): direct Kitty placements are anchored to an
     /// absolute line index, which reflow and trimming change. Follow each root placement's
     /// line through the resize; a placement whose line is gone is removed.
     func resizeKeepingKittyAnchors(_ target: Buffer, isAlternate: Bool, _ body: () -> Void) {
@@ -4410,7 +4410,7 @@ open class Terminal {
             updateRange (0)
         case 2:
             eraseEntireDisplay ()
-            // Mochi patch (kitty-placeholder-resize): as Ghostty and kitty do, only the
+            // Luar patch (kitty-placeholder-resize): as Ghostty and kitty do, only the
             // placements on the screen go, then images left with no placement. Virtual
             // placements stay: Claude Code clears and redraws its placeholder rows on every
             // resize and never sends the picture again, so removing them (and the other

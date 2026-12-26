@@ -19,7 +19,7 @@ extension MainPage {
     func apply(filter: ActivityFilter) {}
 }
 
-/// Akari: a page that draws its sheet's own top, title and close button included (`MSheet.closeButton()`), and says how
+/// On paper: a page that draws its sheet's own top, title and close button included (`MSheet.closeButton()`), and says how
 /// large the sheet is. It changes its width with `MSheet.current?.resize(width:)`, its height by answering differently
 /// and `resize()`.
 @MainActor
@@ -68,7 +68,7 @@ final class SheetStep {
 struct MainPageEnvironment {
     var store: Store
     var sessions: SessionStore?
-    /// Opens a Mochi tab (add-account flow, resume a session from Activity, …).
+    /// Opens a Luar tab (add-account flow, resume a session from Activity, …).
     var openTab: ((Launch, Account?) -> Void)?
     /// Switches the window to another page, e.g. Accounts → Activity filtered to one account.
     var showPage: ((String, _ filter: ActivityFilter?) -> Void)?

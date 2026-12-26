@@ -4,13 +4,13 @@ import AppKit
 /// Everything that opens a menu, pressed the way people press, and
 /// looked at after it has closed ("why does it stay highlighted?").
 ///
-///     MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> CFFIXED_USER_HOME=<scratch> Luar --film drop-\* --debug-control --to <folder>
+///     LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> CFFIXED_USER_HOME=<scratch> Luar --film drop-\* --debug-control --to <folder>
 ///
 /// `drop-press-*` count the presses after which no menu stands. `drop-lights` compares every light in the window with how it
-/// was before the menu opened. `MOCHI_DROP_ALL=1`: every control in every way (half an hour); without it the kinds that differ
-/// get everything and the others the ways that matter most. `MOCHI_DROP_SAY=1` names each press without a menu.
+/// was before the menu opened. `LUAR_DROP_ALL=1`: every control in every way (half an hour); without it the kinds that differ
+/// get everything and the others the ways that matter most. `LUAR_DROP_SAY=1` names each press without a menu.
 @MainActor enum DropFilms {
-    static let everything = ProcessInfo.processInfo.environment["MOCHI_DROP_ALL"] == "1"
+    static let everything = ProcessInfo.processInfo.environment["LUAR_DROP_ALL"] == "1"
     static let all: [Film.Scene] = [home, app, spots, lights, samples, moves, draws]
 
     // MARK: What opens a menu
@@ -75,7 +75,7 @@ import AppKit
                 guard let v = c.find() else { return f.fault("\(c.name), \(way): not there") }
                 body(v)
                 f.wait(0.03)
-                if !isOpen, ProcessInfo.processInfo.environment["MOCHI_DROP_SAY"] != nil { print("    no menu: \(c.name), \(way)") }
+                if !isOpen, ProcessInfo.processInfo.environment["LUAR_DROP_SAY"] != nil { print("    no menu: \(c.name), \(way)") }
                 note(way, isOpen)
                 shut()
             }
@@ -139,13 +139,13 @@ import AppKit
     }
 
     private static let spots = Film.Scene("drop-spots", "Every spot of every control answers a click", stage: .app) { f in
-        guard let _ = HoverFilms.openFiles(f) as (FilesPage, FilesOutline, MSearchField)?, let akari = f.wc.akari else { return f.fault("no app") }
+        guard let _ = HoverFilms.openFiles(f) as (FilesPage, FilesOutline, MSearchField)?, let desk = f.wc.desk else { return f.fault("no app") }
         @MainActor func see(_ what: String, _ v: NSView?) { f.wait(0.1); guard let v else { return f.fault("\(what): not there") }; for d in dead(in: v, f) { f.fault("\(what): \(d)") } }
         see("the window", f.window.contentView)
         for id in ["details", "tasks", "diff", "pr"] { f.wc.openPanelPage(id); f.wait(0.8); see("the panel, \(id)", f.wc.pane.sidePanel.view) }
         if let p = preview(f) { see("Preview", p.view) }
-        akari.show(.project(WindowFilms.harbor)); f.wait(0.8); see("a project’s page", akari.page?.view)
-        akari.show(.home(project: nil)); f.wait(0.8); see("Home", akari.page?.view)
+        desk.show(.project(WindowFilms.harbor)); f.wait(0.8); see("a project’s page", desk.page?.view)
+        desk.show(.home(project: nil)); f.wait(0.8); see("Home", desk.page?.view)
         for t in SettingsTab.allCases { f.wc.showSettings(t); f.wait(0.5); see("Settings, \(t.rawValue)", MSheet.current?.content) }
         f.wc.dismissSheet(); f.wait(0.4)
         for id in ["usage", "activity", "accounts"] { f.wc.presentSheet(id); f.wait(0.6); see(id, MSheet.current?.content); f.wc.dismissSheet(); f.wait(0.4) }
@@ -167,12 +167,12 @@ import AppKit
     }
 
     private static let app = Film.Scene("drop-press-app", "Settings, the sidebar, the session, Preview and a project's page: every dropdown pressed in every way", stage: .app) { f in
-        guard let (_, _, _) = HoverFilms.openFiles(f) as (FilesPage, FilesOutline, MSearchField)?, let akari = f.wc.akari else { return f.fault("no app") }
+        guard let (_, _, _) = HoverFilms.openFiles(f) as (FilesPage, FilesOutline, MSearchField)?, let desk = f.wc.desk else { return f.fault("no app") }
         let c = Count(f)
         var names: [String] = []
         @MainActor func go(_ all: [Control]) { for x in all { names.append(x.name); c.press(x, whole: names.count % 4 == 1) } }
         // the sidebar's ⋯ are there only for the pointer
-        for r in akari.sidebar.list.rows.values where !r.isHidden {
+        for r in desk.sidebar.list.rows.values where !r.isHidden {
             f.point(at: r); f.wait(0.15)
             go(controls(r).prefix(1).map { x in (x.name, { f.point(at: r); f.wait(0.05); return x.find() }, nil) })
         }
@@ -180,8 +180,8 @@ import AppKit
         let head = controls(f.wc.stage)
         go(head)
         if let page = preview(f) { go(controls(page.view, anew: { page.refreshForChecks() })) }
-        akari.show(.project(WindowFilms.harbor)); f.wait(0.8)
-        if let v = akari.page?.view { go(controls(v)) }
+        desk.show(.project(WindowFilms.harbor)); f.wait(0.8)
+        if let v = desk.page?.view { go(controls(v)) }
         for t in SettingsTab.allCases {
             f.wc.showSettings(t); f.wait(0.5)
             if let s = MSheet.current { go(Array(controls(s.content).prefix(3))) }
@@ -427,8 +427,8 @@ import AppKit
     }
 
     private static let lights = Film.Scene("drop-lights", "After it has closed nothing stays lit: every control, every way of closing", stage: .app) { f in
-        guard let (page, tree, _) = HoverFilms.openFiles(f) as (FilesPage, FilesOutline, MSearchField)?, let akari = f.wc.akari else { return f.fault("no app") }
-        let sidebar = akari.sidebar, c = Closing(f, [("the terminal", f.wc.stage), ("the sidebar", sidebar), ("the panel", f.wc.pane.sidePanel.view)])
+        guard let (page, tree, _) = HoverFilms.openFiles(f) as (FilesPage, FilesOutline, MSearchField)?, let desk = f.wc.desk else { return f.fault("no app") }
+        let sidebar = desk.sidebar, c = Closing(f, [("the terminal", f.wc.stage), ("the sidebar", sidebar), ("the panel", f.wc.pane.sidePanel.view)])
         let click: @MainActor (MInteractiveView) -> Void = { v in f.click(v); f.wait(0.03) }
         // Files: its rows and its name (all of them in sight)
         tree.collapseItem(nil, collapseChildren: true); f.wait(0.4)
@@ -473,8 +473,8 @@ import AppKit
             if let b = dropdowns(in: h).first { c.go(("Sidebar, a heading’s ⋯", { b }, { v in c.point(at: v, in: h); f.click(v); f.wait(0.03) }), in: h, whole: false) }
         }
         for v in dropdowns(in: f.wc.stage) { c.go(("Session, \(name(v))", { [weak v] in v }, click), whole: false) }
-        akari.show(.project(WindowFilms.harbor)); f.wait(0.8)
-        if let v = akari.page?.view {
+        desk.show(.project(WindowFilms.harbor)); f.wait(0.8)
+        if let v = desk.page?.view {
             for b in dropdowns(in: v) { c.go(("Project, \(name(b))", { [weak b] in b }, click), whole: false) }
             var rows: [MRow] = []; HoverWalk.all(MRow.self, in: v, &rows)
             for r in rows.prefix(2) { c.right(r); f.wait(0.2); let has = MPopover.current != nil; MPopover.current?.dismiss(); f.wait(0.3); if has { c.go(("Project, right click on \(r.title.prefix(16))", { [weak r] in r }, { c.right($0) })) } }

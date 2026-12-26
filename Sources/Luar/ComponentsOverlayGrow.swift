@@ -59,7 +59,7 @@ import AppKit
     }
     /// It gives a little as the paper lands in it, `after` seconds from now, and is itself again.
     func lands(after: TimeInterval) {
-        guard let control, control.window != nil, MMotion.canAnimate(control), !MMotion.reduceMotion, let l = control.layer, l.animation(forKey: "mochi.press") == nil, control.bounds.width < 80 else { return }
+        guard let control, control.window != nil, MMotion.canAnimate(control), !MMotion.reduceMotion, let l = control.layer, l.animation(forKey: "luar.press") == nil, control.bounds.width < 80 else { return }
         let c = CGPoint(x: l.bounds.midX, y: l.bounds.midY), time = DT.Motion.lands, n = 24
         l.play("transform", (0...n).map { i in
             let t = Double(i) / Double(n)

@@ -2,31 +2,31 @@ import Foundation
 import os
 import PtydProto
 
-/// M6 (spec 7.1, docs/M6-design.md): Mochi's side of mochi-ptyd, the helper that owns the terminals so
-/// they outlive Mochi. Finding and starting the helper, one-shot requests (list, kill, probe), and the
-/// connection Mochi keeps open while it runs. Blocking calls; never on the main thread except the short,
+/// M6 (spec 7.1, docs/M6-design.md): Luar's side of luar-ptyd, the helper that owns the terminals so
+/// they outlive Luar. Finding and starting the helper, one-shot requests (list, kill, probe), and the
+/// connection Luar keeps open while it runs. Blocking calls; never on the main thread except the short,
 /// non-launching ones at launch (a connect to a local socket, timeout 250 ms).
 enum Ptyd {
-    /// New sessions start in the helper. MOCHI_PTYD=0/1 overrides the setting (tests, bench A/B).
+    /// New sessions start in the helper. LUAR_PTYD=0/1 overrides the setting (tests, bench A/B).
     static var enabled: Bool {
         guard available else { return false }
-        if let v = ProcessInfo.processInfo.environment["MOCHI_PTYD"] { return v == "1" }
-        return MochiSettings.keepSessionsRunning
+        if let v = ProcessInfo.processInfo.environment["LUAR_PTYD"] { return v == "1" }
+        return LuarSettings.keepSessionsRunning
     }
 
     /// There is a helper binary, and its socket is this process's own: the app, or a test instance with its
     /// own support folder. A plain `swift build` binary (a self-test, a dev run) would otherwise share the
-    /// person's support folder, and attaching there would take the person's sessions away from their Mochi.
+    /// person's support folder, and attaching there would take the person's sessions away from their Luar.
     static let available: Bool = {
         guard executable != nil else { return false }
         let env = ProcessInfo.processInfo.environment
-        if env["MOCHI_PTYD_SOCK"] != nil || env["MOCHI_SUPPORT_DIR"] != nil { return true }
+        if env["LUAR_PTYD_SOCK"] != nil || env["LUAR_SUPPORT_DIR"] != nil { return true }
         return Bundle.main.bundleIdentifier != nil || CommandLine.arguments.contains("--debug-control")
     }()
 
-    /// `<support>/ptyd.sock`, or MOCHI_PTYD_SOCK. Test instances have their own support folder, so their
+    /// `<support>/ptyd.sock`, or LUAR_PTYD_SOCK. Test instances have their own support folder, so their
     /// helper is never the person's.
-    static let baseSocketPath: String = ProcessInfo.processInfo.environment["MOCHI_PTYD_SOCK"]
+    static let baseSocketPath: String = ProcessInfo.processInfo.environment["LUAR_PTYD_SOCK"]
         ?? Paths.support.appendingPathComponent(PtydProto.socketName).path
 
     // MARK: Login sessions (docs/M6-design.md "Logout and login")
@@ -38,19 +38,17 @@ enum Ptyd {
         var socket: String
         var pid: pid_t
         /// Its login session, and whether that is known to be an earlier one. (If macOS can't say which session
-        /// Mochi itself is in, every helper counts as this login's; all of them are still listed.)
+        /// Luar itself is in, every helper counts as this login's; all of them are still listed.)
         var session: UInt32?
         var foreign: Bool
-        /// Mochi's, when this is Luar: it keeps the sessions it has, and is left alone in every other way.
-        var isMochis = false
     }
 
-    /// The helper new sessions use, and every other one still running. Found once per Mochi run (Mochi never
+    /// The helper new sessions use, and every other one still running. Found once per Luar run (Luar never
     /// outlives its own login session, and a process never changes session).
     ///
     /// Every helper listens on its own socket with its own lock: `ptyd.sock`, or `ptyd-<session>.sock` when
     /// `ptyd.sock` belongs to a helper from an earlier login. A helper of this login wins wherever it
-    /// listens, so a second Mochi run finds the one the first run started.
+    /// listens, so a second Luar run finds the one the first run started.
     private static let homes: (socket: String, others: [OtherHelper]) = {
         // A dev binary without its own support folder must not even connect to the person's helper.
         guard available else { return (baseSocketPath, []) }
@@ -59,7 +57,7 @@ enum Ptyd {
         for path in [baseSocketPath] + siblingSockets() {
             var h = OtherHelper(socket: path, pid: 0, session: nil, foreign: false)
             if let (fd, hello) = probe(path) {
-                // Test instances go by what the helper reports (MOCHI_PTYD_TEST_SESSION); the app asks the kernel.
+                // Test instances go by what the helper reports (LUAR_PTYD_TEST_SESSION); the app asks the kernel.
                 let kernel = LoginSession.of(peer: fd)
                 close(fd)
                 h.pid = hello?.pid ?? 0
@@ -71,41 +69,24 @@ enum Ptyd {
             // (Served but not even accepting connections: it stays on the list, as one of this login's.)
             if let mine, let theirs = h.session, mine != theirs {
                 h.foreign = true
-                NSLog("mochi: mochi-ptyd \(h.pid) belongs to login session \(theirs), this is \(mine): new sessions use another helper")
+                NSLog("luar: luar-ptyd \(h.pid) belongs to login session \(theirs), this is \(mine): new sessions use another helper")
             }
             found.append(h)
         }
         let home = found.first { !$0.foreign }?.socket
             ?? (found.contains { $0.socket == baseSocketPath } ? sibling(mine ?? 0) : baseSocketPath)
-        return (home, found.filter { $0.socket != home } + mochis(mine))
+        return (home, found.filter { $0.socket != home })
     }()
-
-    /// Sessions that were open when Luar took over from Mochi go on in Mochi's helper (MoveFromMochi.swift): the protocol
-    /// is the same, so they are shown from there, like those of a helper from before a logout. Nothing new starts in it,
-    /// nothing of it is cleaned up, and it leaves by itself after its last session.
-    private static func mochis(_ mine: UInt32?) -> [OtherHelper] {
-        MoveFromMochi.helperSockets.compactMap { path in
-            var h = OtherHelper(socket: path, pid: 0, session: nil, foreign: false, isMochis: true)
-            if let (fd, hello) = probe(path) {
-                h.session = LoginSession.of(peer: fd) ?? hello?.session
-                close(fd)
-                h.pid = hello?.pid ?? 0
-            } else if !PtydSocket.isServed(path) { return nil }
-            if let mine, let theirs = h.session { h.foreign = mine != theirs }
-            NSLog("mochi: Mochi's helper \(h.pid) still runs: its sessions are shown from there")
-            return h
-        }
-    }
 
     /// The socket of the helper new sessions start in.
     static var socketPath: String { homes.socket }
     static var otherHelpers: [OtherHelper] { homes.others }
     static var foreignHelpers: [OtherHelper] { homes.others.filter(\.foreign) }
 
-    /// This Mochi's login session. MOCHI_TEST_LOGIN_SESSION stands in for it in test instances: a real
+    /// This Luar's login session. LUAR_TEST_LOGIN_SESSION stands in for it in test instances: a real
     /// logout can't be staged.
     static let loginSession: UInt32? = {
-        if isTestInstance, let v = ProcessInfo.processInfo.environment["MOCHI_TEST_LOGIN_SESSION"] { return UInt32(v) }
+        if isTestInstance, let v = ProcessInfo.processInfo.environment["LUAR_TEST_LOGIN_SESSION"] { return UInt32(v) }
         return LoginSession.current
     }()
 
@@ -215,7 +196,7 @@ enum Ptyd {
     }
 
     /// The person closed this session: keeps at it until its helper has heard, however long that takes. (Should
-    /// Mochi quit first, tabs.json remembers the close: TabRestore.noteClosed.)
+    /// Luar quit first, tabs.json remembers the close: TabRestore.noteClosed.)
     static func kill(_ id: String) {
         DispatchQueue.global(qos: .utility).async { _ = end(id, patience: .infinity) }
     }
@@ -230,10 +211,10 @@ enum Ptyd {
         r2.force = true
         guard request(r2, timeout: 0.25)?.ok == true else { return }
         for _ in 0..<50 where !isGone(c.hello.pid) { usleep(10_000) }
-        NSLog("mochi: mochi-ptyd \(c.hello.pid) held only sessions closed long ago: replaced")
+        NSLog("luar: luar-ptyd \(c.hello.pid) held only sessions closed long ago: replaced")
     }
 
-    /// At least one ghost and nothing of the person's. Spares don't count: a shell the last Mochi kept warm, which
+    /// At least one ghost and nothing of the person's. Spares don't count: a shell the last Luar kept warm, which
     /// is ending with it.
     static func holdsOnlyGhosts(_ all: [SessionInfo]) -> Bool {
         let tabs = all.filter { $0.role != "spare" }
@@ -256,56 +237,56 @@ enum Ptyd {
     /// A helper from an earlier login leaves by itself after its last session. A build 1 helper holding only
     /// ghosts never would, so it is told to; nothing starts in a foreign helper, so nothing can slip in.
     static func retireForeignHelpers() {
-        for h in foreignHelpers where !h.isMochis {
+        for h in foreignHelpers {
             guard case .value(let r) = ask(Request(op: "list"), socket: h.socket), let all = r.sessions,
                   all.isEmpty || holdsOnlyGhosts(all) else { continue }
             var r2 = Request(op: "shutdown")
             r2.force = true
-            if request(r2, socket: h.socket)?.ok == true { NSLog("mochi: mochi-ptyd \(h.pid) from an earlier login has no sessions left: ended") }
+            if request(r2, socket: h.socket)?.ok == true { NSLog("luar: luar-ptyd \(h.pid) from an earlier login has no sessions left: ended") }
         }
     }
 
     /// Whether macOS lets the helper read `path` ("ok", "blocked", "other"), nil when it can't say (none
-    /// runs, or a build 1 helper). Once the Mochi that started it is gone, the helper is the process macOS
-    /// judges, so its view can differ from Mochi's.
+    /// runs, or a build 1 helper). Once the Luar that started it is gone, the helper is the process macOS
+    /// judges, so its view can differ from Luar's.
     static func folderAccess(_ path: String) -> FolderProbe.Verdict? {
         var r = Request(op: "folder")
         r.cwd = path
-        // A helper that is slow to say doesn't hold up a start: Mochi's own view has been good.
+        // A helper that is slow to say doesn't hold up a start: Luar's own view has been good.
         return request(r, timeout: 0.5)?.folder.flatMap(FolderProbe.Verdict.init)
     }
 
-    /// Contents/Helpers/mochi-ptyd in the app (the preview's has a name of its own); next to the binary in a
+    /// Contents/Helpers/luar-ptyd in the app (the preview's has a name of its own); next to the binary in a
     /// `swift build` tree.
     static let executable: String? = {
         let exe = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
         let dir = exe.deletingLastPathComponent()
         let candidates = [dir.deletingLastPathComponent().appendingPathComponent("Helpers/" + AppCopy.helperName),
-                          dir.appendingPathComponent("mochi-ptyd")]
+                          dir.appendingPathComponent("luar-ptyd")]
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }?.path
     }()
 
     private static let pidBox = OSAllocatedUnfairLock<pid_t>(initialState: 0)
     /// The helper's pid as last seen (0 = none yet).
     static var helperPid: pid_t { pidBox.withLock { $0 } }
-    /// The helper and any left from earlier logins: SessionStore counts their descendants as Mochi's own.
+    /// The helper and any left from earlier logins: SessionStore counts their descendants as Luar's own.
     static var helperPids: [pid_t] { ([helperPid] + otherHelpers.map(\.pid)).filter { $0 > 1 } }
 
     /// A test instance's helper ends with it (`--parent`): its sessions are the test's, and nothing of a
     /// test may outlive it. That is any `--debug-control` instance and any socket other than the app's
-    /// real one (`<Application Support>/Mochi/ptyd.sock`, Luar's in Luar/). MOCHI_PTYD_SURVIVE=1 opts out, for the check
-    /// that sessions survive a killed Mochi (scripts/m6-survive-test.sh). The app's helper is never tied.
-    static let tiedToInstance = isTestInstance && ProcessInfo.processInfo.environment["MOCHI_PTYD_SURVIVE"] != "1"
+    /// real one (`<Application Support>/Luar/ptyd.sock`). LUAR_PTYD_SURVIVE=1 opts out, for the check
+    /// that sessions survive a killed Luar (scripts/m6-survive-test.sh). The app's helper is never tied.
+    static let tiedToInstance = isTestInstance && ProcessInfo.processInfo.environment["LUAR_PTYD_SURVIVE"] != "1"
 
     /// `--debug-control`, or a socket other than the app's. Goes by the base path: the app's second helper
     /// after a logout listens on `ptyd-<session>.sock` and is as real as the first.
     static let isTestInstance: Bool = {
         let real = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(AppIdentity.current == .preview ? AppIdentity.mochi.folder : AppIdentity.current.folder).appendingPathComponent(PtydProto.socketName).path
+            .appendingPathComponent(AppIdentity.luar.folder).appendingPathComponent(PtydProto.socketName).path
         return CommandLine.arguments.contains("--debug-control") || baseSocketPath != real
     }()
 
-    /// Running mochi-ptyd processes serving `socket` (by name and command line). Bench footprint checks
+    /// Running luar-ptyd processes serving `socket` (by name and command line). Bench footprint checks
     /// there is at most one, and none once its instance has exited.
     static func helperPids(socket: String) -> [pid_t] {
         var pids = [pid_t](repeating: 0, count: 8192)
@@ -320,9 +301,9 @@ enum Ptyd {
         }
     }
 
-    /// MOCHI_PTYD_DISCLAIM=1: start the helper as its own responsible process for TCC (see the design
-    /// note). Default: it inherits Mochi.
-    static let disclaim = ProcessInfo.processInfo.environment["MOCHI_PTYD_DISCLAIM"] == "1"
+    /// LUAR_PTYD_DISCLAIM=1: start the helper as its own responsible process for TCC (see the design
+    /// note). Default: it inherits Luar.
+    static let disclaim = ProcessInfo.processInfo.environment["LUAR_PTYD_DISCLAIM"] == "1"
 
     // MARK: Connections
 
@@ -365,7 +346,7 @@ enum Ptyd {
     private static func connectOnce(launching: Bool, timeout: Double, _ socketPath: String) -> Connection? {
         var fd = PtydSocket.connect(socketPath)
         if fd == nil, launching, launchHelper() {
-            // (Milliseconds, normally. On a Mac that is swapping, waiting beats a session that ends with Mochi.)
+            // (Milliseconds, normally. On a Mac that is swapping, waiting beats a session that ends with Luar.)
             let deadline = Date().addingTimeInterval(5)
             while fd == nil, Date() < deadline {
                 usleep(5_000)
@@ -397,7 +378,7 @@ enum Ptyd {
         return reply
     }
 
-    /// Starts the helper (it detaches itself; this reaps the short-lived copy). Nothing of Mochi's leaks
+    /// Starts the helper (it detaches itself; this reaps the short-lived copy). Nothing of Luar's leaks
     /// into it: close-on-exec by default, stdio on /dev/null, a minimal environment.
     static func launchHelper() -> Bool {
         guard let exe = executable else { return false }
@@ -408,10 +389,10 @@ enum Ptyd {
         let own = ProcessInfo.processInfo.environment
         var env = ["HOME=\(NSHomeDirectory())", "USER=\(NSUserName())", "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
                    "TMPDIR=\(own["TMPDIR"] ?? NSTemporaryDirectory())", "LANG=en_US.UTF-8",
-                   // As Mochi runs (Info.plist LSEnvironment, V15): freed large blocks go back at once (6 vs
-                   // 10 MB with ten busy sessions). Shells don't inherit it; Mochi sends their environment.
+                   // As Luar runs (Info.plist LSEnvironment, V15): freed large blocks go back at once (6 vs
+                   // 10 MB with ten busy sessions). Shells don't inherit it; Luar sends their environment.
                    "MallocLargeCache=0"]
-        for (k, v) in own where k.hasPrefix("MOCHI_PTYD_") { env.append("\(k)=\(v)") }
+        for (k, v) in own where k.hasPrefix("LUAR_PTYD_") { env.append("\(k)=\(v)") }
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)
         defer { posix_spawnattr_destroy(&attr) }
@@ -419,7 +400,7 @@ enum Ptyd {
         var mask = sigset_t()
         sigemptyset(&mask)
         posix_spawnattr_setsigmask(&attr, &mask)
-        // Default dispositions too (Mochi ignores SIGTERM to handle it with a dispatch source).
+        // Default dispositions too (Luar ignores SIGTERM to handle it with a dispatch source).
         var all = sigset_t()
         sigfillset(&all)
         posix_spawnattr_setsigdefault(&attr, &all)
@@ -442,19 +423,19 @@ enum Ptyd {
     }
 
     /// responsibility_spawnattrs_setdisclaim (libsystem, no public header): the child becomes its own
-    /// responsible process for TCC instead of inheriting Mochi.
+    /// responsible process for TCC instead of inheriting Luar.
     private static func disclaimResponsibility(_ attr: inout posix_spawnattr_t?) {
         typealias Fn = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32
         guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_spawnattrs_setdisclaim") else { return }
         _ = unsafeBitCast(sym, to: Fn.self)(&attr, 1)
     }
 
-    // MARK: The connection Mochi holds
+    // MARK: The connection Luar holds
 
     private static let held = OSAllocatedUnfairLock<Int32>(initialState: -1)
 
-    /// The helper exits when it has neither sessions nor connections; while Mochi runs it keeps one idle
-    /// connection, so a new session never waits for a helper start. Closed by the kernel when Mochi exits.
+    /// The helper exits when it has neither sessions nor connections; while Luar runs it keeps one idle
+    /// connection, so a new session never waits for a helper start. Closed by the kernel when Luar exits.
     private static func holdOnce() {
         let claimed = held.withLock { fd -> Bool in
             guard fd == -1 else { return false }
@@ -488,9 +469,9 @@ enum Ptyd {
 
     // MARK: Upgrades and permissions
 
-    /// After launch settles: a helper older than this Mochi's is replaced only when it hosts no session
-    /// (spec 7.1: Mochi updates never restart a helper with sessions; it keeps using it, protocol 1 is
-    /// stable). Then asks the helper how macOS sees it (Full Disk Access), once per Mochi run.
+    /// After launch settles: a helper older than this Luar's is replaced only when it hosts no session
+    /// (spec 7.1: Luar updates never restart a helper with sessions; it keeps using it, protocol 1 is
+    /// stable). Then asks the helper how macOS sees it (Full Disk Access), once per Luar run.
     static func checkAfterLaunch(probe: @escaping @Sendable (Reply) -> Void) {
         DispatchQueue.global(qos: .utility).async {
             guard var c = connect(launching: false) else { return }
@@ -509,10 +490,10 @@ enum Ptyd {
                     let pid = c.hello.pid
                     guard request(r)?.ok == true else { return }
                     for _ in 0..<100 where !isGone(pid) { usleep(10_000) }
-                    NSLog("mochi: replaced mochi-ptyd build \(c.hello.build) (no sessions); the next session starts build \(PtydProto.helperBuild)")
+                    NSLog("luar: replaced luar-ptyd build \(c.hello.build) (no sessions); the next session starts build \(PtydProto.helperBuild)")
                     return
                 }
-                NSLog("mochi: mochi-ptyd build \(c.hello.build) keeps \(live.count) session(s); build \(PtydProto.helperBuild) waits until it has none")
+                NSLog("luar: luar-ptyd build \(c.hello.build) keeps \(live.count) session(s); build \(PtydProto.helperBuild) waits until it has none")
             }
             guard c.send(Frame(.request, json: Request(op: "probe"))), let (reply, fd) = c.reply() else { return }
             if let fd { close(fd) }
@@ -542,7 +523,7 @@ enum Ptyd {
         var lines = ["helper pid=\(helperPid) ok=\(r.ok)\(r.error.map { " error=\($0)" } ?? "") build=\(r.build.map(String.init) ?? "-") enabled=\(enabled) exe=\(executable ?? "none")"]
         var files = rlimit()
         getrlimit(RLIMIT_NOFILE, &files)
-        lines.append("mochi nofile=\(files.rlim_cur) sessions get \(FileLimit.inherited.map(String.init) ?? "the same")")
+        lines.append("luar nofile=\(files.rlim_cur) sessions get \(FileLimit.inherited.map(String.init) ?? "the same")")
         if let f = r.footprint { lines.append(String(format: "footprint=%.1fMB rings=%.1fKB", Double(f) / 1_048_576, Double(r.ringTotal ?? 0) / 1024)) }
         if let fda = r.fda { lines.append("fda=\(fda) responsible=\(r.responsiblePid.map(String.init) ?? "-") \(r.responsiblePath ?? "")") }
         for h in otherHelpers {
@@ -556,10 +537,10 @@ enum Ptyd {
     }
 }
 
-/// A session in mochi-ptyd (M6). Output and lifecycle arrive on this channel's socket, read by its own
+/// A session in luar-ptyd (M6). Output and lifecycle arrive on this channel's socket, read by its own
 /// thread (parsing happens there, like SwiftTerm's IO thread for a local pty); input, resize and termios go
 /// straight to the pty through the master fd the helper passed over (SCM_RIGHTS), so a keystroke takes no
-/// extra hop. Closing the socket (Mochi quits or crashes) leaves the session running; only `terminate()`
+/// extra hop. Closing the socket (Luar quits or crashes) leaves the session running; only `terminate()`
 /// (an explicit close) ends it.
 final class HelperPtyChannel: PtyChannel, @unchecked Sendable {
     struct State {
@@ -574,7 +555,7 @@ final class HelperPtyChannel: PtyChannel, @unchecked Sendable {
     private let fd: Int32
     private let master: Int32
     private let writer: DispatchIO?
-    private let writeQueue = DispatchQueue(label: "mochi.ptyd.input", qos: .userInteractive)
+    private let writeQueue = DispatchQueue(label: "luar.ptyd.input", qos: .userInteractive)
     private let writeLock = NSLock()
     private var pump: Pump?
     /// The meta the session was spawned with (kind, cwd, configDir), from `attach`.
@@ -654,7 +635,7 @@ final class HelperPtyChannel: PtyChannel, @unchecked Sendable {
         let path = Ptyd.socket(forSession: id)
         var r = Request(op: "attach")
         r.id = id
-        r.lines = MochiSettings.scrollbackLines
+        r.lines = LuarSettings.scrollbackLines
         if var c = Ptyd.connect(launching: false, timeout: timeout, socket: path) {
             if c.send(Frame(.request, json: r)), let (reply, master) = c.reply() {
                 if reply.ok { return .attached(HelperPtyChannel(conn: c, reply: reply, master: master, sink: sink)) }
@@ -672,7 +653,7 @@ final class HelperPtyChannel: PtyChannel, @unchecked Sendable {
         guard let pump, !pump.started else { return }
         pump.started = true
         let t = Thread { pump.run() }
-        t.name = "mochi-ptyd-session"
+        t.name = "luar-ptyd-session"
         // SwiftTerm parses on this thread (deep in debug builds): room to spare, like a main thread.
         t.stackSize = 4 << 20
         t.qualityOfService = .userInteractive
@@ -835,7 +816,7 @@ private final class Pump: @unchecked Sendable {
         flushBatch()
     }
 
-    /// The socket closed without an exit: the helper went away, another Mochi took the session over, or
+    /// The socket closed without an exit: the helper went away, another Luar took the session over, or
     /// the tab is being closed (then nobody is listening any more).
     private func ended() {
         guard !exitSeen else { return }

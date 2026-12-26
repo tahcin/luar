@@ -5,9 +5,9 @@ import SwiftTerm
 
 // Measurement plumbing for `Luar --bench` (Bench.swift): resource counters, the main-thread stall
 // detector (spec 9b.6, "felt performance"), a main-thread vsync tracker and the terminal frame log.
-// None of this runs in a normal Mochi process.
+// None of this runs in a normal Luar process.
 
-// MARK: - Resource counters (as in the M0.5 spike, spikes/swiftterm/MochiSpike/Sources/Bench/Metrics.swift)
+// MARK: - Resource counters (as in the M0.5 spike's Metrics.swift)
 
 struct BenchUsage {
     var wallNs: UInt64 = 0
@@ -61,7 +61,7 @@ struct BenchUsage {
 // MARK: - Terminal frame log
 
 /// Times at which any SwiftTerm view finished a frame (`TerminalView.onFramePresented`: Metal command
-/// buffer completed, or the end of a Core Graphics draw). Only attached views draw, so in Mochi this is
+/// buffer completed, or the end of a Core Graphics draw). Only attached views draw, so in Luar this is
 /// the frames of the pane(s) on screen. The glass time is up to one refresh later (scan-out).
 enum FrameLog {
     private static let lock = NSLock()
@@ -221,7 +221,7 @@ final class StallMonitor: @unchecked Sendable {
         guard !watchdogRunning else { return }
         watchdogRunning = true
         let t = Thread { [self] in watch() }
-        t.name = "mochi.bench.watchdog"
+        t.name = "luar.bench.watchdog"
         t.qualityOfService = .userInteractive
         t.start()
         watchdog = t
@@ -281,7 +281,7 @@ final class StallMonitor: @unchecked Sendable {
 
 // MARK: - Symbols
 
-/// Turns sampled addresses into "image`symbol" strings: dladdr for system images, `atos` for Mochi's
+/// Turns sampled addresses into "image`symbol" strings: dladdr for system images, `atos` for Luar's
 /// own (non-exported) functions. Run after measuring.
 enum BenchSymbols {
     static func symbolicate(_ addrs: Set<UInt>) -> [UInt: String] {
@@ -318,9 +318,9 @@ enum BenchSymbols {
                 let lines = String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
                 for (i, a) in mine.enumerated() {
                     var s = i < lines.count ? String(lines[i]) : String(format: "0x%lx", a)
-                    // "symbol (in Mochi) (File.swift:12)" → "Mochi`symbol (File.swift:12)"
-                    s = s.replacingOccurrences(of: " (in Mochi)", with: "")
-                    out[a] = "Mochi`" + shorten(s)
+                    // "symbol (in Luar) (File.swift:12)" → "Luar`symbol (File.swift:12)"
+                    s = s.replacingOccurrences(of: " (in Luar)", with: "")
+                    out[a] = "Luar`" + shorten(s)
                 }
             }
         }

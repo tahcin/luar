@@ -390,12 +390,12 @@ final class LauncherPalette: LauncherPage {
     /// the main thread (9b.6). The palette shows live sessions and projects first; past sessions join
     /// the results the moment their entries land (well under a frame later on a warm cache).
     private static var pastCache: (key: String, entries: [Entry])?
-    private static let entryQueue = DispatchQueue(label: "mochi.launcher.entries", qos: .userInitiated)
+    private static let entryQueue = DispatchQueue(label: "luar.launcher.entries", qos: .userInitiated)
     private(set) var pastPending = false
     private var pastToken = 0
 
     private func loadPastEntries() {
-        // The ones open in a Mochi tab are already under "Jump to".
+        // The ones open in a Luar tab are already under "Jump to".
         let inTabs = Set(recents.filter { $0.isLive && data?.tabId(forClaudeSession: $0.sessionId) != nil }.map(\.path))
         let list = recents
         let key = "\(list.count)|\(list.first?.path ?? "")|\(list.first?.modified.timeIntervalSince1970 ?? 0)|"

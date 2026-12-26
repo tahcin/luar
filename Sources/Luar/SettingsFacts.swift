@@ -44,7 +44,7 @@ struct SettingsFacts {
     var isSample = false
 
     /// One session's kept lines when they are full, at an ordinary width: a terminal cell is one 64-bit value (CellStorage).
-    var bytesPerSession: Int { MochiSettings.scrollbackLines * 120 * MemoryLayout<UInt64>.stride }
+    var bytesPerSession: Int { LuarSettings.scrollbackLines * 120 * MemoryLayout<UInt64>.stride }
 
     // MARK: Asking
 
@@ -63,8 +63,8 @@ struct SettingsFacts {
         f.defaultAccount = AccountPrefs.defaultAccountId.flatMap { id in all.contains { $0.id == id } ? id : nil }
         f.startsOn = StartAccount.now(store)?.id
         f.startRule = .now
-        f.sideIsInbox = MochiSettings.sidebarIsInbox
-        f.awake = store.awake.isOn ? .always : MochiSettings.awakeWhileWorking ? .working : .never
+        f.sideIsInbox = LuarSettings.sidebarIsInbox
+        f.awake = store.awake.isOn ? .always : LuarSettings.awakeWhileWorking ? .working : .never
         f.awakeIsSetUp = !store.awake.setupNeeded
         f.heat = store.awake.heat
         f.isAwake = store.awake.isOn || store.awake.auto.isHolding
@@ -118,9 +118,9 @@ struct SettingsFacts {
 
     /// The first thing you asked to be told about, as you would be told.
     var notice: (kind: LanternState, slip: Notice?) {
-        if MochiSettings.notifyWaiting, let asking { return (.needs, asking) }
-        if MochiSettings.notifyFinished, let finished { return (.done, finished) }
-        if MochiSettings.notifyLimitNear, let low { return (.needs, low) }
+        if LuarSettings.notifyWaiting, let asking { return (.needs, asking) }
+        if LuarSettings.notifyFinished, let finished { return (.done, finished) }
+        if LuarSettings.notifyLimitNear, let low { return (.needs, low) }
         return (.idle, nil)
     }
     var crest: String { accounts.first { $0.id == (startsOn ?? defaultAccount) }?.crest ?? "mountain" }

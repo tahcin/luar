@@ -53,7 +53,7 @@ final class HeaderBar: BoxView {
 
     /// The crumb's left edge in window coordinates (the sidebar slide moves it).
     var crumbWindowX: CGFloat { crumb.convert(crumb.bounds, to: nil).minX }
-    private static let crumbSlideKey = "mochi.crumbSlide"
+    private static let crumbSlideKey = "luar.crumbSlide"
 
     /// Slides the crumb horizontally on its layer, with the sidebar (MainWindow's slide). `dx`: from its place
     /// with the sidebar open to the one with it closed; it runs from fraction `from` of that to `to`, and holds

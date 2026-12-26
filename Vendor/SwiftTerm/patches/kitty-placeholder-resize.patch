@@ -5,7 +5,7 @@ diff -ruN a/Sources/SwiftTerm/Buffer.swift b/Sources/SwiftTerm/Buffer.swift
                  y += wrappedLines.count - 1
                  continue
              }
-+            // Mochi patch (kitty-placeholder-resize): rows of Kitty image cells are never joined.
++            // Luar patch (kitty-placeholder-resize): rows of Kitty image cells are never joined.
 +            if wrappedLines.contains(where: Buffer.lineHasKittyPlaceholder) {
 +                y += wrappedLines.count - 1
 +                continue
@@ -17,7 +17,7 @@ diff -ruN a/Sources/SwiftTerm/Buffer.swift b/Sources/SwiftTerm/Buffer.swift
              if absoluteY >= y && absoluteY < y + wrappedLines.count {
                  continue
              }
-+            // Mochi patch (kitty-placeholder-resize): rows of Kitty image cells are never re-wrapped.
++            // Luar patch (kitty-placeholder-resize): rows of Kitty image cells are never re-wrapped.
 +            // A picture row split over two lines restarts its columns on the second (duplicated
 +            // slices); cut at the right edge instead (the resize below trims the line), so each
 +            // cell still shows its own slice and the rows below keep their places.
@@ -31,7 +31,7 @@ diff -ruN a/Sources/SwiftTerm/Buffer.swift b/Sources/SwiftTerm/Buffer.swift
          }
      }
      
-+    /// Mochi patch (kitty-placeholder-resize): true when the line holds a Kitty Unicode
++    /// Luar patch (kitty-placeholder-resize): true when the line holds a Kitty Unicode
 +    /// placeholder cell (U+10EEEE), a slice of a virtual image placement.
 +    static func lineHasKittyPlaceholder(_ line: BufferLine) -> Bool {
 +        let count = min(line.count, line.getTrimmedLength())
@@ -55,7 +55,7 @@ diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraph
          }
      }
  
-+    /// Mochi patch (kitty-placeholder-resize): sets each root placement's line after a
++    /// Luar patch (kitty-placeholder-resize): sets each root placement's line after a
 +    /// resize, or removes it (and its relative descendants) when its line is gone.
 +    func kittyGraphicsMoveAnchors(store: KittyGraphicsScreenState, isAlternate: Bool,
 +                                  rows: [(KittyPlacementKey, Int?)]) {
@@ -121,7 +121,7 @@ diff -ruN a/Sources/SwiftTerm/Terminal.swift b/Sources/SwiftTerm/Terminal.swift
 +        }
      }
 +
-+    /// Mochi patch (kitty-placeholder-resize): direct Kitty placements are anchored to an
++    /// Luar patch (kitty-placeholder-resize): direct Kitty placements are anchored to an
 +    /// absolute line index, which reflow and trimming change. Follow each root placement's
 +    /// line through the resize; a placement whose line is gone is removed.
 +    func resizeKeepingKittyAnchors(_ target: Buffer, isAlternate: Bool, _ body: () -> Void) {
@@ -161,7 +161,7 @@ diff -ruN a/Sources/SwiftTerm/Terminal.swift b/Sources/SwiftTerm/Terminal.swift
          case 2:
              eraseEntireDisplay ()
 -            clearAllKittyImages()
-+            // Mochi patch (kitty-placeholder-resize): as Ghostty and kitty do, only the
++            // Luar patch (kitty-placeholder-resize): as Ghostty and kitty do, only the
 +            // placements on the screen go, then images left with no placement. Virtual
 +            // placements stay: Claude Code clears and redraws its placeholder rows on every
 +            // resize and never sends the picture again, so removing them (and the other
@@ -177,7 +177,7 @@ diff -ruN a/Tests/SwiftTermTests/KittyPlaceholderResizeTests.swift b/Tests/Swift
 +//
 +//  KittyPlaceholderResizeTests.swift
 +//
-+//  Mochi patch (kitty-placeholder-resize): reflow never re-wraps or joins rows
++//  Luar patch (kitty-placeholder-resize): reflow never re-wraps or joins rows
 +//  of Kitty placeholder cells (a split row restarts its columns and draws
 +//  duplicate slices); they are cut at the right edge instead. Direct
 +//  placements follow their line through a resize. A full-screen erase (ED 2)

@@ -48,7 +48,7 @@ enum Commands {
 
     /// The side panel's pages, in the order of their numbers: ⌥⌘1 is the first. The same order as the panel's own tabs
     /// (MainWindowPanel.setUpSidePanel); whoever changes one changes both.
-    static let pages: [(command: ID, id: String)] = Look.akari ? [
+    static let pages: [(command: ID, id: String)] = Look.paper ? [
         (.pageOverview, "details"), (.pageChanges, "diff"), (.pageFiles, "files"), (.pagePreview, "preview"), (.pageTasks, "tasks"), (.pagePullRequest, "pr"),
     ] : [
         (.pageOverview, "details"), (.pagePreview, "preview"), (.pageFiles, "files"), (.pageChanges, "diff"), (.pageTasks, "tasks"), (.pagePullRequest, "pr"),
@@ -410,7 +410,7 @@ extension Commands {
     static func facts(_ scope: Scope) -> Facts {
         var f = Facts()
         f.installed = AppCopy.isInstalled
-        f.sort = DataSpine.shared?.order.sort ?? MochiSettings.projectSort()
+        f.sort = DataSpine.shared?.order.sort ?? LuarSettings.projectSort()
         f.dark = NSApp?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         f.closed = ClosedSessions.last?.title
         f.back = hooks.back?.name()
@@ -435,15 +435,15 @@ extension Commands {
         f.accounts = AccountPrefs.ordered(wc.sessions.accounts).map { a in (a, unusable(a)) }
         // A page in front (Home, a project's) stands over whatever session was open before it: nothing asked for there is
         // about that session. On a project's page it is about the project.
-        let page = wc.akari?.page?.place
+        let page = wc.desk?.page?.place
         var shown: String?
         if scope.session == nil, case .project(let p)? = page { shown = p }
         if page != nil { f.panes = 0 }      // none is to be seen, so none is closed, stepped to or made larger
         if let id = scope.session ?? (page == nil ? wc.tabs.selectedID : nil), let tab = wc.tabs.tab(id) { f.session = session(tab, wc) }
         f.onItsPage = shown != nil && (scope.project == nil || scope.project == shown)
         if let path = scope.project ?? f.session?.project ?? shown, !path.isEmpty {
-            f.project = .init(path: path, pinned: PinnedProjects.isPinned(path), missing: PinnedProjects.isMissing(path) || Look.akari && EarlierFolders.isGone(path))
-            if Look.akari { f.project?.removable = EarlierBook.shared.holds(path) && !wc.sessions.snapshot.live.contains { $0.projectKey == path } }
+            f.project = .init(path: path, pinned: PinnedProjects.isPinned(path), missing: PinnedProjects.isMissing(path) || Look.paper && EarlierFolders.isGone(path))
+            if Look.paper { f.project?.removable = (EarlierBook.shared.holds(path) || StayBook.shared.has(path) && !PinnedProjects.isPinned(path)) && !wc.sessions.snapshot.live.contains { $0.projectKey == path } && DataSpine.shared?.faces(in: path).isEmpty != false }
         }
         f.onProject = scope.project != nil || f.onItsPage
         f.seen = f.session.flatMap { s in hooks.seen?.isSeen(s.id) }
@@ -476,7 +476,7 @@ extension Commands {
 
     static func name(_ id: UUID, _ wc: MainWindowController) -> String {
         // a shell is called what the sidebar calls it: its command, its folder or its number
-        if Look.akari, let spine = DataSpine.shared, wc.tabs.tab(id)?.isClaude == false, let s = spine.shellLines(known: spine.known).first(where: { $0.id == id }) { return s.name }
+        if Look.paper, let spine = DataSpine.shared, wc.tabs.tab(id)?.isClaude == false, let s = spine.shellLines(known: spine.known).first(where: { $0.id == id }) { return s.name }
         return wc.sessions.snapshot.session(id).flatMap { SidebarNames.name(for: $0) } ?? wc.tabs.tab(id)?.displayTitle ?? ""
     }
 

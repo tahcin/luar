@@ -52,7 +52,7 @@ final class SettingsStoryRow: SettingsRowView {
         super.init(e, page)
         lamp.setAccessibilityElement(false)
         addSubview(head); addSubview(lamp)
-        if isNewest || Self.open.contains(v.id) { let t = Text(v); text = t; addSubview(t) }
+        if isNewest || Self.open.contains(v.id) { let t = Text(v); text = t; addSubview(t); rest = t.takeRest() }
         if !isNewest { head.fold.set(open: isOpen, animated: false); head.onClick = { [weak self] in self?.turn() } }
         head.show(open: isOpen)
     }
@@ -66,6 +66,7 @@ final class SettingsStoryRow: SettingsRowView {
         head.show(open: now)
         lamp.set(now ? .working : .idle)
         let t = text ?? leaving ?? Text(version), was = mine.height
+        t.takeRest().forEach { $0() }
         if t.superview !== self { addSubview(t) }
         (text, leaving) = now ? (t, nil) : (nil, t)
         onResize?()
@@ -171,8 +172,11 @@ final class SettingsStoryRow: SettingsRowView {
             super.init(frame: .zero)
             wantsLayer = true
             addSubview(line)
-            for p in parts { p.name.setAccessibilityElement(false); addSubview(p.name); p.lines.forEach(addSubview) }
+            rest = parts.map { p in { [unowned self] in p.name.setAccessibilityElement(false); addSubview(p.name); p.lines.forEach(addSubview) } }
         }
+        private var rest: [() -> Void] = []
+        /// Its groups of lines, still to be put on it.
+        func takeRest() -> [() -> Void] { defer { rest = [] }; return rest }
         required init?(coder: NSCoder) { fatalError() }
         /// Its lower edge comes down with what stands below it, and goes up with it again; turned round halfway the two ways add
         /// up, as those of the rows do.

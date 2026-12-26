@@ -1,4 +1,4 @@
-// Mochi's Markdown page. Mochi calls mochi.* through callAsyncJavaScript; the page itself never fetches
+// Luar's Markdown page. Luar calls luar.* through callAsyncJavaScript; the page itself never fetches
 // anything from the network (see "Web images") and runs no timers (one 400 ms cap while KaTeX's fonts load, then nothing).
 (function () {
   "use strict";
@@ -152,9 +152,9 @@
   md.renderer.rules.math_display_inline = function (t, i) { return '<span class="math-display">' + texToHTML(t[i].content, true) + "</span>"; };
   md.renderer.rules.math_block = function (t, i) { return '<div class="math-display">' + texToHTML(t[i].content, true) + "</div>\n"; };
 
-  // ---- The new look (Mochi sets data-look on <html> before this page's own files are read): notes, marked words and
+  // ---- The new look (Luar sets data-look on <html> before this page's own files are read): notes, marked words and
   // tables that scroll by themselves. Today's look shows the first two as they were typed.
-  var paper = document.documentElement.getAttribute("data-look") === "akari";
+  var paper = document.documentElement.getAttribute("data-look") === "paper";
   // Art's "bell" (docs/redesign/prototype/icons.js).
   var BELL = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 12.6l5 0-.09 .5-.14 .45-.2 .38-.32 .42-.3 .25-.47 .24-.39 .11-.59 .05-.59-.05-.39-.11-.47-.24-.3-.25-.32-.42-.2-.38-.14-.45z"/><path d="M4.3 3.03l.38-.37 .58-.42 .63-.31 .67-.21 .71-.13 .72-.03 .25 .05 .21 .13 .14 .21 .05 .24-.05 .25-.13 .21-.21 .14-1.11 .13-.74 .23-.53 .3-.78 .67-.26 .07-.27-.05-.23-.14-.15-.21-.07-.26 .05-.27zM5.41 3.75l-.37 .59-.25 .73-.08 .66-.04 1.19-.07 .86-.13 .77-.18 .67-.23 .6-.35 .66-.86 1.17 .16-.18 .08-.24-.03-.25-.12-.22-.2-.14-.44-.08 11.4 0-.41 .11-.19 .14-.14 .19-.05 .25 .05 .25 .15 .2-.86-1.18-.34-.66-.22-.61-.18-.68-.12-.77-.09-1.86-.07-.52-.15-.57-.27-.58-.45-.56-.61-.44-.79-.29-1.19-.23-.18-.13-.13-.19-.04-.22 .05-.22 .13-.18 .19-.13 .75-.06 .69 .05 .5 .11 .62 .23 .44 .22 .53 .36 .36 .32 .32 .37 .28 .41 .29 .61 .23 .83 .08 .72 .07 1.59 .19 1.09 .18 .6 .28 .61 .35 .55 .49 .65 .05 .25-.05 .25-.14 .19-.19 .14-.41 .11-11.4 0-.44-.08-.2-.14-.12-.22-.03-.25 .08-.24 .44-.54 .35-.55 .29-.6 .18-.6 .21-1.22 .12-2.19 .16-.71 .21-.5 .28-.45 .35-.39 .61-.45 .24-.04 .23 .06 .19 .14 .12 .2 .04 .24-.06 .23zM7.21 2.2l0-1 .06-.3 .17-.26 .26-.17 .3-.06 .3 .06 .26 .17 .17 .26 .06 .3 0 1-.06 .3-.17 .26-.26 .17-.3 .06-.3-.06-.26-.17-.17-.26z"/></svg>';
 
@@ -234,8 +234,8 @@
   }
 
   // ---- Web images. The page can't load them (its policy blocks the network); each one is a quiet placeholder
-  // with its alt text and site. Once the reader has asked for this document's images, Mochi passes what it allows
-  // (`allowed`: true, or a list of URLs) and those load through mochi-img:, which Mochi serves; the rest stay
+  // with its alt text and site. Once the reader has asked for this document's images, Luar passes what it allows
+  // (`allowed`: true, or a list of URLs) and those load through luar-img:, which Luar serves; the rest stay
   // placeholders. Only https is ever offered.
   var allowed = null, blocked = [];
 
@@ -247,7 +247,7 @@
   }
   function loadable(u) { return u.protocol === "https:" && !u.username && !u.password; }
   function mayLoad(u) { return loadable(u) && (allowed === true || (!!allowed && allowed.indexOf(u.href) >= 0)); }
-  function served(u) { return "mochi-img://web/?u=" + encodeURIComponent(u.href); }
+  function served(u) { return "luar-img://web/?u=" + encodeURIComponent(u.href); }
 
   function candidates(srcset) {
     return (srcset || "").split(/,\s+/).map(function (c) {
@@ -260,7 +260,7 @@
   function placeholder(img, u, failed) {
     var alt = (img.getAttribute("alt") || "").trim() || "Image", site = u.host;
     var s = document.createElement("span");
-    s.className = "mochi-img";
+    s.className = "luar-img";
     s.setAttribute("role", "img");
     s.setAttribute("aria-label", (alt === "Image" ? alt : alt + ", image") + " from " + site + (failed ? ", couldn't be loaded" : ", not loaded"));
     s.title = (failed ? "Couldn't load " : loadable(u) ? "Not loaded: " : "Not loaded (only https images can be): ") + u.href;
@@ -325,7 +325,7 @@
     for (var j = start; j <= eb; j++) doc.insertBefore(b[j], ref);
   }
 
-  // Find in page: <mark class="mochi-find"> around each match, one of them "current".
+  // Find in page: <mark class="luar-find"> around each match, one of them "current".
   var found = { q: "", marks: [], i: -1 };
 
   function clearMarks() {
@@ -359,7 +359,7 @@
       while (idx >= 0 && found.marks.length < cap) {
         frag.appendChild(document.createTextNode(text.slice(last, idx)));
         var m = document.createElement("mark");
-        m.className = "mochi-find";
+        m.className = "luar-find";
         m.textContent = text.slice(idx, idx + q.length);
         frag.appendChild(m);
         found.marks.push(m);
@@ -371,7 +371,7 @@
     }
   }
 
-  // ---- A wide panel (akari.css, --column and [data-rail]). How wide the column is, and whether the headings stand
+  // ---- A wide panel (paper.css, --column and [data-rail]). How wide the column is, and whether the headings stand
   // beside it: only with two or more of them, from 960 wide, and until 920 so that dragging the panel's edge just there
   // doesn't flip it to and fro. While the width changes, the line at the top of the view stays there.
   var root = document.documentElement, rail = null, heads = [], roomy = false, top = null, still = 0;
@@ -451,7 +451,7 @@
     });
   }
 
-  // Puts rendered HTML on the page (see mochi.render for the arguments).
+  // Puts rendered HTML on the page (see luar.render for the arguments).
   function place(html, baseHref, keepScroll, restoreY) {
     var restoring = restoreY >= 0;
     var morphing = keepScroll && !restoring;
@@ -485,8 +485,8 @@
     return true;
   }
 
-  window.mochi = {
-    // source: the Markdown text. baseHref: the file's folder as a mochi-doc:// URL.
+  window.luar = {
+    // source: the Markdown text. baseHref: the file's folder as a luar-doc:// URL.
     // keepScroll: a live reload of the same file, so stay where the reader was (and morph in place).
     // restoreY >= 0: a fresh page re-opening a document at a remembered position.
     // images: the web images that may load (null: none, true: any https one, or a list of URLs).
@@ -500,7 +500,7 @@
       return loadKatex().then(function () {
         if (window.katex) html = md.render(source);
         place(html, baseHref, keepScroll, restoreY);
-        // KaTeX's fonts load when first laid out: wait for them (briefly), so the page Mochi shows
+        // KaTeX's fonts load when first laid out: wait for them (briefly), so the page Luar shows
         // doesn't reflow under the reader a moment later.
         void document.body.offsetHeight;
         var settle = new Promise(function (r) { setTimeout(r, 400); });
@@ -558,7 +558,7 @@
     if (scroll && cur) cur.scrollIntoView({ block: "center" });
   }
 
-  // In-page anchors scroll here; everything else is Mochi's to decide (WKNavigationDelegate).
+  // In-page anchors scroll here; everything else is Luar's to decide (WKNavigationDelegate).
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("a[href^='#']");
     if (!a) return;

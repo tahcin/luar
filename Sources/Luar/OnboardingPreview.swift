@@ -3,10 +3,10 @@ import AppKit
 // The first run as pictures, in every state the prototype has, and its whole path by keyboard as a check. Off screen, with
 // made-up facts; nothing is installed, logged in or asked of macOS.
 //
-//   MOCHI_LOOK=akari Luar --component-png onboarding <file.png> --debug-control --show <state> [--light] [--size 1440x900] [--at 0.4] [--scale 2]
+//   LUAR_LOOK=paper Luar --component-png onboarding <file.png> --debug-control --show <state> [--light] [--size 1440x900] [--at 0.4] [--scale 2]
 //       states: those of `OnbSample.states`, and hint-waiting, hint-two, hint-low, hint-search. --at: that far through the crossing
-//   MOCHI_LOOK=akari Luar --component-png onboarding check --debug-control
-//   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --component-png onboarding live --debug-control     (OnboardingLive.swift)
+//   LUAR_LOOK=paper Luar --component-png onboarding check --debug-control
+//   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --component-png onboarding live --debug-control     (OnboardingLive.swift)
 #if DEBUG
 /// What is made up, and what each stand-in answers.
 @MainActor final class OnbSample: OnbWorld {
@@ -133,14 +133,14 @@ import AppKit
 
 /// The app's window with a new person's day in it: only the projects and accounts they chose, no session.
 @MainActor final class OnbStageSet {
-    let window: PagesPreview.Off, bar = AkariSidebar(frame: .zero)
-    let frame: AkariFrame
+    let window: PagesPreview.Off, bar = SideColumn(frame: .zero)
+    let frame: SheetFrame
     let pages: OnbPageWorld
 
     init(_ z: NSSize, dark: Bool) {
         window = PagesPreview.Off(contentRect: NSRect(x: -5000, y: -5000, width: z.width, height: z.height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        frame = AkariFrame(sidebar: bar, stage: TerminalStage(emptyView: NSView()), panel: NSView())
+        frame = SheetFrame(sidebar: bar, stage: TerminalStage(emptyView: NSView()), panel: NSView())
         pages = OnbPageWorld()
         frame.state.isPage = true
         window.contentView = frame
@@ -209,7 +209,7 @@ import AppKit
     static func wait(_ s: Double, _ done: () -> Bool = { false }) { let end = Date().addingTimeInterval(s); while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
 
     static func run(to path: String, _ args: [String]) -> Never {
-        guard Look.akari, MainWindowController.isTestInstance else { print("needs MOCHI_LOOK=akari and --debug-control"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance else { print("needs LUAR_LOOK=paper and --debug-control"); exit(2) }
         func value(_ f: String) -> String? { args.firstIndex(of: f).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -220,7 +220,7 @@ import AppKit
         if path == "live" { OnboardingLive.run() }
         MMotion.enabled = false
         MOverlayPaint.forceDraw = true
-        let z = AkariSidePreview.size(NSSize(width: 1440, height: 900))
+        let z = SidePreview.size(NSSize(width: 1440, height: 900))
         // `--show a,b,c`: <path> is a folder, and every state gets a file of its own
         let names = (value("--show") ?? "nothing").split(separator: ",").map(String.init), many = names.count > 1
         for name in names {

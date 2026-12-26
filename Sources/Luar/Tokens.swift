@@ -28,7 +28,7 @@ final class TokenScanner {
 
     private var files: [String: FileState] = [:]
     private let cacheURL = Paths.support.appendingPathComponent("tokens-v1.json")
-    private let queue = DispatchQueue(label: "mochi.tokens", qos: .utility)
+    private let queue = DispatchQueue(label: "luar.tokens", qos: .utility)
     private let dayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -40,7 +40,7 @@ final class TokenScanner {
 
     /// Project dir → the real folder it belongs to. A project dir's folder never changes.
     private var cwdCache: [String: String] = [:]
-    /// The cache file is ~1 MB of JSON: write it at most this often (and when Mochi quits). Losing
+    /// The cache file is ~1 MB of JSON: write it at most this often (and when Luar quits). Losing
     /// the last few minutes after a crash only means re-reading those lines from the older offsets.
     private static let saveEvery: TimeInterval = 10 * 60
     private var unsaved = false

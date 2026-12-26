@@ -104,11 +104,11 @@ struct TourSay {
         wc.dismissSheet()
         wc.dismissLauncher(focus: false)
         let v = TourView(at: stop)
-        v.frameBelow = wc.akari?.frame
+        v.frameBelow = wc.desk?.frame
         v.onLeave = {
             // Home with the lanterns was the tour's own: then back to what was there before it
             if let h = OnbHome.current, h.isTour { h.end(); Commands.run(.back) }
-            if wc.tabs.selected != nil { wc.focusTerminal(nil) } else { _ = wc.akari?.page?.focusFirst() }
+            if wc.tabs.selected != nil { wc.focusTerminal(nil) } else { _ = wc.desk?.page?.focusFirst() }
         }
         v.onEnd = then
         v.goHome = { [weak wc] in wc.flatMap { arrive($0) } }
@@ -127,14 +127,14 @@ struct TourSay {
     /// Home with a first message and the row of lanterns, all but the last one lit.
     private static func arrive(_ wc: MainWindowController) -> HomePage? {
         // the set-up is still on its way: its own Home, with its own lanterns, is there already
-        if let h = OnbHome.current, !h.isTour, let p = h.page, wc.akari?.page === p { return p }
+        if let h = OnbHome.current, !h.isTour, let p = h.page, wc.desk?.page === p { return p }
         var r = OnbRun(OnbFacts(), again: true)
         r.lit = [.welcome]
-        let old = OnbHome.current, was = (wc.akari?.page as? HomePage)?.box.box.words ?? ""
+        let old = OnbHome.current, was = (wc.desk?.page as? HomePage)?.box.box.words ?? ""
         let h = OnbHome(r, world: LiveOnbWorld(), lanterns: TourStop.allCases.map { $0 == .first ? .idle : .working })
         h.before = was == h.text ? old?.before ?? "" : was
         h.onBack = { [weak wc] _ in if let wc { open(at: .away, in: wc, fromHome: true) } }
-        return wc.akari?.firstHome(remembers: true)
+        return wc.desk?.firstHome(remembers: true)
     }
 
     /// What is set up: from memory where that is enough, Claude Code's version off the main thread.
@@ -142,7 +142,7 @@ struct TourSay {
         if let madeUp { then(madeUp); return }
         var f = TourFacts()
         f.accounts = wc.store.accounts.count
-        f.projects = wc.akari?.sidebar.data.projects.count ?? 0
+        f.projects = wc.desk?.sidebar.data.projects.count ?? 0
         DispatchQueue.global(qos: .userInitiated).async {
             // where it was last time; the login shell isn't asked for a line of small print
             let c = ClaudeCode.find(asksShell: false)

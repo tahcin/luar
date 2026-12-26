@@ -2,9 +2,9 @@ import Darwin
 import Foundation
 import PtydProto
 
-/// What the helper sees of macOS privacy (TCC), for Mochi's access card (docs/M6-design.md "TCC").
+/// What the helper sees of macOS privacy (TCC), for Luar's access card (docs/M6-design.md "TCC").
 enum Probe {
-    /// Same probes as Mochi's FullDiskAccess: EPERM on a protected path means no grant.
+    /// Same probes as Luar's FullDiskAccess: EPERM on a protected path means no grant.
     static func fullDiskAccess() -> String {
         let home = NSHomeDirectory()
         let probes: [(String, Bool)] = [
@@ -37,19 +37,19 @@ enum Probe {
     /// Whether macOS lets the sessions we start read a folder. Can hang on a dead volume: never on the
     /// server queue.
     static func folder(_ path: String) -> String {
-        FolderProbe.read(path, blockedList: isTest ? ProcessInfo.processInfo.environment["MOCHI_PTYD_TEST_BLOCKED"] : nil).rawValue
+        FolderProbe.read(path, blockedList: isTest ? ProcessInfo.processInfo.environment["LUAR_PTYD_TEST_BLOCKED"] : nil).rawValue
     }
 
-    /// Test overrides (MOCHI_PTYD_TEST_*) are ignored by the app's own helper, whatever its environment.
+    /// Test overrides (LUAR_PTYD_TEST_*) are ignored by the app's own helper, whatever its environment.
     static var isTest = false
 
-    /// MOCHI_PTYD_TEST_FORK_DELAY_MS: how long a forked child stays a copy of the helper.
-    static let testForkDelay = isTest ? (ProcessInfo.processInfo.environment["MOCHI_PTYD_TEST_FORK_DELAY_MS"].flatMap(UInt32.init) ?? 0) * 1000 : 0
+    /// LUAR_PTYD_TEST_FORK_DELAY_MS: how long a forked child stays a copy of the helper.
+    static let testForkDelay = isTest ? (ProcessInfo.processInfo.environment["LUAR_PTYD_TEST_FORK_DELAY_MS"].flatMap(UInt32.init) ?? 0) * 1000 : 0
 
-    /// MOCHI_PTYD_TEST_STALL: a file of "<op> <seconds>" lines, read at each request. The whole helper stands
+    /// LUAR_PTYD_TEST_STALL: a file of "<op> <seconds>" lines, read at each request. The whole helper stands
     /// still that long before it handles one ("hello" too), as on a Mac that is swapping.
     static func stall(_ op: String) {
-        guard isTest, let file = ProcessInfo.processInfo.environment["MOCHI_PTYD_TEST_STALL"],
+        guard isTest, let file = ProcessInfo.processInfo.environment["LUAR_PTYD_TEST_STALL"],
               let text = try? String(contentsOfFile: file, encoding: .utf8) else { return }
         for line in text.split(separator: "\n") {
             let w = line.split(separator: " ")
@@ -57,14 +57,14 @@ enum Probe {
         }
     }
 
-    /// MOCHI_PTYD_TEST_REAP_MISSES: how many times waitpid comes up empty for each ended session (the race
+    /// LUAR_PTYD_TEST_REAP_MISSES: how many times waitpid comes up empty for each ended session (the race
     /// Session.collectExit is about, which macOS only produces now and then).
-    static let testReapMisses = isTest ? ProcessInfo.processInfo.environment["MOCHI_PTYD_TEST_REAP_MISSES"].flatMap(Int.init) ?? 0 : 0
+    static let testReapMisses = isTest ? ProcessInfo.processInfo.environment["LUAR_PTYD_TEST_REAP_MISSES"].flatMap(Int.init) ?? 0 : 0
 
-    /// The login session `hello` reports. MOCHI_PTYD_TEST_SESSION: a made-up id, or "none" to leave it out
+    /// The login session `hello` reports. LUAR_PTYD_TEST_SESSION: a made-up id, or "none" to leave it out
     /// (what a build 1 helper does).
     static var loginSession: UInt32? {
-        if isTest, let v = ProcessInfo.processInfo.environment["MOCHI_PTYD_TEST_SESSION"] { return UInt32(v) }
+        if isTest, let v = ProcessInfo.processInfo.environment["LUAR_PTYD_TEST_SESSION"] { return UInt32(v) }
         return LoginSession.current
     }
 
@@ -90,7 +90,7 @@ enum Probe {
     }
 }
 
-/// One line per event to stdout (the log file Mochi passes, or /dev/null).
+/// One line per event to stdout (the log file Luar passes, or /dev/null).
 enum Log {
     static func line(_ s: String) {
         var tv = timeval()
@@ -99,7 +99,7 @@ enum Log {
         var tmv = tm()
         localtime_r(&t, &tmv)
         let stamp = String(format: "%04d-%02d-%02d %02d:%02d:%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday, tmv.tm_hour, tmv.tm_min, tmv.tm_sec)
-        let line = "\(stamp) mochi-ptyd: \(s)\n"
+        let line = "\(stamp) luar-ptyd: \(s)\n"
         _ = line.withCString { write(1, $0, strlen($0)) }
     }
 }

@@ -2,7 +2,33 @@
 
 While the first number is 0, anything may still change.
 
-## 0.0.2
+## 0.0.3
+
+A bad fault mended, a calmer sidebar, and one name everywhere.
+
+### Added
+
+- New session is lit in the sidebar while you are on Home
+
+### Changed
+
+- A project keeps its place in the sidebar when you close everything in it
+- The accounts move and shrink with the sidebar as it folds, like everything above them
+- On the folded sidebar, Activity and Settings stand above the accounts
+- Closing a shell asks if anything still runs in it, also inside a script or over ssh
+- Settings, the tour and the first steps move without stutters
+- Wide buttons shrink a little less when you press them
+
+### Fixed
+
+- A click in a session gives it the keyboard again after you clicked in a file or searched
+- Rows in the sidebar slide to their places when the pointer leaves it, instead of jumping
+- Luar notices that Claude has ended in a shell for people whose shell isn’t zsh
+- Shells open properly with strict options in your zsh settings
+
+What comes next is in the [readme](README.md#what-comes-next).
+
+## 0.0.2 (26 December 2026)
 
 The first version anybody else can use.
 
@@ -41,8 +67,6 @@ The first version anybody else can use.
 - Split and Close no longer lie on top of a long session name
 - The side panel’s empty pages always stand in its middle
 
-What comes next is in the [readme](README.md#what-comes-next).
-
 ## 0.0.1 (26 December 2026)
 
 Tested through the night, then installed as the app to work in.
@@ -72,7 +96,7 @@ Tested through the night, then installed as the app to work in.
 ### Fixed
 
 - Create project did nothing when the project had no name
-- New shell on a project’s page opened in another project
+- New shell on a project’s page opened in the home folder
 - Files made in a session couldn’t be read by other people on the Mac
 - Removing a worktree or discarding changes could lose work
 - Opening the app twice could end running sessions

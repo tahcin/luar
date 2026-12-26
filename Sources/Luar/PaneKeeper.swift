@@ -275,8 +275,9 @@ final class PaneChrome {
     func place(_ p: PaneHead.Place) { head.show(facts, p); status.show(facts, besidePanel: p.panelOpen) }
 
     /// The pane gets narrower or lower: what stands at its right and at its foot goes along with those edges.
-    func glide(_ dw: CGFloat, _ dh: CGFloat, over time: TimeInterval, key: String) {
-        head.glide(dw, over: time, key: key)
+    /// `dx`: so far its left edge is from its place.
+    func glide(_ dw: CGFloat, _ dh: CGFloat, dx: CGFloat = 0, over time: TimeInterval, key: String) {
+        head.glide(dw, riding: dx, over: time, key: key)
         status.glide(dw, over: time, key: key)
         for v in [status as NSView, edited, slip].compactMap({ $0 }) where v !== slip { if let l = v.layer { MMotion.shift(l, "position.y", by: dh, over: time, key: key) } }
         if let l = find?.layer { MMotion.shift(l, "position.x", by: dw, over: time, key: key) }
@@ -365,7 +366,7 @@ final class PaneChrome {
 
     /// The terminal find was opened on: what it finds is lit there.
     private weak var lit: SwiftTermCore?
-    private var term: MochiTerminalView? { (pane.shownCore as? SwiftTermCore)?.terminalView }
+    private var term: LuarTerminalView? { (pane.shownCore as? SwiftTermCore)?.terminalView }
 
     func showFind() {
         guard let card, let term else { return }

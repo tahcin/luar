@@ -14,10 +14,10 @@ import AppKit
 enum MMotion {
     // MARK: Switches
 
-    /// `MOCHI_MOTION=0` turns every animation off (bench A/B); `MOCHI_REDUCE_MOTION=1` behaves as if macOS
+    /// `LUAR_MOTION=0` turns every animation off (bench A/B); `LUAR_REDUCE_MOTION=1` behaves as if macOS
     /// "Reduce motion" were on.
-    static var enabled = ProcessInfo.processInfo.environment["MOCHI_MOTION"] != "0"
-    static var forceReduce = ProcessInfo.processInfo.environment["MOCHI_REDUCE_MOTION"] == "1"
+    static var enabled = ProcessInfo.processInfo.environment["LUAR_MOTION"] != "0"
+    static var forceReduce = ProcessInfo.processInfo.environment["LUAR_REDUCE_MOTION"] == "1"
 
     #if DEBUG
     /// The self-checks run in a window nobody sees.
@@ -30,7 +30,7 @@ enum MMotion {
     /// setting changes; in the new look the app's own Movement setting comes first (`Calm` reads the same two).
     static var reduceMotion: Bool {
         if forceReduce { return true }
-        if Look.akari {
+        if Look.paper {
             switch Calm.movement {
             case .reduced: return true
             case .full: return false
@@ -64,7 +64,7 @@ enum MMotion {
 
     /// What a layer does in the new look on the app's one spring (ComponentsTravel.swift): its place, size, shape. A fade has
     /// the plain curve.
-    private static func travels(_ keyPath: String) -> Bool { Look.akari && (keyPath.hasPrefix("position") || keyPath.hasPrefix("bounds") || keyPath.hasPrefix("transform") || keyPath == "shadowPath") }
+    private static func travels(_ keyPath: String) -> Bool { Look.paper && (keyPath.hasPrefix("position") || keyPath.hasPrefix("bounds") || keyPath.hasPrefix("transform") || keyPath == "shadowPath") }
     /// Set while something that already moves is sent elsewhere: every layer of it goes on from this one moment, not from
     /// whenever the turn is done. 0: with the commit.
     static var begin: CFTimeInterval = 0
@@ -104,7 +104,7 @@ enum MMotion {
             a = b
         }
         a.isAdditive = additive
-        if Look.akari {
+        if Look.paper {
             let start = after > 0 ? layer.convertTime(CACurrentMediaTime(), from: nil) + after : begin > 0 ? layer.convertTime(begin, from: nil) : 0
             a.timed(Score(over: a.duration, begin: start, holds: hold))
         } else {
@@ -116,11 +116,11 @@ enum MMotion {
         let k = key ?? keyPath
         let token = nextToken
         nextToken &+= 1
-        layer.setValue(token, forKey: "mochi.token." + k)
+        layer.setValue(token, forKey: "luar.token." + k)
         CATransaction.begin()
         if let completion {
             CATransaction.setCompletionBlock(once({ [weak layer] in
-                guard let layer, (layer.value(forKey: "mochi.token." + k) as? Int) == token else { return }
+                guard let layer, (layer.value(forKey: "luar.token." + k) as? Int) == token else { return }
                 completion()
             }, fallback: a.duration + after))
         }
@@ -153,6 +153,15 @@ enum MMotion {
     static func shift(_ layer: CALayer, _ path: String, by d: CGFloat, over time: TimeInterval, key: String) {
         if abs(d) >= 0.25 { run(layer, path, from: Double(d), to: 0, duration: time, additive: true, key: "\(key).\(path)") }
     }
+    /// The same both ways at once: one animation where it can be one.
+    static func shift(_ layer: CALayer, to p: NSPoint, over time: TimeInterval, key: String) {
+        guard soft else { shift(layer, "position.x", by: p.x, over: time, key: key); shift(layer, "position.y", by: p.y, over: time, key: key); return }
+        guard abs(p.x) >= 0.25 || abs(p.y) >= 0.25 else { return }
+        let a = Travel.soft(from: p, time)
+        a.isAdditive = true
+        a.timed(Score(over: time, begin: begin > 0 ? layer.convertTime(begin, from: nil) : 0))
+        layer.add(a, forKey: key + ".position")
+    }
     /// The same for a point (`position`) and a size (`bounds.size`).
     private static func shift(_ layer: CALayer, by p: NSPoint, size d: NSSize = .zero, over time: TimeInterval, key: String, after: TimeInterval = 0) {
         moves += 1
@@ -162,13 +171,13 @@ enum MMotion {
     private static var moves = 0
     #if DEBUG
     /// Whether it is on its way to its place.
-    static func isMoving(_ v: NSView) -> Bool { v.layer?.animationKeys()?.contains { $0.hasPrefix("mochi.slide") } == true }
+    static func isMoving(_ v: NSView) -> Bool { v.layer?.animationKeys()?.contains { $0.hasPrefix("luar.slide") } == true }
     #endif
 
     // MARK: Pop-ups (sheet, popover, menu, toast)
 
-    static let opacityKey = "mochi.opacity"
-    private static let offsetKey = "mochi.offset"
+    static let opacityKey = "luar.opacity"
+    private static let offsetKey = "luar.offset"
 
     /// A pop-up arriving: opacity to 1 and its vertical offset to 0, from wherever it is (a fresh view
     /// starts transparent, `offsetY` away in its superview's coordinates). Reduce Motion: the fade only.
@@ -197,16 +206,19 @@ enum MMotion {
         run(layer, "transform.translation.y", from: fromY, to: offsetY, duration: duration, curve: DT.Motion.exit, hold: true, key: offsetKey)
     }
 
-    // MARK: Akari's own moves
+    // MARK: Luar's own moves
 
-    private static let pressKey = "mochi.press"
+    private static let pressKey = "luar.press"
+
+    /// How far a control of this size shrinks: to `scale`, and by no more than a wide one can without a leap.
+    static func pressed(_ size: NSSize, _ scale: CGFloat) -> CGFloat { max(scale, 1 - DT.Motion.pressMost / max(1, size.width, size.height)) }
 
     /// A control under the finger: down to `scale` in 100 ms and back in 180, about its middle, from wherever it is.
     static func press(_ view: NSView, down: Bool, scale: CGFloat) {
         guard let layer = view.layer else { return }
         guard canAnimate(view), !reduceMotion else { layer.removeAnimation(forKey: pressKey); return }
         let from = layer.animation(forKey: pressKey) == nil ? CATransform3DIdentity : layer.presentation()?.transform ?? CATransform3DIdentity
-        run(layer, "transform", from: NSValue(caTransform3D: from), to: NSValue(caTransform3D: down ? about(layer, scale) : CATransform3DIdentity),
+        run(layer, "transform", from: NSValue(caTransform3D: from), to: NSValue(caTransform3D: down ? about(layer, pressed(layer.bounds.size, scale)) : CATransform3DIdentity),
             duration: down ? DT.Motion.press : DT.Motion.release, hold: down, key: pressKey)
     }
 
@@ -215,13 +227,13 @@ enum MMotion {
     static func glide(_ view: NSView, from old: NSRect, duration: TimeInterval) {
         guard canAnimate(view), !reduceMotion, let layer = view.layer else { return }
         let f = view.frame, a = layer.anchorPoint, dw = old.width - f.width, dh = old.height - f.height
-        shift(layer, by: NSPoint(x: old.minX - f.minX + a.x * dw, y: old.minY - f.minY + a.y * dh), size: NSSize(width: dw, height: dh), over: duration, key: "mochi.slide")
+        shift(layer, by: NSPoint(x: old.minX - f.minX + a.x * dw, y: old.minY - f.minY + a.y * dh), size: NSSize(width: dw, height: dh), over: duration, key: "luar.slide")
     }
 
     /// A view already in its new place comes to it from `dx`, `dy` away.
     static func arriveFrom(_ view: NSView, dx: CGFloat = 0, dy: CGFloat = 0, duration: TimeInterval) {
         guard canAnimate(view), !reduceMotion, let layer = view.layer else { return }
-        shift(layer, by: NSPoint(x: dx, y: dy), over: duration, key: "mochi.listMove")
+        shift(layer, by: NSPoint(x: dx, y: dy), over: duration, key: "luar.listMove")
     }
 
     /// Scaled about a point of the layer (its middle, unless told otherwise), wherever its anchor is.
@@ -240,7 +252,7 @@ enum MMotion {
             let a = CAKeyframeAnimation(keyPath: "transform")
             a.values = Travel.way(duration).map { k in NSValue(caTransform3D: CATransform3DTranslate(CATransform3DRotate(CATransform3DMakeTranslation(dx, dy, 0), angle * (1 - k), 0, 0, 1), -dx, -dy, 0)) }
             return a.timed(Score(over: duration))
-        }(), forKey: "mochi.turn")
+        }(), forKey: "luar.turn")
     }
     /// It shakes its head, once and gently: it can't yet. Nothing moves away from its place.
     static func sway(_ view: NSView) {
@@ -250,11 +262,11 @@ enum MMotion {
         a.calculationMode = .cubic
         a.isAdditive = true
         a.duration = DT.Motion.slow
-        layer.add(a, forKey: "mochi.sway")
+        layer.add(a, forKey: "luar.sway")
     }
     /// How far it is turned on screen now.
     static func turned(_ view: NSView) -> CGFloat {
-        guard let l = view.layer, l.animation(forKey: "mochi.turn") != nil, let t = l.presentation()?.transform else { return 0 }
+        guard let l = view.layer, l.animation(forKey: "luar.turn") != nil, let t = l.presentation()?.transform else { return 0 }
         return atan2(t.m12, t.m11)
     }
 
@@ -278,7 +290,7 @@ enum MMotion {
         t.subtype = forward ? .fromRight : .fromLeft
         t.duration = duration
         t.timingFunction = DT.Motion.soft
-        layer.add(t, forKey: "mochi.crossfade")
+        layer.add(t, forKey: "luar.crossfade")
     }
 
     /// The same for a bare layer.
@@ -288,7 +300,7 @@ enum MMotion {
         t.type = .fade
         t.duration = duration
         t.timingFunction = DT.Motion.standard
-        layer.add(t, forKey: "mochi.crossfade")
+        layer.add(t, forKey: "luar.crossfade")
     }
 
     /// Fades a view in where it already is (a row, a banner, a panel's first content). Its layout is done
@@ -329,9 +341,9 @@ enum MMotion {
 
     /// There, once what still goes over its place has passed: the first cell of the rail under New session's plus, the
     /// accounts under the last rows.
-    static func showAfter(_ view: NSView, _ wait: TimeInterval = 0.16) {
+    static func showAfter(_ view: NSView, _ wait: TimeInterval = 0.16, fresh: Bool = false) {
         guard canAnimate(view.superview), let layer = view.layer else { view.isHidden = false; return }
-        let from = view.isHidden ? 0 : currentFloat(layer, "opacity", else: 1)
+        let from = view.isHidden || fresh ? 0 : currentFloat(layer, "opacity", else: 1)
         view.isHidden = false
         run(layer, "opacity", from: from, to: layer.opacity, duration: DT.Motion.panel - DT.Motion.quick, key: opacityKey, after: wait)
     }
@@ -370,8 +382,8 @@ enum MMotion {
     /// fade out from a snapshot (a handful at most). Reduce Motion: fades only, no slides.
     static let listCap = 40
 
-    /// Akari: rows take 220 ms to their new place (`moving`: 320 between the Inbox's groups), and a new row comes down 8 pt.
-    static func list(in container: NSView, moving: TimeInterval = Look.akari ? DT.Motion.move : DT.Motion.slide, _ change: () -> Void) {
+    /// On paper: rows take 220 ms to their new place (`moving`: 320 between the Inbox's groups), and a new row comes down 8 pt.
+    static func list(in container: NSView, moving: TimeInterval = Look.paper ? DT.Motion.move : DT.Motion.slide, _ change: () -> Void) {
         guard canAnimate(container) else { change(); return }
         struct Before { let view: NSView; let origin, stood: NSPoint }
         var before: [ObjectIdentifier: Before] = [:]
@@ -397,27 +409,27 @@ enum MMotion {
         let arrived = after.filter { before[ObjectIdentifier($0)] == nil }
         guard gone.count + arrived.count <= listCap else { return }
         // What is new waits until the others have made room: never words over words.
-        let makeRoom = Look.akari && !reduceMotion && !arrived.isEmpty && after.contains { v in before[ObjectIdentifier(v)].map { abs($0.origin.y - v.frame.minY) >= 0.5 } ?? false }
+        let makeRoom = Look.paper && !reduceMotion && !arrived.isEmpty && after.contains { v in before[ObjectIdentifier(v)].map { abs($0.origin.y - v.frame.minY) >= 0.5 } ?? false }
         let wait = makeRoom ? DT.Motion.makeRoom : 0
         // And what moves up into a place lets the one that stood there go first.
-        let after0 = Look.akari && !gone.isEmpty && arrived.isEmpty ? DT.Motion.makeRoom / 2 : 0
+        let after0 = Look.paper && !gone.isEmpty && arrived.isEmpty ? DT.Motion.makeRoom / 2 : 0
         for v in after {
             guard let layer = v.layer else { continue }
             if let b = before[ObjectIdentifier(v)] {
                 // (the new look adds to what still runs, today's starts again from where it is seen)
-                let from = Look.akari ? b.stood : b.origin, dx = from.x - v.frame.minX, dy = from.y - v.frame.minY
+                let from = Look.paper ? b.stood : b.origin, dx = from.x - v.frame.minX, dy = from.y - v.frame.minY
                 guard !reduceMotion, abs(dx) >= 0.5 || abs(dy) >= 0.5 else { continue }
-                if Look.akari { shift(layer, by: NSPoint(x: dx, y: dy), over: moving, key: "mochi.listMove", after: after0); continue }
+                if Look.paper { shift(layer, by: NSPoint(x: dx, y: dy), over: moving, key: "luar.listMove", after: after0); continue }
                 run(layer, "position", from: NSValue(point: NSPoint(x: dx, y: dy)), to: NSValue(point: .zero),
-                    duration: moving, additive: true, key: "mochi.listMove", after: after0)
-            } else if Look.akari, let g = going[ObjectIdentifier(v)] {
+                    duration: moving, additive: true, key: "luar.listMove", after: after0)
+            } else if Look.paper, let g = going[ObjectIdentifier(v)] {
                 run(layer, "opacity", from: g.strength * layer.opacity, to: layer.opacity, duration: DT.Motion.slide, key: opacityKey)
-                if !reduceMotion { shift(layer, by: NSPoint(x: g.at.x - v.frame.minX, y: g.at.y - v.frame.minY), over: moving, key: "mochi.listMove") }
+                if !reduceMotion { shift(layer, by: NSPoint(x: g.at.x - v.frame.minX, y: g.at.y - v.frame.minY), over: moving, key: "luar.listMove") }
             } else {
                 run(layer, "opacity", from: 0, to: layer.opacity, duration: DT.Motion.slide, key: opacityKey, after: wait)
-                if Look.akari, !reduceMotion {
+                if Look.paper, !reduceMotion {
                     run(layer, "position", from: NSValue(point: NSPoint(x: 0, y: container.isFlipped ? -DT.Motion.rise : DT.Motion.rise)), to: NSValue(point: .zero),
-                        duration: DT.Motion.slide, additive: true, key: "mochi.listMove", after: wait)
+                        duration: DT.Motion.slide, additive: true, key: "luar.listMove", after: wait)
                 }
             }
         }
@@ -492,25 +504,25 @@ enum MMotion {
     /// Moves `view` to `frame`, sliding from where it is on screen (critically damped spring) when it can
     /// be seen and Reduce Motion is off; otherwise it jumps. For views whose layer has no contents to
     /// stretch (MLayerView: fill, border and radius as layer properties), so a size change costs nothing.
-    /// Akari has one spring for everything; `duration` is its time (today's own settles in about 160 ms).
+    /// Luar has one spring for everything; `duration` is its time (today's own settles in about 160 ms).
     static func slide(_ view: NSView, to frame: NSRect, duration: TimeInterval = DT.Motion.slide) {
         guard view.frame != frame else { return }
         guard canAnimate(view), !reduceMotion, let layer = view.layer, !view.frame.isEmpty else {
-            if let l = view.layer { for k in l.animationKeys() ?? [] where k.hasPrefix("mochi.slide") { l.removeAnimation(forKey: k) } }
+            if let l = view.layer { for k in l.animationKeys() ?? [] where k.hasPrefix("luar.slide") { l.removeAnimation(forKey: k) } }
             view.frame = frame
             return
         }
-        if Look.akari { let old = view.frame; view.frame = frame; glide(view, from: old, duration: duration); return }
+        if Look.paper { let old = view.frame; view.frame = frame; glide(view, from: old, duration: duration); return }
         let fromPos = layer.presentation()?.position ?? layer.position
         let fromSize = layer.presentation()?.bounds.size ?? layer.bounds.size
         view.frame = frame
         let dp = NSPoint(x: fromPos.x - layer.position.x, y: fromPos.y - layer.position.y)
         let ds = NSSize(width: fromSize.width - layer.bounds.width, height: fromSize.height - layer.bounds.height)
         run(layer, "position", from: NSValue(point: dp), to: NSValue(point: .zero), duration: duration, spring: true,
-            additive: true, key: "mochi.slidePos")
+            additive: true, key: "luar.slidePos")
         if ds != .zero {
             run(layer, "bounds.size", from: NSValue(size: ds), to: NSValue(size: .zero), duration: duration, spring: true,
-                additive: true, key: "mochi.slideSize")
+                additive: true, key: "luar.slideSize")
         }
     }
 }
@@ -603,9 +615,9 @@ final class MHoverWash {
         let from = MMotion.current(layer, "opacity")
         v.alphaValue = opacity
         if animated, MMotion.canAnimate(host) {
-            MMotion.run(layer, "opacity", from: from, to: Float(opacity), duration: over ?? (rising ? DT.Motion.fast : DT.Motion.quick), key: "mochi.wash")
+            MMotion.run(layer, "opacity", from: from, to: Float(opacity), duration: over ?? (rising ? DT.Motion.fast : DT.Motion.quick), key: "luar.wash")
         } else {
-            layer.removeAnimation(forKey: "mochi.wash")
+            layer.removeAnimation(forKey: "luar.wash")
         }
     }
 

@@ -4,8 +4,8 @@ import Darwin
 
 // How a movement looks and what it costs, frame by frame, at real speed, in the app's own window off screen.
 //
-//   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --film <name>|all|list --debug-control
-//       [--to docs/screens/akari-window] [--light] [--runs 3] [--say] [--crop x,y,width,height]
+//   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --film <name>|all|list --debug-control
+//       [--to docs/screens/window] [--light] [--runs 3] [--say] [--crop x,y,width,height]
 //
 // Each scene is one interaction and gives one picture, `motion-<name>.png`: a row of frames per take, with their times.
 // Beside the pictures every followed thing is looked at once per display frame, in what is on screen (the presentation
@@ -19,9 +19,9 @@ import Darwin
 /// How many times as long a movement takes that can be filmed slowly (Film.flicker).
 enum FilmPace {
     nonisolated(unsafe) static var slow = 1.0
-    /// `MOCHI_FILM_WITHOUT=hold,sight,join,fade`: the passes without what keeps them from flashing, to see `--film passes-switch-*`
+    /// `LUAR_FILM_WITHOUT=hold,sight,join,fade`: the passes without what keeps them from flashing, to see `--film passes-switch-*`
     /// find it: held until they are put to rest; a face that goes kept inside the window; who covers whom changes without a leap; one face comes as the other goes.
-    static let without = Set((ProcessInfo.processInfo.environment["MOCHI_FILM_WITHOUT"] ?? "").split(separator: ",").map(String.init))
+    static let without = Set((ProcessInfo.processInfo.environment["LUAR_FILM_WITHOUT"] ?? "").split(separator: ",").map(String.init))
 }
 
 @MainActor
@@ -54,8 +54,8 @@ final class Film {
     static let limit = 0.008
     /// Seconds from one picture to the next.
     private var pace = 1.0 / 60
-    /// `MOCHI_FILM_CARELESS=1`: without what keeps a sheet from being seen whole before it grows, to see `--film flash` find it.
-    static let careless = ProcessInfo.processInfo.environment["MOCHI_FILM_CARELESS"] == "1"
+    /// `LUAR_FILM_CARELESS=1`: without what keeps a sheet from being seen whole before it grows, to see `--film flash` find it.
+    static let careless = ProcessInfo.processInfo.environment["LUAR_FILM_CARELESS"] == "1"
     /// `--crop`: another part of the window than the scene's own, for a closer look.
     fileprivate static var closer: NSRect?
 
@@ -150,6 +150,8 @@ final class Film {
     /// filmed more than once for `--runs`.
     /// How long after what was done something may still move. A scene with many things one after the other says more.
     var stands = 0.62
+    /// So long the scene itself holds the main thread up, to see what comes of it: that isn't the app's.
+    var pause = 0.0
     func take(_ title: String, for seconds: Double = 0.45, at more: [(Double, @MainActor () -> Void)] = [], again: (@MainActor () -> Void)? = nil, _ act: @escaping @MainActor () -> Void) {
         var best = record(title, seconds, more, act)
         if let again {
@@ -240,12 +242,12 @@ final class Film {
                         for c in 0..<n { meet(min(a[c], b[c]) - whole[c], "is there, goes and comes back", j, c) }
                     } }
                 }
-                // a step is held against the largest one near it, before and after; not where what was done begins a new movement
-                let steps = (0..<(g.count - 1)).map { pair($0, $0 + 1) }
+                // A step is held against how fast it changes just before and after, not against the steps themselves: a busy Mac
+                // gives fewer pictures, and in a gap more moves.
+                let steps = (0..<(g.count - 1)).map { pair($0, $0 + 1) }, lasts = (0..<(g.count - 1)).map { Float(max(0.004, f[$0 + 1].t - f[$0].t)) }
                 for j in steps.indices {
                     let around = (max(0, j - 3)...min(steps.count - 1, j + 3)).filter { $0 != j }
-                    guard f[j + 1].t - f[j].t < 0.02 else { continue }
-                    for c in 0..<n { meet(steps[j][c] - 3 * (around.map { steps[$0][c] }.max() ?? 0), "jumps", j + 1, c) }
+                    for c in 0..<n { meet(steps[j][c] - 3 * lasts[j] * (around.map { steps[$0][c] / lasts[$0] }.max() ?? 0), "jumps", j + 1, c) }
                 }
             } else {
                 for j in g.indices where f[j].t > stood + 0.012 { let d = apart(j, g.count - 1); for c in 0..<n { meet(d[c], "is seen again after it stood", j, c) } }
@@ -406,7 +408,7 @@ final class Film {
         for x in sequence(first: l, next: { $0 === top ? nil : $0.superlayer }) { for k in x.animationKeys() ?? [] { if let a = x.animation(forKey: k) as? CABasicAnimation, a.isAdditive, !a.isRemovedOnCompletion, a.keyPath == "position.x", let d = a.fromValue as? Double, d == a.toValue as? Double { model.origin.x += d } } }
         guard let p = l.presentation(), let q = top.presentation() else { return Seen(t: t, shown: model, model: model, alpha: 0, wants: 1) }
         var a: Float = 1, m: Float = 1, x: CALayer? = l
-        while let c = x, c !== top { a *= c.presentation()?.opacity ?? c.opacity; m *= c.animation(forKey: "mochi.begun") == nil ? c.opacity : 1; x = c.superlayer }
+        while let c = x, c !== top { a *= c.presentation()?.opacity ?? c.opacity; m *= c.animation(forKey: "luar.begun") == nil ? c.opacity : 1; x = c.superlayer }
         var r = p.convert(p.bounds, to: q)
         if !top.contentsAreFlipped() { r.origin.y = top.bounds.height - r.maxY }
         return Seen(t: t, shown: r, model: model, alpha: CGFloat(a), wants: CGFloat(m), home: v.superview.map(ObjectIdentifier.init), drawn: Self.drawn(l))
@@ -517,7 +519,7 @@ final class Film {
         if let m = take.moved, m.upperBound > take.acts.last! + stands { say("something still moves \(ms(m.upperBound) - ms(take.acts.last!)) ms after") }
         if Self.counts, let b = take.blocks.filter({ b in
             // the turn that answers a click in the middle of a movement may take a display frame; Core Animation carries on meanwhile
-            b.moving && b.long > (take.acts.contains { $0 > b.from - 0.002 && $0 < b.from + b.long } ? Self.limit * 2 : Self.limit)
+            b.moving && b.long > (take.acts.contains { $0 > b.from - 0.002 && $0 < b.from + b.long } ? Self.limit * 2 : Self.limit) + pause
         }).max(by: { $0.long < $1.long }) { say(String(format: "the main thread is busy for %.1f ms while something moves", b.long * 1000)) }
     }
     /// What only a paper that opens and closes can do wrong.
@@ -640,7 +642,7 @@ final class Film {
         if what == "list" { scenes.forEach { print("\($0.name.padding(toLength: 26, withPad: " ", startingAt: 0)) \($0.says)") }; exit(0) }
         let names = what.split(separator: ",").map(String.init)
         let chosen = (scenes + WindowFilms.loops).filter { s in what == "all" ? !s.name.hasPrefix("_") : names.contains { s.name == $0 || $0.hasSuffix("*") && s.name.hasPrefix($0.dropLast()) } }
-        guard Look.akari, !chosen.isEmpty, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs MOCHI_LOOK=akari, --debug-control and the name of a scene (--film list)"); exit(2) }
+        guard Look.paper, !chosen.isEmpty, MainWindowController.isTestInstance, !AppCopy.isInstalled else { print("needs LUAR_LOOK=paper, --debug-control and the name of a scene (--film list)"); exit(2) }
         // One process per scene: none begins with what another one left behind.
         if chosen.count > 1 {
             var bad = 0
@@ -656,7 +658,7 @@ final class Film {
             print(bad == 0 ? "films: all \(chosen.count) are clean" : "films: \(bad) of \(chosen.count) have faults")
             exit(bad == 0 ? 0 : 1)
         }
-        let dark = !args.contains("--light"), to = value("--to") ?? "docs/screens/akari-window", scene = chosen[0], app = NSApplication.shared
+        let dark = !args.contains("--light"), to = value("--to") ?? "docs/screens/window", scene = chosen[0], app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         DT.registerFonts()

@@ -528,7 +528,7 @@ final class TranscriptReader {
 final class TranscriptWatcher {
     let path: String
     private let reader: TranscriptReader
-    private let queue = DispatchQueue(label: "mochi.transcript", qos: .utility)
+    private let queue = DispatchQueue(label: "luar.transcript", qos: .utility)
     private var watch: FSWatch?
     private var reading = false
     private var again = false

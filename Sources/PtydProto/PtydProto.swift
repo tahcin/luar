@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-/// The mochi-ptyd socket protocol (docs/M6-design.md), shared by the helper and Mochi.
+/// The luar-ptyd socket protocol (docs/M6-design.md), shared by the helper and Luar.
 ///
 /// A frame is an 8-byte header — `len:u32 LE | type:u8 | flags:u8 | 0:u16` — then `len` payload bytes.
 /// `flags & Frame.hasFd`: one descriptor rides on the frame (SCM_RIGHTS). JSON payloads ignore unknown
@@ -9,15 +9,15 @@ import Darwin
 public enum PtydProto {
     /// Incompatible protocol changes only.
     public static let version = 1
-    /// Bumped whenever the helper's code changes. Mochi compares the running helper's build with the one
+    /// Bumped whenever the helper's code changes. Luar compares the running helper's build with the one
     /// it was built with to know an update is waiting (it never restarts a helper that hosts sessions).
     /// 2: exits are always collected (no ghost sessions), closing sessions aren't listed, `folder`, the
-    /// login session in `hello`, children keep the file limit Mochi was started with.
+    /// login session in `hello`, children keep the file limit Luar was started with.
     /// 3: sessions get the person's file mask, not the helper's own.
     public static let helperBuild = 3
     /// Largest payload either side accepts.
     public static let maxPayload = 16 << 20
-    /// Socket file name in Mochi's support folder (MOCHI_PTYD_SOCK overrides the whole path).
+    /// Socket file name in Luar's support folder (LUAR_PTYD_SOCK overrides the whole path).
     public static let socketName = "ptyd.sock"
 }
 
@@ -96,7 +96,7 @@ public struct Hello: Codable {
     public var proto: Int
     public var build: Int
     public var pid: Int32
-    /// The helper's macOS login session (build 2). Mochi goes by what the kernel says about the helper
+    /// The helper's macOS login session (build 2). Luar goes by what the kernel says about the helper
     /// (`LoginSession.of`), which also works for a helper that doesn't send this; this is the fallback,
     /// and what test instances override.
     public var session: UInt32?
@@ -107,7 +107,7 @@ public struct Hello: Codable {
 
 /// The macOS login session a process belongs to: its audit session id. Each login gets a new one, every
 /// process started in it inherits it for life, and the keychain, the GUI and `launchctl managername` all
-/// hang off it. A helper whose id differs from Mochi's was started before the last logout.
+/// hang off it. A helper whose id differs from Luar's was started before the last logout.
 public enum LoginSession {
     /// nil when macOS can't say (then nothing is treated as foreign).
     public static let current: UInt32? = {

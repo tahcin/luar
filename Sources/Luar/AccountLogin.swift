@@ -127,7 +127,7 @@ struct LoginEvidence: Equatable {
 @MainActor
 enum AccountLogin {
     /// Posted on the main queue when an account's problem appears or goes away.
-    static let didChange = Notification.Name("MochiAccountLoginChanged")
+    static let didChange = Notification.Name("LuarAccountLoginChanged")
     /// [accountId: seconds since 1970]: when Claude last said the login expired. A date, nothing else.
     private static let key = "accounts.loginExpiredSaid"
     /// The same for when each login ends, so that a new login is known as one also after a relaunch.
@@ -237,7 +237,7 @@ extension ClaudeAnswer {
 
 // MARK: - Self-test (part of `--page-window accounts --accounts-selftest`)
 
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 extension LoginEvidence {
     /// The rules alone, on made-up times: no Claude Code, no files. Prints PASS/FAIL lines.
     static func selfTest() -> Bool {

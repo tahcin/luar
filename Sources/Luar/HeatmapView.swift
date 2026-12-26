@@ -330,7 +330,7 @@ final class ActivityHeatmapView: NSView {
     }
     private var observer: NSObjectProtocol?
     private var seq = 0
-    private static let queue = DispatchQueue(label: "mochi.activity.heatmap", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "luar.activity.heatmap", qos: .userInitiated)
 
     init(filter: ActivityFilter) {
         self.filter = filter

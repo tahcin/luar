@@ -10,17 +10,21 @@ import AppKit
 
 @MainActor enum Crest {
     /// In the order they are given out.
-    static let names = all.keys.sorted { turn($0) < turn($1) }
-    private static func turn(_ n: String) -> Int { (all[n] as? [String: Any])?["turn"] as? Int ?? 99 }
+    static let names = all.keys.sorted { place($0) < place($1) }
+    private static func place(_ n: String) -> Int { (all[n] as? [String: Any])?["turn"] as? Int ?? 99 }
     static func word(_ name: String) -> String { (all[name] as? [String: Any])?["word"] as? String ?? "" }
     /// The first crest nobody else has.
     static func free(taken: [String]) -> String { names.first { !taken.contains($0) } ?? names[taken.count % names.count] }
 
     /// One step of a stencil: ink laid down, or a cut through what is there.
     private struct Step { let path: CGPath; let width: CGFloat?; let cut, evenOdd, round, join: Bool }
-    private static let all = Art.json("crests.json")
-    private static var cuts: [String: [Step]] = [:]
-    private static func steps(_ name: String, _ kind: String) -> [Step] {
+    private nonisolated(unsafe) static let all = Art.json("crests.json")
+    // (a strip with a crest on it is painted on another thread)
+    private nonisolated(unsafe) static var cuts: [String: [Step]] = [:]
+    private nonisolated static let turn = NSLock()
+    private nonisolated static func steps(_ name: String, _ kind: String) -> [Step] {
+        turn.lock()
+        defer { turn.unlock() }
         let key = "\(name).\(kind)"
         if let s = cuts[key] { return s }
         let list = ((all[name] ?? all["mountain"]) as? [String: Any])?[kind] as? [[String: Any]] ?? []
@@ -34,7 +38,7 @@ import AppKit
 
     /// Three drawings: from 30 pt with its fine cuts, under 30 without them, under 18 the bare sign. `printed` is the
     /// large one on a pass: the edge gives a little and the ink is thin in places.
-    static func paint(_ name: String, in r: CGRect, tint: CGColor, printed: Bool = false, _ c: CGContext) {
+    nonisolated static func paint(_ name: String, in r: CGRect, tint: CGColor, printed: Bool = false, _ c: CGContext) {
         let z = min(r.width, r.height)
         c.saveGState()
         c.translateBy(x: r.minX, y: r.minY)
@@ -107,7 +111,11 @@ enum AccountStanding: String, CaseIterable {
     private(set) var tight: CGFloat?
     /// For `used`: nobody has said yet. The crest stands alone, without a ring that would say "nothing used".
     static let unknown: CGFloat = -1
-    let size: CGFloat
+    /// Changes where one ring stands in two places (the sidebar's foot and its rail): `glide` takes it there.
+    var size: CGFloat { didSet { if size != oldValue { invalidateIntrinsicContentSize(); needsLayout = true; needsDisplay = true } } }
+    /// It goes from one size to another in front of the person. The air around it is a part of its size then, so that its
+    /// pictures in both sizes lie on each other exactly while one goes over into the other.
+    var grows = false { didSet { if grows != oldValue { needsDisplay = true } } }
     /// The forecast in words, said instead of the percentage: "runs out 18 minutes early".
     private(set) var detail: String?
 
@@ -123,15 +131,37 @@ enum AccountStanding: String, CaseIterable {
 
     override var artSize: CGSize { CGSize(width: size, height: size) }
     /// Round ends reach a hair past the edge.
-    override var artOutset: NSEdgeInsets { let o = Self.outset(size); return NSEdgeInsets(top: o, left: o, bottom: o, right: o) }
+    override var artOutset: NSEdgeInsets { let o = air(size); return NSEdgeInsets(top: o, left: o, bottom: o, right: o) }
     static func outset(_ z: CGFloat) -> CGFloat { 1 }
-    override func still(scale: CGFloat, appearance: NSAppearance) -> CGImage? {
-        ArtCache.shared.image("ring|\(crest)|\((used * 1000).rounded())|\(((tight ?? used) * 1000).rounded())|\(standing.rawValue)|\(size)|\(scale)|\(appearance.isDarkArt)|\(OwnColour.name(crest: crest) ?? "")") {
-            picture(used, tight, scale, appearance)
+    private func air(_ z: CGFloat) -> CGFloat { grows ? z / 4 : Self.outset(z) }
+    override func still(scale: CGFloat, appearance: NSAppearance) -> CGImage? { still(size, scale, appearance) }
+    private func still(_ size: CGFloat, _ scale: CGFloat, _ appearance: NSAppearance) -> CGImage? {
+        ArtCache.shared.image("ring|\(crest)|\((used * 1000).rounded())|\(((tight ?? used) * 1000).rounded())|\(standing.rawValue)|\(size)|\(air(size))|\(scale)|\(appearance.isDarkArt)|\(OwnColour.name(crest: crest) ?? "")") {
+            picture(used, tight, scale, appearance, size)
         }
     }
-    private func picture(_ used: CGFloat, _ tight: CGFloat?, _ scale: CGFloat, _ a: NSAppearance) -> CGImage? {
-        let o = Self.outset(size)
+    /// It has its new size and place already and comes from `z`: one ring all the way, sharp at both ends. Turned round it
+    /// goes on from where it is, in size and in how far its picture has gone over into the other.
+    func glide(from z: CGFloat, over time: TimeInterval, key: String) {
+        guard z != size, grows, mayMove else { return }
+        let old = still(z, artScale, effectiveAppearance), lasts = time * 0.6, now = CACurrentMediaTime()
+        layoutSubtreeIfNeeded()
+        showStill()
+        for side in ["width", "height"] { MMotion.shift(art, "bounds.size." + side, by: (z - size) * 1.5, over: time, key: key) }
+        let gone = min(1, max(0, (now - changed) / lasts)), start = now - (1 - gone) * lasts
+        changed = start
+        let f = CABasicAnimation(keyPath: "contents")
+        f.fromValue = old
+        f.duration = lasts
+        if gone < 1 { f.beginTime = art.convertTime(start, from: nil) }
+        art.add(f, forKey: "luar.grows")
+    }
+    /// Its picture in another size is made ahead, so that the fold doesn't wait for it.
+    func ready(for z: CGFloat) { _ = still(z, artScale, effectiveAppearance) }
+    /// When its picture began to go over into the one it has.
+    private var changed: CFTimeInterval = 0
+    private func picture(_ used: CGFloat, _ tight: CGFloat?, _ scale: CGFloat, _ a: NSAppearance, _ size: CGFloat) -> CGImage? {
+        let o = air(size)
         return ArtCanvas.image(CGSize(width: size + o * 2, height: size + o * 2), scale: scale) { c in
             Self.paint(crest, in: CGRect(x: o, y: o, width: size, height: size), used: used, tight: tight, standing: standing, ArtColours.of(dark: a.isDarkArt), dark: a.isDarkArt, c)
             // ui.css: a small dot in the account's own colour, only while that setting is on
@@ -154,8 +184,8 @@ enum AccountStanding: String, CaseIterable {
         guard mayMove, from != nil else { art.removeAnimation(forKey: ArtFrames.key); return }
         let lasts = 0.24
         if was.0 == self.crest, was.2 == self.standing, was.1 >= 0, self.used >= 0 {
-            let scale = artScale, n = ArtFrames.count(lasts, bytesEach: Int(pow((size + Self.outset(size) * 2) * scale, 2)) * 4), a = effectiveAppearance
-            ArtFrames.play((1...n).compactMap { let t = 1 - pow(1 - CGFloat($0) / CGFloat(n), 3); let warm = (was.3 ?? was.1) + ((self.tight ?? self.used) - (was.3 ?? was.1)) * t; return picture(was.1 + (self.used - was.1) * t, warm, scale, a) }, over: lasts, on: art)
+            let scale = artScale, n = ArtFrames.count(lasts, bytesEach: Int(pow((size + air(size) * 2) * scale, 2)) * 4), a = effectiveAppearance
+            ArtFrames.play((1...n).compactMap { let t = 1 - pow(1 - CGFloat($0) / CGFloat(n), 3); let warm = (was.3 ?? was.1) + ((self.tight ?? self.used) - (was.3 ?? was.1)) * t; return picture(was.1 + (self.used - was.1) * t, warm, scale, a, size) }, over: lasts, on: art)
         } else {
             let f = CABasicAnimation(keyPath: "contents")
             f.fromValue = from; f.duration = lasts

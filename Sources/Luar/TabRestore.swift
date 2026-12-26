@@ -1,12 +1,12 @@
 import AppKit
 import PtydProto
 
-/// Open tabs survive a Mochi restart (spec 7.1). Sessions in the mochi-ptyd helper (M6) keep running
+/// Open tabs survive a Luar restart (spec 7.1). Sessions in the luar-ptyd helper (M6) keep running
 /// through a quit, crash or rebuild: on launch their tabs attach again (same tab id, the helper replays
-/// the screen). In-process sessions end with Mochi, but Claude keeps each conversation on disk, so Mochi
+/// the screen). In-process sessions end with Luar, but Claude keeps each conversation on disk, so Luar
 /// saves its tabs as they change and reopens them on launch: Claude tabs with `claude --resume <id>` on
-/// the same account, shells in the same folder. Only a turn that was mid-flight is lost, which is why
-/// build.sh still refuses while Claude is working in-process (it reads `working` from this file).
+/// the same account, shells in the same folder. Only a turn that was mid-flight is lost: `working` in this
+/// file says how many there are.
 @MainActor
 enum TabRestore {
     struct Saved: Codable, Equatable {
@@ -16,9 +16,9 @@ enum TabRestore {
         var sessionId: String?        // Claude's session id, for --resume
         /// When the tab first started, so its row keeps its age across restarts (QA B-9). Older files have none.
         var startedAt: Date? = nil
-        /// M6: the tab's id, which is also its mochi-ptyd session id when `host` is "helper".
+        /// M6: the tab's id, which is also its luar-ptyd session id when `host` is "helper".
         var id: String? = nil
-        /// M6: "helper" when the session runs in mochi-ptyd (it survives Mochi); nil for in-process.
+        /// M6: "helper" when the session runs in luar-ptyd (it survives Luar); nil for in-process.
         var host: String? = nil
         /// Claude had already ended (or its helper went away): the tab comes back as a shell offering Resume, and
         /// Claude isn't started. `title` is what the ended session was called; nothing running sets it again.
@@ -32,7 +32,7 @@ enum TabRestore {
         var tabs: [Saved]
         var selected: Int?
         var windowOpen: Bool
-        /// In-process Claude tabs mid-turn right now; build.sh refuses to quit Mochi while this is above 0.
+        /// In-process Claude tabs mid-turn right now: what quitting would cut off.
         /// (Helper sessions keep running through a rebuild and don't count.)
         var working: Int
         /// Split panes (R8): indices into `tabs` shown side by side, and their direction.
@@ -45,8 +45,8 @@ enum TabRestore {
         var closed: [String]? = nil
     }
 
-    /// MOCHI_TABS_FILE points a test instance at its own file (and turns restore on for it).
-    private static let testFile = ProcessInfo.processInfo.environment["MOCHI_TABS_FILE"]
+    /// LUAR_TABS_FILE points a test instance at its own file (and turns restore on for it).
+    private static let testFile = ProcessInfo.processInfo.environment["LUAR_TABS_FILE"]
     static let url = testFile.map { URL(fileURLWithPath: $0) } ?? Paths.support.appendingPathComponent("tabs.json")
     private static var last: State?
     /// Set once the app starts quitting: tabs closing on the way out must not overwrite the list.
@@ -79,7 +79,7 @@ enum TabRestore {
     private static func isClosed(_ s: SessionInfo) -> Bool { closed.contains(s.id) || closed.contains("tab:" + tabId(s)) }
 
     /// The file is written here, in order, so that a slow disk never holds up a click.
-    private static let writer = DispatchQueue(label: "mochi.tabs.save", qos: .userInitiated)
+    private static let writer = DispatchQueue(label: "luar.tabs.save", qos: .userInitiated)
 
     /// Quitting: the last state, on disk before the process goes.
     static func finish() {
@@ -130,7 +130,7 @@ enum TabRestore {
         let state = State(tabs: saved, selected: tabs.firstIndex { $0.id == wc.tabs.selectedID },
                           windowOpen: wc.isOpen, working: tabs.filter { $0.isWorking && !Self.inHelper($0, wc) }.count,
                           panes: shown.count > 1 ? shown : nil, axis: shown.count > 1 ? wc.stage.axis.rawValue : nil,
-                          columns: shown.count > 1 && Look.akari ? wc.stage.grid.columns.map { $0.compactMap { id in tabs.firstIndex { $0.id == id } } } : nil,
+                          columns: shown.count > 1 && Look.paper ? wc.stage.grid.columns.map { $0.compactMap { id in tabs.firstIndex { $0.id == id } } } : nil,
                           closed: closed.isEmpty ? nil : closed)
         guard state != last else { return }
         last = state
@@ -160,7 +160,7 @@ enum TabRestore {
         if !whole || rename(temp, url.path) != 0 { unlink(temp) }
     }
 
-    /// M6: the tab's session runs in mochi-ptyd (or is about to attach to one).
+    /// M6: the tab's session runs in luar-ptyd (or is about to attach to one).
     static func inHelper(_ tab: TerminalTab, _ wc: MainWindowController) -> Bool {
         (tab.core as? SwiftTermCore)?.helperSessionId != nil || tab.held == .helperSilent
     }
@@ -176,11 +176,11 @@ enum TabRestore {
     private static func readPending() -> State? {
         if pendingRead { return pending }
         pendingRead = true
-        if !frozen { chmod(url.path, 0o600) }   // older Mochis wrote it readable by everyone
+        if !frozen { chmod(url.path, 0o600) }   // older versions wrote it readable by everyone
         guard !frozen, let data = try? Data(contentsOf: url),
               let state = try? JSONDecoder().decode(State.self, from: data) else { return nil }
         closed = state.closed ?? []
-        guard MochiSettings.restoreOnLaunch, !state.tabs.isEmpty else { return nil }
+        guard LuarSettings.restoreOnLaunch, !state.tabs.isEmpty else { return nil }
         pending = state
         return state
     }
@@ -217,7 +217,7 @@ enum TabRestore {
         }
         var waiting: [UUID: String] = [:]
         func open(_ s: Saved, start: Bool) -> UUID {
-            // By id alone: a Mochi killed right after opening a tab may not have saved its `host` yet, and starting
+            // By id alone: a Luar killed right after opening a tab may not have saved its `host` yet, and starting
             // that tab again would put a second session beside the one still running.
             if let id = s.id, let info = helperSessions.removeValue(forKey: id),
                let tab = attach(info, wc, accounts, saved: s, start: start) {
@@ -245,7 +245,7 @@ enum TabRestore {
         let visible = Set(panes + [selected ?? 0])
         let opened: [UUID] = state.tabs.enumerated().map { open($0.element, start: visible.contains($0.offset)) }
         for (id, s) in zip(opened, state.tabs) { if let t = s.startedAt { wc.sessions.restoreStartedAt(tabId: id, t) } }
-        // Helper sessions with no saved tab (Mochi crashed before saving, or restore is off): after the rest.
+        // Helper sessions with no saved tab (Luar crashed before saving, or restore is off): after the rest.
         let orphans = (Array(helperSessions.values) + extra).sorted { $0.startedAt < $1.startedAt }.compactMap { info -> UUID? in
             // Not started here: selecting the first one below starts it, the rest start after the first frame.
             attach(info, wc, accounts, saved: nil, start: false)
@@ -256,7 +256,7 @@ enum TabRestore {
             wc.tabs.select(opened[panes[0]])
             let axis = TerminalStage.Axis(rawValue: state.axis ?? "") ?? .columns
             for i in panes.dropFirst() { wc.stage.insertPane(tabID: opened[i], axis: axis) }
-            if Look.akari, let c = state.columns, c.flatMap({ $0 }) == panes { wc.stage.putGrid(StageGrid(grid: PaneGrid(c.map { $0.map { opened[$0] } }), focused: wc.stage.focusedTabID)) }
+            if Look.paper, let c = state.columns, c.flatMap({ $0 }) == panes { wc.stage.putGrid(StageGrid(grid: PaneGrid(c.map { $0.map { opened[$0] } }), focused: wc.stage.focusedTabID)) }
         }
         if let i = selected { wc.tabs.select(opened[i]) }
         LaunchPhase.afterFirstFrame("launch.restore.startPending") {
@@ -335,7 +335,7 @@ enum TabRestore {
         }
     }
 
-    /// Once, a few seconds after launch: a session that came up in a helper only now (the last Mochi asked a stalled
+    /// Once, a few seconds after launch: a session that came up in a helper only now (the last Luar asked a stalled
     /// one for it and was gone before it got there).
     static func adoptStrays() {
         guard Ptyd.available else { return }

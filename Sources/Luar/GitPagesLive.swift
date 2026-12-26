@@ -1,8 +1,8 @@
 // Compiled out of the shipped build, like the other checks.
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
-/// The second half of `MOCHI_LOOK=akari Luar --component-png git <folder> --check`: the real Changes and Pull request
+/// The second half of `LUAR_LOOK=paper Luar --component-png git <folder> --check`: the real Changes and Pull request
 /// pages in a window nobody sees, pressed like a person would, on throwaway repositories. `claude` and `gh` are stand-ins
 /// written into the same folder and put first on this process's PATH; the Trash and the undo copies are folders there too.
 @MainActor enum GitPagesLive {
@@ -42,13 +42,13 @@ import AppKit
         GitPagesCheck.write(bin, "gh", ghStub)
         chmod(bin + "/claude", 0o755); chmod(bin + "/gh", 0o755)
         setenv("PATH", bin + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"), 1)
-        setenv("GH_STATE", base + "/gh-state", 1); setenv("MOCHI_SHIP_MODEL", "stand-in", 1)
+        setenv("GH_STATE", base + "/gh-state", 1); setenv("LUAR_SHIP_MODEL", "stand-in", 1)
         try? FileManager.default.createDirectory(atPath: base + "/gh-state", withIntermediateDirectories: true)
         guard ShipClaude.executable == bin + "/claude", GitHub.executable == bin + "/gh" else { check("stand-ins come first", false); return }
         NSApplication.shared.setActivationPolicy(.accessory)
         window = NSWindow(contentRect: NSRect(x: -6000, y: -4000, width: 518, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
         window.orderFrontRegardless()
-        if Look.akari { committing(); elsewhere(); conflicts(); stopping(); turns(); before(); sharing(); slowly() } else { today() }
+        if Look.paper { committing(); elsewhere(); conflicts(); stopping(); turns(); before(); sharing(); slowly() } else { today() }
         window.orderOut(nil)
     }
     /// GitHub that takes too long is asked once more by itself before the page says it didn't answer.
@@ -119,7 +119,7 @@ import AppKit
     /// Everything it has is switched off.
     private static func hidden(_ v: NSView) -> Bool { v.isHidden || (!v.subviews.isEmpty && v.subviews.allSatisfy(hidden)) }
     private static func shot(_ p: SidePanelPage, _ name: String) {
-        guard let dir = ProcessInfo.processInfo.environment["MOCHI_GIT_SHOTS"], let v = window.contentView else { return }
+        guard let dir = ProcessInfo.processInfo.environment["LUAR_GIT_SHOTS"], let v = window.contentView else { return }
         for (look, word) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
             window.appearance = NSAppearance(named: look)
             v.layoutSubtreeIfNeeded()

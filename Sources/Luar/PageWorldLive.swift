@@ -273,7 +273,7 @@ final class LiveWorld: PageWorld {
     var projects: [PageProject] {
         var out: [String] = []
         if let spine {
-            let known = Array(Set(wc.sessions.snapshot.live.map(\.projectKey) + EarlierBook.shared.paths)), a = spine.order.order.arrange(pinned: PinnedProjects.paths, others: known)
+            let known = Array(Set(wc.sessions.snapshot.live.map(\.projectKey) + EarlierBook.shared.paths + StayBook.shared.paths)), a = spine.order.order.arrange(pinned: PinnedProjects.paths, others: known)
             out = a.pinned + a.others
         }
         for p in data.projects.map(ProjectHome.project(forCwd:)) where !out.contains(p) && p != Paths.home.path && !LauncherRecents.isScratch(p) { out.append(p) }
@@ -281,7 +281,7 @@ final class LiveWorld: PageWorld {
     }
     func project(_ path: String) -> PageProject { PageProject(path: path, name: SessionStore.projectName(path), drawing: ProjectFaces.shared.drawing(for: path)) }
 
-    private static let usualKey = "akari.home.project"
+    private static let usualKey = "luar.home.project"
     var usual: String? {
         get {
             if let cwd = wc.tabs.selected?.cwd, !cwd.isEmpty, cwd != Paths.home.path { return ProjectHome.project(forCwd: cwd) }

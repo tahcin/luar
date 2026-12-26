@@ -1,4 +1,4 @@
-Bundled, offline Markdown renderer for Mochi's Preview page (R1b). Nothing here is fetched at runtime.
+Bundled, offline Markdown renderer for Luar's Preview page (R1b). Nothing here is fetched at runtime.
 Downloaded 2026-10-18 from cdn.jsdelivr.net, pinned versions:
 
   markdown-it.min.js             markdown-it 14.1.0              MIT
@@ -28,7 +28,7 @@ Downloaded 2026-10-18 from cdn.jsdelivr.net, pinned versions:
       katex.min.css  sha256 b8511ee880e4981ac28bbc3d675a90cb9fa080e275f06d648147ed316cb421ba
       Licence: katex/LICENSE. Loaded only when a document or rendered answer contains math.
 
-index.html, render.js and markdown.css are Mochi's own.
+index.html, render.js and markdown.css are Luar's own.
 
 ================================================================================
 markdown-it (MIT)

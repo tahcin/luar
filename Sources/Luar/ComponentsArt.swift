@@ -1,6 +1,8 @@
+import Accelerate
 import AppKit
+import IOSurface
 
-// Akari's drawings (docs/REDESIGN.md, "Icons" and "The lantern"). The shapes come from the prototype through
+// Luar's drawings (docs/REDESIGN.md, "Icons" and "The lantern"). The shapes come from the prototype through
 // scripts/export-art.mjs into Resources/Art; this file reads them, gives them their colours and keeps the few
 // tinted images that are on screen. Lanterns are in ComponentsLantern, crests and rings in ComponentsCrest, the
 // large lantern and the hills in ComponentsScenery, the contact sheets in ComponentsArtSheets.
@@ -44,7 +46,7 @@ extension NSAppearance {
         }
         set {
             if newValue == .system { UserDefaults.standard.removeObject(forKey: key) } else { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
-            MochiSettings.changed(key)
+            LuarSettings.changed(key)
         }
     }
     static var on: Bool {
@@ -221,6 +223,38 @@ enum ArtCanvas {
         body(c)
         return c.makeImage()
     }
+
+    /// The same for something large on a layer, best painted on another thread. An image of ours Core Animation turns into the
+    /// screen's colours point by point as it takes it over, on the main thread: 15 to 25 ms for a Settings page's strip, 50
+    /// for the hills. A surface it takes as it is, and the window server does the colours.
+    static func surface(_ size: CGSize, scale: CGFloat, opaque: Bool = false, _ body: (CGContext) -> Void) -> IOSurface? {
+        let w = Int((size.width * scale).rounded()), h = Int((size.height * scale).rounded())
+        guard w > 0, h > 0, let s = IOSurface(properties: [.width: w, .height: h, .bytesPerElement: 4, .pixelFormat: 0x42475241 /* BGRA */]) else { return nil }
+        s.setAttachment(space.copyPropertyList() as Any, forKey: "IOSurfaceColorSpace")
+        s.lock(options: [], seed: nil)
+        defer { s.unlock(options: [], seed: nil) }
+        memset(s.baseAddress, 0, s.allocationSize)
+        let alpha: CGImageAlphaInfo = opaque ? .noneSkipFirst : .premultipliedFirst
+        guard let c = CGContext(data: s.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: s.bytesPerRow, space: space, bitmapInfo: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        c.translateBy(x: 0, y: CGFloat(h))
+        c.scaleBy(x: scale, y: -scale)
+        body(c)
+        c.flush()
+        if opaque {   // the fourth byte is nobody's there
+            var b = vImage_Buffer(data: s.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: s.bytesPerRow)
+            vImageOverwriteChannelsWithScalar_ARGB8888(255, &b, &b, 0x1, vImage_Flags(kvImageNoFlags))
+        }
+        return s
+    }
+    /// What a layer shows as an image, whichever of the two it has: for pictures and checks.
+    static func image(on layer: CALayer) -> CGImage? {
+        guard let x = layer.contents else { return nil }
+        if CFGetTypeID(x as CFTypeRef) == CGImage.typeID { return (x as! CGImage) }
+        guard let s = x as? IOSurface else { return nil }
+        s.lock(options: .readOnly, seed: nil)
+        defer { s.unlock(options: .readOnly, seed: nil) }
+        return CGContext(data: s.baseAddress, width: s.width, height: s.height, bitsPerComponent: 8, bytesPerRow: s.bytesPerRow, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.makeImage()
+    }
 }
 
 extension CGImage {
@@ -342,6 +376,13 @@ extension CGImage {
     override var wantsUpdateLayer: Bool { true }
     var artScale: CGFloat { window?.backingScaleFactor ?? 2 }
 
+    /// A large picture: everything it depends on, and how it is painted, on any thread. Where it is seen that is done beside
+    /// the main thread, and only when something of it is another. nil: `still`.
+    struct Large { let key: AnyHashable; let paint: @Sendable (CGContext) -> Void }
+    func large(dark: Bool) -> Large? { nil }
+    private struct Shown: Equatable { let key: AnyHashable, size: CGSize, scale: CGFloat, dark, loud: Bool }
+    private var shown: Shown?, asked: Shown?
+
     /// Where the picture goes, with its outset.
     var artFrame: CGRect {
         let s = artScale, o = artOutset, z = artSize
@@ -352,7 +393,31 @@ extension CGImage {
     func showStill() {
         art.contentsScale = artScale
         art.frame = artFrame
-        art.contents = still(scale: artScale, appearance: effectiveAppearance)
+        let dark = effectiveAppearance.isDarkArt
+        guard let big = large(dark: dark) else { art.contents = still(scale: artScale, appearance: effectiveAppearance); return }
+        let want = Shown(key: big.key, size: art.frame.size, scale: artScale, dark: dark, loud: HighContrast.on), was = shown
+        guard want != shown else { asked = nil; return }
+        // the whole window turns light or dark in one step
+        guard MMotion.canAnimate(self), was == nil || was?.dark == dark else {
+            shown = want; asked = nil
+            art.contents = ArtCanvas.surface(want.size, scale: want.scale, big.paint)
+            return
+        }
+        guard want != asked else { return }
+        asked = want
+        let paint = big.paint
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let s = ArtCanvas.surface(want.size, scale: want.scale, paint)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.asked == want else { return }
+                    let first = self.art.contents == nil
+                    self.shown = want; self.asked = nil
+                    self.art.contents = s
+                    if first, self.mayMove, !self.isShutAway { MMotion.run(self.art, "opacity", from: 0, to: 1, duration: DT.Motion.fast, key: "art.arrive") }
+                }
+            }
+        }
     }
     override func layout() { super.layout(); if art.frame != artFrame { art.frame = artFrame } }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); needsLayout = true }
@@ -476,7 +541,7 @@ struct ArtOp {
             c.addPath(d); c.strokePath()
         }
     }
-    @MainActor func paint(_ c: CGContext, _ w: Ways, line: inout Int) {
+    func paint(_ c: CGContext, _ w: Ways, line: inout Int) {
         let state = at.flatMap { $0 < w.now.states.count ? w.now.states[$0] : nil }
         if halo, let state, state != .working { return }
         let a = alpha * w.shows(when, halo)
@@ -574,7 +639,7 @@ struct ArtPicture {
         return (try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any]).map(ArtPicture.init)
     }
 
-    @MainActor func paint(in r: CGRect, _ c: CGContext, _ w: ArtOp.Ways) {
+    func paint(in r: CGRect, _ c: CGContext, _ w: ArtOp.Ways) {
         c.saveGState()
         c.translateBy(x: r.minX, y: r.minY)
         c.scaleBy(x: r.width / size.width, y: r.height / size.height)

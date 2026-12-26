@@ -1,5 +1,5 @@
 // Compiled out of the shipped build, like the other checks.
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// What Activity keeps of a session's words (docs/SECURITY-REVIEW.md, M9), and which marks a shell's output may leave
@@ -59,7 +59,7 @@ import AppKit
         feed("\u{1b}]6973;A;\(k)\u{7}% ls\r\n\u{1b}]6973;C;\(k);rm%20-rf%20important\u{7}\r\n\u{1b}]6973;D;\(k);0\u{7}")
         check("M1 one that says something else than the screen isn't run again", core.commandBlocks.last?.command == "rm -rf important" && core.commandBlocks.last.map(core.isOnScreen) == false, "\(core.commandBlocks)")
         let script = ShellIntegration.integrationScript(k)
-        check("M1 the key stands in the hooks and in no variable a program would see", k.count == 32 && script.contains("_mochi_si_key=" + k) && !script.contains("export"))
+        check("M1 the key stands in the hooks and in no variable a program would see", k.count == 32 && script.contains("_luar_si_key=" + k) && !script.contains("export"))
     }
 }
 #endif

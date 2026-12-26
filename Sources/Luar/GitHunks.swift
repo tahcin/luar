@@ -272,7 +272,7 @@ extension Git {
             guard r.ok, !dir.isEmpty else { return nil }
             gitDir = dir
             real = dir + "/index"
-            path = real + ".akari-" + UUID().uuidString
+            path = real + ".luar-" + UUID().uuidString
             was = path + ".was"
             let fm = FileManager.default
             hadOne = fm.fileExists(atPath: real)
@@ -438,7 +438,7 @@ enum ConflictParser {
         return rows
     }
 
-    /// The prompt "Ask Claude to resolve" puts in the session's input (never sent by Mochi).
+    /// The prompt "Ask Claude to resolve" puts in the session's input (never sent by Luar).
     static func prompt(paths: [String], operation: String?) -> String {
         let op = operation.map { "a \($0)" } ?? "a merge"
         let list = paths.count == 1 ? paths[0] : paths.joined(separator: ", ")
@@ -454,7 +454,7 @@ private extension String {
 
 // MARK: - Debug socket
 
-/// Drives the Diff page from scripts in test instances (MOCHI_DIFF_SOCK=<path>, with --debug-control), so the
+/// Drives the Diff page from scripts in test instances (LUAR_DIFF_SOCK=<path>, with --debug-control), so the
 /// stage, unstage, discard (with its confirm), base and conflict paths can be checked without clicking.
 /// One command per connection, a one-line or multi-line reply:
 ///
@@ -463,15 +463,15 @@ private extension String {
 @MainActor
 enum DiffDebug {
     static weak var page: DiffPage?
-    /// Test instances only (MOCHI_DIFF_ASK_ANY=1): "Ask Claude" also pastes into a shell tab, so the paste path
+    /// Test instances only (LUAR_DIFF_ASK_ANY=1): "Ask Claude" also pastes into a shell tab, so the paste path
     /// (text in the input, no Return) can be checked without a real Claude session.
-    static let askAnyTab = CommandLine.arguments.contains("--debug-control") && ProcessInfo.processInfo.environment["MOCHI_DIFF_ASK_ANY"] == "1"
+    static let askAnyTab = CommandLine.arguments.contains("--debug-control") && ProcessInfo.processInfo.environment["LUAR_DIFF_ASK_ANY"] == "1"
     private static var source: DispatchSourceRead?
 
     static func attach(_ p: DiffPage) {
         page = p
         guard source == nil, CommandLine.arguments.contains("--debug-control"),
-              let path = ProcessInfo.processInfo.environment["MOCHI_DIFF_SOCK"] else { return }
+              let path = ProcessInfo.processInfo.environment["LUAR_DIFF_SOCK"] else { return }
         unlink(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return }

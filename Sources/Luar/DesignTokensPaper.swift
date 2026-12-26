@@ -1,8 +1,8 @@
 import AppKit
 
 // The new look's tokens (docs/redesign/prototype/tokens.css and the short list at the top of ui.css), value for
-// value. DT's own names pick one of these when `Look.akari` is on (DesignTokens.swift); the names below are new and
-// always have the new look's values, so a screen drawn for Akari can use them directly.
+// value. DT's own names pick one of these when `Look.paper` is on (DesignTokens.swift); the names below are new and
+// always have the new look's values, so a screen drawn for Luar can use them directly.
 //
 // What each is for:
 //   desk, desk2        the window's ground and the sidebar; pressed on it
@@ -95,8 +95,8 @@ struct ArtColours {
 enum HighContrast {
     nonisolated(unsafe) private static var cached: Bool?
     nonisolated(unsafe) private static var observing = false
-    /// `MOCHI_CONTRAST=1`, the catalogue: as if it were on.
-    nonisolated(unsafe) static var forced: Bool? = ProcessInfo.processInfo.environment["MOCHI_CONTRAST"].map { $0 == "1" }
+    /// `LUAR_CONTRAST=1`, the catalogue: as if it were on.
+    nonisolated(unsafe) static var forced: Bool? = ProcessInfo.processInfo.environment["LUAR_CONTRAST"].map { $0 == "1" }
 
     static var on: Bool {
         if let forced { return forced }
@@ -108,7 +108,7 @@ enum HighContrast {
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in
                 let was = cached
                 cached = nil
-                guard was != on, Look.akari else { return }
+                guard was != on, Look.paper else { return }
                 MainActor.assumeIsolated {
                     ArtCache.shared.empty()
                     func again(_ v: NSView) { v.viewDidChangeEffectiveAppearance(); v.needsDisplay = true; v.subviews.forEach(again) }
@@ -201,7 +201,7 @@ extension DT {
     /// Settings › interface text size, as the prototype's three steps: each size and height has its own value per
     /// step instead of one factor for all.
     static func step(_ small: CGFloat, _ standard: CGFloat, _ large: CGFloat) -> CGFloat {
-        switch MochiSettings.uiTextSize {
+        switch LuarSettings.uiTextSize {
         case .small: return small
         case .standard: return standard
         case .large: return large
@@ -234,6 +234,8 @@ extension DT {
 
     /// 34, the one thing a page says first: Home's greeting, a project's name.
     static func display() -> NSFont { serif(34, .semibold) }
+    /// 20 serif, plain: a question in the greeting's own hand, beside it.
+    static func aside() -> NSFont { serif(20) }
     /// 28 serif: greetings and verdicts ("December was a good month").
     static func verdict() -> NSFont { serif(28, .semibold) }
     /// 28 sans: the name of a thing.
@@ -242,7 +244,7 @@ extension DT {
     static func number() -> NSFont { serif(28, .bold) }
     /// 15 on a line of 22: what you write to Claude.
     static func lead(_ weight: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: step(14, 15, 17), weight: weight) }
-    /// 13 serif: how things stand, said by Akari itself. Never a name.
+    /// 13 serif: how things stand, said by Luar itself. Never a name.
     static func voice() -> NSFont { serif(13) }
 
     // MARK: Raised paper

@@ -12,7 +12,7 @@ import AppKit
 //   [ Type a first prompt, paste an issue link, or search past sessions ]
 //   + New session “the typed prompt”                                       ↵ starts it
 //   ↶ Continue last  title                              3h ago  (acct)     ⌘L
-//   Running now                                                            Mochi tabs here, outside ones
+//   Running now                                                            Luar tabs here, outside ones
 //   Past sessions                                                    12    this folder, every account
 //   Run on                                         New worktree ( )       cards with 5-hour usage
 //   ↑↓ select  ⇥ account  ⌘P pin  ⌘L continue last        [Cancel] [Start on Work ↵]
@@ -278,7 +278,7 @@ final class ProjectHomePage: LauncherPage {
 
     private var multiAccount: Bool { accounts.count > 1 }
 
-    /// Past sessions not shown under "Running now" (open in a Mochi tab, or an outside session listed there).
+    /// Past sessions not shown under "Running now" (open in a Luar tab, or an outside session listed there).
     private var visiblePast: [PastSession] {
         guard let past else { return [] }
         let outsideIds = Set(outside.map(\.sessionId))
@@ -435,8 +435,8 @@ final class ProjectHomePage: LauncherPage {
         }
     }
 
-    /// An outside session Mochi can take you to: a background one opens as a `claude attach` tab, any other
-    /// brings the app hosting it to the front (Mochi never attaches to those).
+    /// An outside session Luar can take you to: a background one opens as a `claude attach` tab, any other
+    /// brings the app hosting it to the front (Luar never attaches to those).
     static func canOpen(_ o: OutsideSession) -> Bool { o.isBackground || o.hostAppPid != nil }
     static func openTitle(_ o: OutsideSession) -> String { o.isBackground ? "Open in a tab" : "Show in \(o.app ?? "its app")" }
 
@@ -473,7 +473,7 @@ final class ProjectHomePage: LauncherPage {
         }
     }
 
-    /// The tab of the highlighted row, if it is open in Mochi (restored to full priority before a jump).
+    /// The tab of the highlighted row, if it is open in Luar (restored to full priority before a jump).
     var highlightedTab: UUID? {
         switch selectedKind {
         case .tab(let t)?: return t.id
@@ -937,7 +937,7 @@ final class ProjectHomeContent: NSView, NSTextFieldDelegate {
         p.onOutside = { [weak self] o in
             let a = self?.actions
             ProjectHome.dismiss()
-            // A background session opens as a `claude attach` tab; Mochi never attaches to any other outside
+            // A background session opens as a `claude attach` tab; Luar never attaches to any other outside
             // session: it brings the app that hosts it to the front.
             if o.isBackground { a?.attach?(o); return }
             if let pid = o.hostAppPid { NSRunningApplication(processIdentifier: pid)?.activate() }
@@ -1489,8 +1489,8 @@ extension ProjectHome {
 
 // MARK: - Self-test (part of `--component-png launcher <path> --selftest`)
 
-#if !MOCHI_LEAN
-/// Demo data with one more past session that is live outside Mochi's tabs (it must never resume).
+#if !LUAR_LEAN
+/// Demo data with one more past session that is live outside Luar's tabs (it must never resume).
 @MainActor
 private final class ProjectHomeTestData: LauncherData {
     let demo = DemoLauncherData()
@@ -1548,7 +1548,7 @@ extension ProjectHome {
 
         expect(p.isStartSelected, "opens on New session")
         expect(p.primaryTitle == "Start on claude", "no last account here → most headroom (claude): \(p.primaryTitle)")
-        expect(p.items.contains { $0 == .header("Running now", count: nil) } && rowTitles().contains("Mochi stable signing"),
+        expect(p.items.contains { $0 == .header("Running now", count: nil) } && rowTitles().contains("Luar stable signing"),
                "Running now lists this project's tab")
         let h0 = content.preferredHeight(maxHeight: 640)
         spin(0.05)

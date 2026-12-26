@@ -1,7 +1,7 @@
 //
 //  KittyImageMemoryTests.swift
 //
-//  Mochi patch (kitty-image-memory): with
+//  Luar patch (kitty-image-memory): with
 //  `KittyGraphicsConfiguration.imageMemory` set, images are decoded no larger
 //  than their placement, off-screen pixels are released (before any image is
 //  deleted) and decoded again from an unchanged source, and a changed source

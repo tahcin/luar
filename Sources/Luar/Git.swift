@@ -3,7 +3,7 @@ import AppKit
 // Shared git plumbing for the Files (R3) and Diff (R4) side panel pages.
 //
 // Every call runs /usr/bin/git off the main thread with `--no-optional-locks -C <root>` and
-// GIT_OPTIONAL_LOCKS=0, so Mochi never takes index.lock or refreshes the index behind the user's back,
+// GIT_OPTIONAL_LOCKS=0, so Luar never takes index.lock or refreshes the index behind the user's back,
 // plus a timeout so a wedged repo (network filesystem, huge untracked folder) can't pile up processes.
 // Output is NUL-separated (-z) and parsed byte-wise, so spaces, quotes, newlines and unicode in paths
 // come through untouched.
@@ -19,18 +19,18 @@ enum Git {
     }
 
     /// Background queue for git work (concurrent: the two pages may run at the same time).
-    static let queue = DispatchQueue(label: "mochi.git", qos: .utility, attributes: .concurrent)
+    static let queue = DispatchQueue(label: "luar.git", qos: .utility, attributes: .concurrent)
 
     private static let found = Locked<String?>(nil)
 
     /// The git to run, or nil when this Mac has none. /usr/bin/git is only a shim until the Command Line
     /// Tools (or Xcode) are installed, and running the shim pops Apple's installer, so it is used only when
     /// the real binary behind it exists. A few stats; once found it's remembered, a miss is re-checked so
-    /// installing the tools is picked up without a restart. MOCHI_FILES_NOGIT=1 pretends there is none.
+    /// installing the tools is picked up without a restart. LUAR_FILES_NOGIT=1 pretends there is none.
     static var executable: String? {
         if let e = found.get() { return e }
         let env = ProcessInfo.processInfo.environment
-        if env["MOCHI_FILES_NOGIT"] == "1" { return nil }
+        if env["LUAR_FILES_NOGIT"] == "1" { return nil }
         let fm = FileManager.default
         var devDirs = ["/Library/Developer/CommandLineTools", "/Applications/Xcode.app/Contents/Developer"]
         if let link = try? fm.destinationOfSymbolicLink(atPath: "/var/db/xcode_select_link") { devDirs.insert(link, at: 0) }
@@ -84,7 +84,7 @@ enum Git {
             // Fed from another thread so a large patch can't deadlock against a full stdout pipe.
             DispatchQueue.global(qos: .utility).async {
                 let h = inPipe.fileHandleForWriting
-                // git may exit without reading it all: EPIPE, never a SIGPIPE that would end Mochi.
+                // git may exit without reading it all: EPIPE, never a SIGPIPE that would end Luar.
                 _ = fcntl(h.fileDescriptor, F_SETNOSIGPIPE, 1)
                 try? h.write(contentsOf: input)
                 try? h.close()
@@ -726,7 +726,7 @@ final class ClaudeTouchedFeed {
     private var watch: FSWatch?
     private var reading = false
     private var again = false
-    private static let queue = DispatchQueue(label: "mochi.touched", qos: .utility)
+    private static let queue = DispatchQueue(label: "luar.touched", qos: .utility)
     /// Absolute paths Claude edited or wrote, with their line counts.
     private(set) var files: [FileChange] = []
     var onChange: (() -> Void)?

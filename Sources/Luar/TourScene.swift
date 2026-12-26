@@ -64,6 +64,8 @@ struct TourPlan: Equatable {
     private var seen: Set<Int> = []
     private(set) var piece: TourPiece?
     private var set: TourSet?
+    /// The next stop's piece, already in its place and drawn, but transparent and nobody's to press.
+    private var waiting: TourSet?
 
     init(_ clock: OnbClock) {
         self.clock = clock
@@ -165,12 +167,30 @@ struct TourPlan: Equatable {
         hold.addSubview(s)
         place()
     }
+    /// Drawn while the person reads, so that the step to it begins at once. (Not hidden: the window server would take it anew.)
+    func ready(_ p: TourPiece) {
+        guard p !== piece, waiting?.piece !== p, bounds.width > 60, p.superview == nil else { return }
+        waiting?.removeFromSuperview()
+        let s = TourSet(p)
+        s.isShut = true
+        hold.addSubview(s, positioned: .below, relativeTo: set)
+        s.frame = bounds
+        s.lay(plan.place(p.wants(plan.room.size)), plan)
+        waiting = s
+    }
+    private func takeReady(_ p: TourPiece) -> TourSet? {
+        guard let s = waiting else { return nil }
+        waiting = nil
+        guard s.piece === p else { s.removeFromSuperview(); return nil }
+        s.isShut = false
+        return s
+    }
     /// From stop to stop. `p`: the piece of the new one; the same as before stays where it is.
     func walk(to i: Int, with p: TourPiece) {
         let was = at, dir: CGFloat = i > was ? 1 : -1, calm = Calm.on, moves = MMotion.canAnimate(self)
         at = i
         if p !== piece {
-            let old = set, new = TourSet(p)
+            let old = set, new = takeReady(p) ?? TourSet(p)
             set = new; piece = p
             hold.addSubview(new)
             lay()
@@ -189,7 +209,7 @@ struct TourPlan: Equatable {
         }
         let a = string.at, b = rests(i), x0 = street.along.x, x1 = along(i), d0 = sky.dusk01, d1 = dusk(i)
         clock.stop("point")
-        for (l, p) in zip(string.lamps, b) { l.prepare(for: p.z, dark: string.dark, scale: string.scale) }
+        for (l, p) in zip(string.lamps, b) { l.prepare(for: p.z, dark: string.dark, scale: string.scale, seen: MMotion.canAnimate(self)) }
         clock.run("walk", Self.walk) { [weak self] t in
             guard let self else { return }
             let k = OnbClock.ease(t)
@@ -233,11 +253,13 @@ struct TourPlan: Equatable {
 }
 
 /// One piece with its cords. It moves as a whole.
-@MainActor final class TourSet: NSView {
+@MainActor final class TourSet: NSView, MShut {
     let piece: TourPiece
     private let cords = TourCords()
     /// On its way out it takes no clicks.
     var isLeaving = false
+    /// Not come yet: nor any keys.
+    var isShut = false { didSet { alphaValue = isShut ? 0.001 : 1; setAccessibilityHidden(isShut); if isShut != oldValue { cursorsAgain() } } }
     init(_ p: TourPiece) {
         piece = p
         super.init(frame: .zero)
@@ -249,7 +271,7 @@ struct TourPlan: Equatable {
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override var clipsToBounds: Bool { get { false } set {} }
-    override func hitTest(_ point: NSPoint) -> NSView? { isLeaving ? nil : super.hitTest(point) }
+    override func hitTest(_ point: NSPoint) -> NSView? { isLeaving || isShut ? nil : super.hitTest(point) }
     func cords(_ on: Bool) { cords.alphaValue = on ? 1 : 0 }
 
     func lay(_ r: CGRect, _ plan: TourPlan) {

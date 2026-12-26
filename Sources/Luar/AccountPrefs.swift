@@ -1,6 +1,6 @@
 import AppKit
 
-/// Mochi-side account preferences (spec 9a R12): display name, colour, order and default account.
+/// Luar-side account preferences (spec 9a R12): display name, colour, order and default account.
 ///
 /// These never touch the account folders. Claude Code ties a login to
 /// its folder's path, so renaming ~/.claude-accounts/<name> would sign the account out; the
@@ -13,10 +13,10 @@ import AppKit
 ///   colour:  `AccountPrefs.color(for: account)`        instead of `DT.color(for: account)`
 ///            (`AccountPrefs.palette(for: account)`      instead of `account.palette` in SwiftUI)
 ///   order:   `AccountPrefs.ordered(accounts)`          wherever a list of accounts is shown
-///   default: `AccountPrefs.defaultAccount(in: accounts)` (same key as MochiSettings.defaultAccountId)
+///   default: `AccountPrefs.defaultAccount(in: accounts)` (same key as LuarSettings.defaultAccountId)
 ///   redraw:  observe `AccountPrefs.didChange`
 enum AccountPrefs {
-    static let didChange = Notification.Name("MochiAccountPrefsChanged")
+    static let didChange = Notification.Name("LuarAccountPrefsChanged")
 
     enum Key {
         /// [accountId: String], display names that differ from the folder name.
@@ -38,7 +38,7 @@ enum AccountPrefs {
 
     // MARK: Display name
 
-    /// The name Mochi shows: the person's display name, or the folder name (`.primary-name` for ~/.claude).
+    /// The name Luar shows: the person's display name, or the folder name (`.primary-name` for ~/.claude).
     static func displayName(for account: Account) -> String {
         let custom = (d.dictionary(forKey: Key.displayNames) as? [String: String])?[account.id]
         return custom?.isEmpty == false ? custom! : account.name
@@ -144,10 +144,10 @@ enum AccountPrefs {
     // MARK: Default
 
     /// The default somebody chose; nil: new sessions go by `StartAccount.Rule`. Shared with the Settings
-    /// page (MochiSettings).
+    /// page (LuarSettings).
     static var defaultAccountId: String? {
-        get { MochiSettings.defaultAccountId }
-        set { MochiSettings.defaultAccountId = newValue; changed() }
+        get { LuarSettings.defaultAccountId }
+        set { LuarSettings.defaultAccountId = newValue; changed() }
     }
 
     /// The old look's default among `accounts`: the chosen one, else the first in the person's order.
@@ -173,7 +173,7 @@ enum AccountPrefs {
         crests[accountId] = nil
         d.set(crests, forKey: Key.crests)
         d.set((d.stringArray(forKey: Key.order) ?? []).filter { $0 != accountId }, forKey: Key.order)
-        if MochiSettings.defaultAccountId == accountId { MochiSettings.defaultAccountId = nil }
+        if LuarSettings.defaultAccountId == accountId { LuarSettings.defaultAccountId = nil }
         changed()
     }
 }
@@ -251,7 +251,7 @@ enum AccountRemoval {
     /// temp folder checks FileManager's path). Prints PASS/FAIL lines; returns whether all passed.
     static func selfTest() -> Bool {
         let fm = FileManager.default
-        let base = fm.temporaryDirectory.appendingPathComponent("mochi-accounts-selftest-\(UUID().uuidString.prefix(8))")
+        let base = fm.temporaryDirectory.appendingPathComponent("luar-accounts-selftest-\(UUID().uuidString.prefix(8))")
         let root = base.appendingPathComponent("accounts")
         let primary = base.appendingPathComponent("primary")
         let work = root.appendingPathComponent("work")

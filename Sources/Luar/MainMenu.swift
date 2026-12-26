@@ -1,6 +1,6 @@
 import AppKit
 
-/// The app's main menu, only visible while the terminal window is open (Mochi is .regular then).
+/// The app's main menu, only visible while the terminal window is open (Luar is .regular then).
 ///
 /// The Edit menu is not decoration: in Claude Code's kitty keyboard mode SwiftTerm leaves Cmd keys to
 /// the menu, so without `copy:`/`paste:` items Cmd+C and Cmd+V do nothing (spikes/swiftterm/compat-notes.md).
@@ -9,7 +9,7 @@ import AppKit
 /// With the new look the menus are built from the list of commands (Commands.swift); without it they are `classic`,
 /// as they always were. Both can be made in one run, for the checks (CommandChecks.swift).
 enum MainMenu {
-    @MainActor static func make() -> NSMenu { Look.akari ? akari() : classic() }
+    @MainActor static func make() -> NSMenu { Look.paper ? fromCommands() : classic() }
 
     // MARK: From the list of commands
 
@@ -34,7 +34,7 @@ enum MainMenu {
         (.help, [.shortcuts, .reportProblem]),
     ]
 
-    @MainActor static func akari() -> NSMenu {
+    @MainActor static func fromCommands() -> NSMenu {
         let main = NSMenu(), f = Commands.facts()
         for (which, ids) in bar {
             let menu = submenu(in: main, which.title)
@@ -132,7 +132,7 @@ enum MainMenu {
 
         let edit = submenu(in: main, "Edit")
         // Text fields and editors answer these through their window's undo manager; the terminal never does and
-        // keeps the keys for its program (MochiTerminalView).
+        // keeps the keys for its program (LuarTerminalView).
         edit.addItem(item("Undo", Selector(("undo:")), "z"))
         edit.addItem(item("Redo", Selector(("redo:")), "z", [.command, .shift]))
         edit.addItem(.separator())

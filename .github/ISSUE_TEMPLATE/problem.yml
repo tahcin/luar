@@ -27,7 +27,7 @@ body:
     attributes:
       label: Luar's version
       description: In Settings, on the page What's new
-      placeholder: Luar 0.0.2, build 2
+      placeholder: Luar 0.0.3, build 3
     validations:
       required: true
   - type: input

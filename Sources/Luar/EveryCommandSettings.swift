@@ -43,22 +43,22 @@ import AppKit
         "bar": .effect("the words beside the lantern", { StatusFacts.make(waiting: 2, working: 1, shows: .now, used: 40, awake: false).text }),
         "default": .effect("the account a new session starts on", { "\(AccountPrefs.defaultAccountId == nil ? "\(StartAccount.Rule.now)" : "chosen") " + (StartAccount.pick(StartAccount.candidates(wc.store.accounts, usage: wc.store.usage)) ?? "") }),
         "skip": .effect("the command Claude is started with", { PtyHost.claudeCommand(resume: nil).contains("--dangerously-skip-permissions") ? "skips" : "asks" }),
-        "links": .effect("the app a link is handed to", { MochiSettings.openWebLink(URL(string: "https://example.com/x")!); return EveryHands.shared.log.last ?? "" }),
+        "links": .effect("the app a link is handed to", { LuarSettings.openWebLink(URL(string: "https://example.com/x")!); return EveryHands.shared.log.last ?? "" }),
         "answers": .effect("whether answers are followed for Preview", { wc.select(C.a!); C.wait(0.1); wc.followRenderedAnswers(); return RenderedAnswers.shared.isFollowing ? "followed" : "not followed" }),
         "theme": .effect("light or dark, on screen", { C.brightness() > 0.5 ? "light" : "dark" }),
-        "side": .effect("the sidebar", { wc.akari!.sidebar.style.rawValue }),
+        "side": .effect("the sidebar", { wc.desk!.sidebar.style.rawValue }),
         "sort": .effect("the order projects are in", { DataSpine.shared!.order.sort.rawValue }),
-        "backdrop": .effect("the painting behind the window", { HoverWalk.find(BackdropView.self, in: wc.akari!.frame)?.name ?? "none" }),
-        "own": .effect("the dots on projects", { var m: [MProjectMark] = []; HoverWalk.all(MProjectMark.self, in: wc.akari!.sidebar, &m); return m.contains { $0.own != nil } ? "coloured" : "plain (\(OwnColour.on ? "on" : "off"), \(m.count) marks, \(m.filter { $0.project != nil }.count) with a project)" }),
+        "backdrop": .effect("the painting behind the window", { HoverWalk.find(BackdropView.self, in: wc.desk!.frame)?.name ?? "none" }),
+        "own": .effect("the dots on projects", { var m: [MProjectMark] = []; HoverWalk.all(MProjectMark.self, in: wc.desk!.sidebar, &m); return m.contains { $0.own != nil } ? "coloured" : "plain (\(OwnColour.on ? "on" : "off"), \(m.count) marks, \(m.filter { $0.project != nil }.count) with a project)" }),
         "size": .effect("the size of the window's words", { "\(DT.font(.body).pointSize)" }),
         "font": .effect("the terminal's type", { "\(core(C.a)?.terminalView.font.pointSize ?? 0)" }),
         "face": .effect("the terminal's typeface", { core(C.a)?.terminalView.font.familyName ?? "" }),
         "motion": .effect("whether things move", { Calm.on ? "still" : "moves" }),
-        "keeprun": .effect("where a new session runs", { unsetenv("MOCHI_PTYD"); defer { setenv("MOCHI_PTYD", "0", 1) }; return Ptyd.available ? Ptyd.enabled ? "in the helper" : "in the app" : MochiSettings.keepSessionsRunning ? "in the helper (none here)" : "in the app" }),
-        "restore": .effect("whether launch brings sessions back", { MochiSettings.restoreOnLaunch ? "back" : "gone" }),
+        "keeprun": .effect("where a new session runs", { unsetenv("LUAR_PTYD"); defer { setenv("LUAR_PTYD", "0", 1) }; return Ptyd.available ? Ptyd.enabled ? "in the helper" : "in the app" : LuarSettings.keepSessionsRunning ? "in the helper (none here)" : "in the app" }),
+        "restore": .effect("whether launch brings sessions back", { LuarSettings.restoreOnLaunch ? "back" : "gone" }),
         "undo": .effect("whether a closed session waits", {
             let id = C.openShell(EveryWorld.orchard)
-            wc.akari?.close([id]); C.wait(0.1)
+            wc.desk?.close([id]); C.wait(0.1)
             defer { Toasts.settleAll() }
             return wc.tabs.parked.contains { $0.id == id } ? "waits" : "ended"
         }),
@@ -142,7 +142,7 @@ import AppKit
 
     static func play() {
         C.put(.panes)
-        MochiSettings.resetEverything(); MochiSettings.theme = .light
+        LuarSettings.resetEverything(); LuarSettings.theme = .light
         // The renderer is the point of one of them; elsewhere in here it stays off.
         SwiftTermCore.useMetal = false
         guard let first = sheet(.general) else { C.check("Settings opens", false); return }

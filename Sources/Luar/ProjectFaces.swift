@@ -4,7 +4,7 @@ import Foundation
 // everywhere"). Picked once and written down, so they never shuffle when a project or an account comes or goes; all
 // different while there are enough. Only names: the drawings themselves are in ComponentsArt and ComponentsCrest.
 //
-// Projects are kept by folder path in Mochi's settings and follow a project moved with "Locate…"; crests are kept
+// Projects are kept by folder path in Luar's settings and follow a project moved with "Locate…"; crests are kept
 // with the other account preferences (AccountPrefs).
 
 enum Faces {
@@ -85,7 +85,7 @@ enum Faces {
 
 @MainActor
 final class ProjectFaces {
-    static let didChange = Notification.Name("MochiProjectFacesChanged")
+    static let didChange = Notification.Name("LuarProjectFacesChanged")
     static let shared = ProjectFaces()
     private static let key = "projects.drawings"
 

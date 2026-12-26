@@ -12,7 +12,7 @@ import Combine
 
 /// Settings › General, "Beside the menu bar lantern".
 enum MenuBarShows: String, CaseIterable {
-    /// `each`: every account's own, as Mochi always had it (chosen for whoever comes from there: MoveFromMochi).
+    /// `each`: every account's own, as the app before Luar always had it (whoever came from there has it).
     case count, used = "left", each, nothing
     static let key = "settings.menuBar"
     var title: String {
@@ -27,7 +27,7 @@ enum MenuBarShows: String, CaseIterable {
         get { MenuBarShows(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .count }
         set {
             if newValue == .count { UserDefaults.standard.removeObject(forKey: key) } else { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
-            MochiSettings.changed(key)
+            LuarSettings.changed(key)
         }
     }
 }
@@ -105,7 +105,7 @@ final class StatusLantern {
         self.button = button
         self.store = store
         button.imagePosition = .imageLeading
-        for n in [DataSpine.didChange, .mochiSettingsChanged, AccountPrefs.didChange] {
+        for n in [DataSpine.didChange, .settingsChanged, AccountPrefs.didChange] {
             observers.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lookSoon() } })
         }
         store.awake.objectWillChange.sink { [weak self] in self?.lookSoon() }.store(in: &bag)

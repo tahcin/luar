@@ -7,7 +7,7 @@ import AppKit
 // the sidebar folded and the window closed. What it promises must be seen: something on screen, in the model or on disk
 // changes as its words say (`proofs`). When it can't, it says why, and its menu item is off with that reason.
 //
-//   MOCHI_LOOK=akari Luar --every-command [all|<part>,<part>] [--say] [--only <command>,<command>]
+//   LUAR_LOOK=paper Luar --every-command [all|<part>,<part>] [--say] [--only <command>,<command>]
 //
 // It FAILS for a command without a proof: whoever adds one to CommandList.swift says here how its effect is seen.
 // The parts take a minute or less each: see `parts`. Exit 1 when anything failed.
@@ -144,7 +144,7 @@ enum EveryCommand {
     // MARK: Looking
 
     static var wc: MainWindowController { MainWindowController.shared }
-    static var window: MochiWindow { wc.window as! MochiWindow }
+    static var window: LuarWindow { wc.window as! LuarWindow }
 
     /// `on`: what a command is about when it was chosen on a row; its names are those.
     static func look(pixels: Bool = false, on scope: Commands.Scope = .init()) -> Sight {
@@ -155,7 +155,7 @@ enum EveryCommand {
         l["palette"] = wc.launcher == nil ? "" : wc.sheetID ?? "launcher"
         l["steps"] = TourView.current.map { "\($0.stop.rawValue)" } ?? OnboardingView.current.map { "set-up \($0.run.at)" } ?? ""
         l["settings page"] = (wc.currentPage as? SettingsSheet)?.tab.rawValue ?? ""
-        switch wc.akari?.page?.place { case .home?: l["page"] = "home"; case .project(let p)?: l["page"] = "project " + p; case nil: l["page"] = "" }
+        switch wc.desk?.page?.place { case .home?: l["page"] = "home"; case .project(let p)?: l["page"] = "project " + p; case nil: l["page"] = "" }
         l["tabs"] = wc.tabs.tabs.map(\.id.uuidString).joined(separator: ",")
         l["order"] = (Commands.hooks.order?() ?? []).map(\.uuidString).joined(separator: ",")
         l["selected"] = wc.tabs.selectedID?.uuidString ?? ""
@@ -168,10 +168,10 @@ enum EveryCommand {
         l["panel"] = wc.panelOpen ? wc.pane.sidePanel.currentId ?? "?" : ""
         l["panel wide"] = wc.panelWide ? "wide" : ""
         l["sidebar"] = wc.sidebarOpen ? "open" : "folded"
-        l["style"] = wc.akari?.sidebar.style.rawValue
-        l["projects"] = wc.akari?.sidebar.data.projects.map(\.name).joined(separator: ",")
+        l["style"] = wc.desk?.sidebar.style.rawValue
+        l["projects"] = wc.desk?.sidebar.data.projects.map(\.name).joined(separator: ",")
         l["pinned"] = PinnedProjects.paths.joined(separator: ",")
-        l["sort"] = MochiSettings.sort.rawValue
+        l["sort"] = LuarSettings.sort.rawValue
         l["unseen"] = wc.sessions.snapshot.live.filter(\.attention).map(\.id.uuidString).sorted().joined(separator: ",")
         l["full speed"] = about.session?.fullSpeed == true ? "on" : ""
         l["awake"] = f.awake ? "on" : ""
@@ -208,12 +208,12 @@ enum EveryCommand {
         let field = (r as? NSTextView)?.isFieldEditor == true
         if field { r = (r as? NSTextView)?.delegate as? NSResponder }
         guard let v = r as? NSView else { return "\(type(of: r!))" }
-        if v is MochiTerminalView { return "the terminal" }
+        if v is LuarTerminalView { return "the terminal" }
         var up: NSView? = v
         while let u = up {
             if u is StartBox { return "the start box" }
             if u === wc.pane.sidePanel.view { return "the panel" + (field ? ", a field" : "") }
-            if u === wc.akari?.sidebar { return "the sidebar" }
+            if u === wc.desk?.sidebar { return "the sidebar" }
             up = u.superview
         }
         return field || v is NSTextView || v is NSTextField ? "a field of \(type(of: v))" : "\(type(of: v))"
@@ -277,7 +277,7 @@ enum EveryCommand {
     /// How a command is reached.
     enum Way: String { case menu = "the menu bar", key = "its key", palette = "⌘K", row = "a row's menu" }
     static let bar: NSMenu = {
-        let m = MainMenu.akari()
+        let m = MainMenu.fromCommands()
         func all(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(all) ?? []) } }
         for i in all(m) where i.action == #selector(MainWindowController.runCommand(_:)) { i.target = MainWindowController.shared }
         return m

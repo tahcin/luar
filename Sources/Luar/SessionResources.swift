@@ -139,7 +139,7 @@ enum SessionResources {
         var out: [pid_t: ResourceRole] = [:]
         let byPid = Dictionary(procs.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
         let claudes = Set(procs.filter { $0.pid != shellPid && PtyHost.isClaude($0.pid) }.map(\.pid))
-        // The tab shell itself can be claude while zsh -c execs it… it doesn't (Mochi keeps -c), but be safe.
+        // The tab shell itself can be claude while zsh -c execs it… it doesn't (Luar keeps -c), but be safe.
         for p in procs {
             if claudes.contains(p.pid) { out[p.pid] = .claude; continue }
             // Walk up to the nearest claude.
@@ -188,7 +188,7 @@ enum SessionResources {
     /// This process's phys_footprint.
     static func ownFootprint() -> UInt64 { ProcessStats.usage(getpid())?.footprint ?? 0 }
 
-    /// Malloc's view of Mochi: bytes in use and bytes held (the gap is what pressure relief can return).
+    /// Malloc's view of Luar: bytes in use and bytes held (the gap is what pressure relief can return).
     static func mallocStats() -> (inUse: UInt64, allocated: UInt64) {
         var s = malloc_statistics_t()
         malloc_zone_statistics(nil, &s)
@@ -206,14 +206,14 @@ enum SessionResources {
 
     // MARK: Debug report (DebugControl `v8 report`)
 
-    /// Every tab's tree, Mochi's own footprint and the Mac line. Main actor: reads the tabs, then samples
+    /// Every tab's tree, Luar's own footprint and the Mac line. Main actor: reads the tabs, then samples
     /// synchronously (a debug command; the UI never calls this).
     @MainActor static func report(tabs: TabsModel, sampler: CPUSampler) -> String {
         let table = ProcessStats.table()
         var lines: [String] = []
         let own = ownFootprint()
         let m = mallocStats()
-        lines.append("mochi footprint=\(bytes(own)) malloc in-use=\(bytes(m.inUse)) held=\(bytes(m.allocated)) tabs=\(tabs.tabs.count)")
+        lines.append("luar footprint=\(bytes(own)) malloc in-use=\(bytes(m.inUse)) held=\(bytes(m.allocated)) tabs=\(tabs.tabs.count)")
         var total: UInt64 = own
         for t in tabs.tabs {
             let s = sample(shellPid: t.core.shellPid, table: table, sampler: sampler)
@@ -226,7 +226,7 @@ enum SessionResources {
             lines.append("tab \(t.id.uuidString.prefix(8)) state=\(t.state) tree=\(bytes(s.footprint)) cpu=\(percent(s.cpu)) procs=\(s.procs.count) \(byRole) pri[\(pri)]")
             for srv in s.servers { lines.append("   server \(srv.name) \(bytes(srv.footprint))") }
         }
-        lines.append("total (mochi + trees)=\(bytes(total))")
+        lines.append("total (luar + trees)=\(bytes(total))")
         lines.append("mac " + MacMemory.read().line)
         return lines.joined(separator: "\n")
     }
@@ -234,10 +234,10 @@ enum SessionResources {
 
 // MARK: - Live cadence
 
-/// How often a live side-panel reading (Details › Resources, Tasks) samples: every 2 s while Mochi is the
+/// How often a live side-panel reading (Details › Resources, Tasks) samples: every 2 s while Luar is the
 /// active app, every 10 s while another app is in front and the window merely stays open (spec 9b.8: an
 /// open, untouched window costs ~0; each sample is a process-table scan and two or three wakeups). Coming
-/// back to Mochi samples at once, before the user can look (9b.6).
+/// back to Luar samples at once, before the user can look (9b.6).
 @MainActor
 enum LiveCadence {
     static let active: TimeInterval = 2
@@ -246,7 +246,7 @@ enum LiveCadence {
     /// How late a sample may run, so macOS can batch the wakeup with others.
     static var leeway: TimeInterval { NSApp.isActive ? 0.5 : 2 }
 
-    /// `body(becameActive)` on main whenever Mochi becomes or stops being the active app. Remove the
+    /// `body(becameActive)` on main whenever Luar becomes or stops being the active app. Remove the
     /// returned observers with `NotificationCenter.default.removeObserver`.
     static func observe(_ body: @escaping @MainActor (Bool) -> Void) -> [NSObjectProtocol] {
         [(NSApplication.didBecomeActiveNotification, true), (NSApplication.didResignActiveNotification, false)].map { name, on in
@@ -257,7 +257,7 @@ enum LiveCadence {
 
 // MARK: - Meter (inspector › Details › Resources)
 
-/// Samples the selected session's tree while the block is on screen (LiveCadence: 2 s, 10 s with Mochi in
+/// Samples the selected session's tree while the block is on screen (LiveCadence: 2 s, 10 s with Luar in
 /// the background); nothing otherwise.
 @MainActor
 final class ResourceMeter {
@@ -271,7 +271,7 @@ final class ResourceMeter {
     private var visible = false
     private var timer: DispatchSourceTimer?
     private var inFlight = false
-    private let queue = DispatchQueue(label: "mochi.v8.meter", qos: .utility)
+    private let queue = DispatchQueue(label: "luar.v8.meter", qos: .utility)
     private let sampler = CPUSampler()   // queue only
 
     func setShellPid(_ pid: pid_t) {
@@ -297,7 +297,7 @@ final class ResourceMeter {
         }
     }
 
-    /// (Re)starts the timer at the current cadence; `now`: sample at once (shown, or Mochi came to the front).
+    /// (Re)starts the timer at the current cadence; `now`: sample at once (shown, or Luar came to the front).
     private func schedule(now: Bool) {
         guard visible else { return }
         timer?.cancel()
@@ -487,7 +487,7 @@ final class ResourcesBlockView: NSView, MHoverAware {
 // MARK: - Reading Claude's prompt (debug echo timing)
 
 /// Claude Code 2.1.30x draws its input as a row starting with "❯" between two rules of "─". Used only by
-/// the `v8 echo` latency probe; nothing in Mochi types into a Claude prompt on its own.
+/// the `v8 echo` latency probe; nothing in Luar types into a Claude prompt on its own.
 enum PromptProbe {
     enum Result: Equatable { case empty, typed(String), unknown }
 

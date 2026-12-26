@@ -17,7 +17,9 @@ import AppKit
     fileprivate(set) var slot = 0.0 { didSet { layer?.zPosition = slot } }
     /// How far it was scrolled when it was left.
     var offset: CGFloat = 0
-    var rows: [SettingsRowView] { parts.flatMap(\.rows) }
+    /// Every row; one that is still being made is made now.
+    var rows: [SettingsRowView] { finish(); return parts.flatMap(\.rows) }
+    private var made: [SettingsRowView] { parts.flatMap(\.rows) }
 
     /// `later`: made a piece at a time (`goOn`), ahead of the click.
     init(_ tab: SettingsTab, _ page: SettingsSheet, later: Bool = false) {
@@ -54,6 +56,9 @@ import AppKit
                     body.addSubview(r)
                     parts[n].rows.append(r)
                     if isOpen { r.pageIsOpen(true) }
+                    let more = r.takeRest().map { f in { [unowned self] in f(); isLong = true } }
+                    if r is SettingsCards || !more.isEmpty { isLong = true }
+                    rest.insert(contentsOf: more, at: 0)
                     guard i == mine.count - 1 else { return }
                     // a group of which nothing shows here has no room either
                     guard parts[n].rows.contains(where: { $0.height(page.columnWidth) > 0 }) else { parts[n].rows.forEach { $0.removeFromSuperview() }; parts.removeLast(); return }
@@ -64,6 +69,16 @@ import AppKit
     }
     /// The next piece.
     func goOn() { if !rest.isEmpty { rest.removeFirst()() } }
+    /// The last piece takes long to draw: pictures, a table.
+    private var isLong = false
+    /// As many pieces as fit into a small part of a frame. Drawing them takes several times as long as making them, so four
+    /// ordinary rows at most, or one long piece.
+    func goOnShortly() {
+        let end = CACurrentMediaTime() + 0.0015
+        var n = 0
+        isLong = false
+        repeat { goOn(); n += 1 } while !isWhole && !isLong && n < 4 && CACurrentMediaTime() < end
+    }
     func finish() { while !rest.isEmpty { goOn() } }
     func empty() {
         rest = []
@@ -73,7 +88,7 @@ import AppKit
     func fill() { begin(); finish() }
     /// What is set now.
     func sync() {
-        if facts != Self.facts(tab, page.now) { fill() } else { finish(); rows.forEach { $0.sync() } }
+        if facts != Self.facts(tab, page.now) { fill() } else { made.forEach { $0.sync() } }
         strip.show(page.now, page)
     }
     /// The page one looks at. Any other one, on its way out or made ahead, takes no clicks, and its clock stands.
@@ -81,7 +96,8 @@ import AppKit
         didSet {
             guard isOpen != oldValue else { return }
             setAccessibilityHidden(!isOpen)
-            rows.forEach { $0.pageIsOpen(isOpen) }
+            cursorsAgain()
+            made.forEach { $0.pageIsOpen(isOpen) }
         }
     }
     var isShut: Bool { !isOpen }
@@ -313,9 +329,8 @@ class SettingsFlat: NSView { override var isFlipped: Bool { true } }
         guard let l = leaves.first(where: { $0.tab == t }), !l.isWhole else { return }
         later(wait) { [weak self, weak l] in
             guard let self, let l, self.leaves.contains(where: { $0 === l }) else { return }
-            if t == .appearance, SettingsMiniature.isPainting { return self.goOn(t, after: 0.05) }
-            let end = CACurrentMediaTime() + 0.002, wide = self.doc.bounds.width
-            repeat { l.goOn() } while !l.isWhole && CACurrentMediaTime() < end
+            let wide = self.doc.bounds.width
+            l.goOnShortly()
             l.setFrameSize(NSSize(width: wide, height: l.place(wide)))
             self.goOn(t, after: 0.008)
         }

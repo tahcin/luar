@@ -1282,7 +1282,7 @@ public final class Buffer {
                 y += wrappedLines.count - 1
                 continue
             }
-            // Mochi patch (kitty-placeholder-resize): rows of Kitty image cells are never joined.
+            // Luar patch (kitty-placeholder-resize): rows of Kitty image cells are never joined.
             if wrappedLines.contains(where: Buffer.lineHasKittyPlaceholder) {
                 y += wrappedLines.count - 1
                 continue
@@ -1521,7 +1521,7 @@ public final class Buffer {
             if absoluteY >= y && absoluteY < y + wrappedLines.count {
                 continue
             }
-            // Mochi patch (kitty-placeholder-resize): rows of Kitty image cells are never re-wrapped.
+            // Luar patch (kitty-placeholder-resize): rows of Kitty image cells are never re-wrapped.
             // A picture row split over two lines restarts its columns on the second (duplicated
             // slices); cut at the right edge instead (the resize below trims the line), so each
             // cell still shows its own slice and the rows below keep their places.
@@ -1692,7 +1692,7 @@ public final class Buffer {
         }
     }
     
-    /// Mochi patch (kitty-placeholder-resize): true when the line holds a Kitty Unicode
+    /// Luar patch (kitty-placeholder-resize): true when the line holds a Kitty Unicode
     /// placeholder cell (U+10EEEE), a slice of a virtual image placement.
     static func lineHasKittyPlaceholder(_ line: BufferLine) -> Bool {
         let count = min(line.count, line.getTrimmedLength())
@@ -1848,7 +1848,7 @@ public final class Buffer {
         while consumed < scalars.count {
             if _x + width - 1 > right {
                 guard wraparound else { break }
-                // Mochi patch (wide-wrap), as in insertCharacter.
+                // Luar patch (wide-wrap), as in insertCharacter.
                 clearCellsSkippedByWideWrap(right: right, styleID: styleID)
                 _x = left
                 if _y >= _scrollBottom {
@@ -1875,7 +1875,7 @@ public final class Buffer {
         return consumed
     }
 
-    /// Mochi patch (wide-wrap). Blanks the cells from the cursor to `right` on
+    /// Luar patch (wide-wrap). Blanks the cells from the cursor to `right` on
     /// the cursor row, which a wide glyph that is about to wrap leaves behind.
     /// The blanks are nulls in the current style (as erase fills them), so a
     /// background run reaches the edge. A wide glyph whose tail sits at the
@@ -1911,7 +1911,7 @@ public final class Buffer {
             // autowrap - DECAWM
             // automatically wraps to the beginning of the next line
             if wraparound {
-                // Mochi patch (wide-wrap): a wide glyph that does not fit in
+                // Luar patch (wide-wrap): a wide glyph that does not fit in
                 // the cells left before the right margin moves to the next row
                 // whole. Blank the cells it skips, as xterm.js and Ghostty do,
                 // so nothing older shows through at the edge and reflow sees

@@ -18,12 +18,12 @@ extension MainWindowController {
     /// One movement: the paper goes, the lanterns leave their string, and each becomes its project's drawing in the sidebar.
     /// You stay where you were; nothing is started.
     private func bringIn(_ taken: [BringProject], _ pick: BringPick, _ lamps: [BringFlight.Lamp]) {
-        guard let window, let side = akari?.sidebar else { return }
+        guard let window, let side = desk?.sidebar else { return }
         // the projects are what they come to, also when the inbox was open
         let inbox = Commands.hooks.inbox, was = inbox?.isOn() == true
         if was { inbox?.flip() }
         let undo = BringIn.bring(taken, of: pick), page = (openSheet?.keep as? BringInSheet)?.page
-        akari?.refresh(mine: true)
+        desk?.refresh(mine: true)
         side.layoutSubtreeIfNeeded()
         let moves = MMotion.canAnimate(window.contentView) && !Calm.on
         if moves { page?.string.letGo(Set(taken.map(\.id))) }
@@ -40,7 +40,7 @@ extension MainWindowController {
                 t.undo = {
                     undo()
                     if was, inbox?.isOn() == false { inbox?.flip() }
-                    self?.akari?.refresh(mine: true)
+                    self?.desk?.refresh(mine: true)
                 }
                 Toasts.show(t, in: window)
             }
@@ -51,19 +51,20 @@ extension MainWindowController {
 extension BringIn {
     /// A project leaves the sidebar. Its files and its sessions stay where they are, and it can be brought in again.
     static func remove(_ path: String, _ wc: MainWindowController) {
-        let was = EarlierBook.shared.kept, pinned = PinnedProjects.isPinned(path)
+        let was = EarlierBook.shared.kept, pinned = PinnedProjects.isPinned(path), stood = StayBook.shared.remove(path)
         if pinned { PinnedProjects.unpin(path) }
         // by hand: not offered with a tick the next time
         EarlierBook.shared.change { k in k.projects.removeAll { $0.path == path }; if !k.decided.contains(path) { k.decided.append(path) } }
-        if case .project(path)? = wc.akari?.page?.place { Commands.hooks.home?(nil) }
-        wc.akari?.refresh(mine: true)
+        if case .project(path)? = wc.desk?.page?.place { Commands.hooks.home?(nil) }
+        wc.desk?.refresh(mine: true)
         Toasts.undo("Removed from the sidebar", "Files stay where they are.", lead: .icon("folder"), key: "bring.remove." + path, in: wc.window) {
             EarlierBook.shared.change { k in
                 if let p = was.projects.first(where: { $0.path == path }), !k.projects.contains(where: { $0.path == path }) { k.projects.insert(p, at: min(was.projects.firstIndex(of: p) ?? 0, k.projects.count)) }
                 if !was.decided.contains(path) { k.decided.removeAll { $0 == path } }
             }
+            StayBook.shared.putBack(path, as: stood)
             if pinned { PinnedProjects.pin(path) }
-            wc.akari?.refresh(mine: true)
+            wc.desk?.refresh(mine: true)
         }
     }
 
@@ -82,7 +83,7 @@ extension BringIn {
     static func goOn(_ p: PastSession, from: NSView?, _ wc: MainWindowController) {
         if let open = wc.sessions.snapshot.live.first(where: { $0.claudeSessionId == p.sessionId && $0.status != .exited }) { wc.select(open.id); return }
         // closed a moment ago and still there: the same as its Undo, never a second one beside it
-        if let id = wc.sessions.waiting(session: p.sessionId), wc.akari?.takeBack(id) == true { return }
+        if let id = wc.sessions.waiting(session: p.sessionId), wc.desk?.takeBack(id) == true { return }
         // a background one is opened by attaching to it, which takes nothing over
         if let o = wc.sessions.snapshot.outside.first(where: { $0.sessionId == p.sessionId && $0.isBackground }) { wc.attachBackground(o); return }
         func held(_ run: BringSession.Run) { goTo(BringSession(id: p.sessionId, name: p.title ?? SessionNames.picture, account: p.account.id, last: p.modified, run: run), in: wc.window) }

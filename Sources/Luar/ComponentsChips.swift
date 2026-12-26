@@ -12,7 +12,7 @@ import AppKit
 /// row's control height (DESIGN.md §4 "Hit targets"). The git chips (GitStatus.swift) draw with the same
 /// pill (`MChip.drawPill`), so every chip in a header is one style.
 ///
-/// Akari (ui.css `ui-pill`): 20 high, 11 semibold on a quiet ground, a small lantern in front; in the accent only when its
+/// On paper (ui.css `ui-pill`): 20 high, 11 semibold on a quiet ground, a small lantern in front; in the accent only when its
 /// state wants you.
 final class MChip: MInteractiveView {
     enum Lead {
@@ -57,8 +57,8 @@ final class MChip: MInteractiveView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Chip text: footnote medium. Counts and numbers: the tabular cut.
-    static var font: NSFont { Look.akari ? DT.font(.caption, .semibold) : DT.font(.footnote, .medium) }
-    static var digits: NSFont { Look.akari ? DT.tabular(.caption, .semibold) : DT.tabular(.footnote, .medium) }
+    static var font: NSFont { Look.paper ? DT.font(.caption, .semibold) : DT.font(.footnote, .medium) }
+    static var digits: NSFont { Look.paper ? DT.tabular(.caption, .semibold) : DT.tabular(.footnote, .medium) }
     /// Lead (dot, avatar, symbol) ↔ label: 4 + 2 optical.
     static let leadGap = DT.look(DT.Space.s4 + DT.Space.hairline * 2, DT.Space.s4)
     /// Side padding inside the pill.
@@ -75,7 +75,7 @@ final class MChip: MInteractiveView {
     /// state wash. The one chip drawing, shared with the git chips.
     static func drawPill(_ r: NSRect, tone: Tone = .neutral, selected: Bool = false, wash: DT.Wash? = nil) {
         let radius = DT.Radius.pill(r.height)
-        if Look.akari {
+        if Look.paper {
             MDraw.shape(r, radius: radius, fill: tone == .danger ? DT.needsSoft : selected ? DT.press : DT.sheet2)
             MDraw.outline(r, radius: radius)
             if let wash { MDraw.shape(r, radius: radius, fill: wash.color) }
@@ -94,7 +94,7 @@ final class MChip: MInteractiveView {
 
     private var font: NSFont { Self.font }
     private var leadWidth: CGFloat {
-        if Look.akari {
+        if Look.paper {
             switch lead {
             case .none: return 0
             case .dot: return DT.Size.statusDot
@@ -111,7 +111,7 @@ final class MChip: MInteractiveView {
     }
     /// An avatar sits 3 pt in so it reads as concentric with the pill; everything else starts 8 pt in.
     private var leftPad: CGFloat {
-        if Look.akari { return avatarOnly ? (DT.Size.chip - DT.Size.avatarSmall) / 2 : lead.isNone ? Self.pad : DT.Space.s6 }
+        if Look.paper { return avatarOnly ? (DT.Size.chip - DT.Size.avatarSmall) / 2 : lead.isNone ? Self.pad : DT.Space.s6 }
         if case .avatar = lead { return (DT.Size.chip - DT.Size.avatarSmall) / 2 }
         return Self.pad
     }
@@ -135,8 +135,8 @@ final class MChip: MInteractiveView {
         if avatarOnly { return NSSize(width: h, height: h) }
         var w = leftPad + Self.pad + MDraw.size(text, font).width
         if !lead.isNone { w += leadWidth + Self.leadGap }
-        if Look.akari { w += MType.width(text, font) - MDraw.size(text, font).width }
-        if let count { w += Self.leadGap + MDraw.size("\(count)", DT.tabular(Look.akari ? .caption : .footnote)).width }
+        if Look.paper { w += MType.width(text, font) - MDraw.size(text, font).width }
+        if let count { w += Self.leadGap + MDraw.size("\(count)", DT.tabular(Look.paper ? .caption : .footnote)).width }
         return NSSize(width: ceil(w), height: h)
     }
 
@@ -184,7 +184,7 @@ final class MChip: MInteractiveView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { paintPaper(); return }
+        if Look.paper { paintPaper(); return }
         let r = pill, radius = DT.Radius.pill(r.height)
         let fg: NSColor
         switch tone {
@@ -260,8 +260,8 @@ final class MCounter: NSView {
     private var font: NSFont { DT.tabular(.caption, .medium) }
 
     override var intrinsicContentSize: NSSize {
-        // Akari: a count is a plain number; only one that wants you has a ground.
-        if Look.akari {
+        // On paper: a count is a plain number; only one that wants you has a ground.
+        if Look.paper {
             if tone == .neutral { return NSSize(width: MType.width(text, DT.tabular(.footnote)), height: DT.Size.counter) }
             return NSSize(width: max(DT.Size.counter, MType.width(text, font) + DT.Space.s8), height: DT.Size.counter)
         }
@@ -269,7 +269,7 @@ final class MCounter: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari {
+        if Look.paper {
             if tone == .neutral { MDraw.words(text, in: bounds, font: DT.tabular(.footnote), color: DT.ink3); return }
             MDraw.shape(bounds, radius: DT.Radius.pill(bounds.height), fill: DT.needsSoft)
             MDraw.words(text, in: bounds, font: font, color: DT.needs, align: .center, line: DT.Size.counter)
@@ -303,7 +303,7 @@ final class MAvatar: NSView {
     private let name: String
     private let account: Account?
 
-    /// Akari: an account's face is its crest in a ring of what is used (`AccountRing`), never an initial. This says how it
+    /// On paper: an account's face is its crest in a ring of what is used (`AccountRing`), never an initial. This says how it
     /// stands; the window sets it once, and without an answer the crest stands alone.
     static var standing: ((Account) -> (used: CGFloat, standing: AccountStanding)?)?
     static func crest(of a: Account) -> String { AccountPrefs.crest(for: a, in: [a]) }
@@ -369,7 +369,7 @@ final class MAvatar: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari, let account { Self.paintFace(account, in: NSRect(x: (bounds.width - diameter) / 2, y: (bounds.height - diameter) / 2, width: diameter, height: diameter), used: ring); return }
+        if Look.paper, let account { Self.paintFace(account, in: NSRect(x: (bounds.width - diameter) / 2, y: (bounds.height - diameter) / 2, width: diameter, height: diameter), used: ring); return }
         let o = outset
         let r = NSRect(x: (bounds.width - diameter) / 2, y: (bounds.height - diameter) / 2, width: diameter, height: diameter)
         Self.draw(initial: initialText, color: color, in: r)
@@ -417,7 +417,7 @@ enum MStatus: Equatable {
     }
 
     var label: String {
-        if Look.akari {
+        if Look.paper {
             switch self {
             case .waiting: return "Needs you"
             case .exited: return "Stopped"
@@ -463,10 +463,10 @@ final class MStatusDot: NSView {
     override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { NSSize(width: DT.Size.leadingSlot, height: DT.Size.leadingSlot) }
 
-    /// Akari: the lantern of a session, or a sign (MMark). A row puts the LanternView itself in its slot, so that a change
+    /// On paper: the lantern of a session, or a sign (MMark). A row puts the LanternView itself in its slot, so that a change
     /// moves; this drawing is for places that paint their own.
     static func draw(_ status: MStatus, in rect: NSRect, dot size: CGFloat = DT.Size.statusDot) {
-        if Look.akari { MMark.paint(MMark.kind(status), in: rect, size: rect.height < DT.Size.lantern ? DT.Size.lanternSmall : DT.Size.lantern); return }
+        if Look.paper { MMark.paint(MMark.kind(status), in: rect, size: rect.height < DT.Size.lantern ? DT.Size.lanternSmall : DT.Size.lantern); return }
         let dot = NSRect(x: rect.midX - size / 2, y: rect.midY - size / 2, width: size, height: size)
         func halo(_ c: NSColor) {
             c.withAlphaComponent(0.22).setFill()
@@ -516,7 +516,7 @@ final class MKeyCap: NSView {
 
     override var isFlipped: Bool { true }
     static var font: NSFont { DT.font(.caption, .medium) }
-    static func width(_ keys: String) -> CGFloat { Look.akari ? max(DT.Size.keyCap, MType.width(keys, font) + DT.Space.s8) : max(DT.Size.keyCap, MDraw.size(keys, font).width + DT.Space.s8 + 2) }
+    static func width(_ keys: String) -> CGFloat { Look.paper ? max(DT.Size.keyCap, MType.width(keys, font) + DT.Space.s8) : max(DT.Size.keyCap, MDraw.size(keys, font).width + DT.Space.s8 + 2) }
     override var intrinsicContentSize: NSSize { NSSize(width: Self.width(keys), height: DT.Size.keyCap) }
 
     static func draw(_ keys: String, in r: NSRect, color: NSColor = DT.muted, border: NSColor = DT.look(DT.line2, DT.rule)) {

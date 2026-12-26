@@ -1,7 +1,7 @@
 import AppKit
 import Combine
 
-// The Usage sheet (new look; the prototype's `defs.usage` in sheets.js): the news as a headline, each account with its
+// The Usage sheet (the prototype's `defs.usage` in sheets.js): the news as a headline, each account with its
 // crest, one number, one bar and the week in words, and the evening ahead painted into the foot of the sheet.
 //
 //   let u = UsagePaper(.live(store: store))           for SheetHost; `fittingHeight(most)`, `light(accountId)`
@@ -439,6 +439,7 @@ final class EveningPane: NSView, MHoverAware {
         self.now = now
         let p = Self.make(a, now, low: low)
         p.frame = picture.frame
+        p.takeOver(picture)
         replaceSubview(picture, with: p)
         picture = p
         needsLayout = true

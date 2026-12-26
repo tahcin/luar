@@ -7,16 +7,16 @@ import AppKit
 /// Text buttons. One height (28), one shape (8 pt), body medium. Primary is ink on paper; one primary
 /// per surface at most.
 ///
-/// Akari (ui.css `ui-btn`, `ui-pick`): 28 high or `inRow` 24, no outlines. `.primary` is ink, `.secondary` a quiet ground,
+/// On paper (ui.css `ui-btn`, `ui-pick`): 28 high or `inRow` 24, no outlines. `.primary` is ink, `.secondary` a quiet ground,
 /// `.ghost` plain words, `.ask` the red of a question that destroys, `.pick` a choice that opens a menu (its face, words,
 /// a chevron). `.danger` opens such a question, so it is quiet: red only appears in the moment it asks.
 final class MButton: MInteractiveView {
     enum Style { case primary, secondary, ghost, danger, ask, pick }
 
     let style: Style
-    /// Akari: 24 high, for a button inside a row or a notice.
+    /// On paper: 24 high, for a button inside a row or a notice.
     var inRow = false { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
-    /// Akari: a drawing or an account's ring in front of the words (a `.pick` for a project or an account).
+    /// On paper: a drawing or an account's ring in front of the words (a `.pick` for a project or an account).
     var lead: NSView? { didSet { oldValue?.removeFromSuperview(); if let lead { addSubview(lead) }; invalidateIntrinsicContentSize(); needsLayout = true } }
     var title: String { didSet { invalidateIntrinsicContentSize(); needsDisplay = true; accessibilityText = title } }
     var symbol: String? { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
@@ -24,7 +24,7 @@ final class MButton: MInteractiveView {
     var trailingSymbol: String? { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
     /// A keyboard hint drawn inside the button, e.g. "↵".
     var shortcut: String? { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
-    /// Akari: the keys as plain quiet words after the title (`.sh-hint`); as a cap only in ⌘K's footer.
+    /// On paper: the keys as plain quiet words after the title (`.sh-hint`); as a cap only in ⌘K's footer.
     var plainKeys = false { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
     private func keysWidth(_ s: String) -> CGFloat { plainKeys ? MType.width(s, paperFont) : MKeyCap.width(s) }
     /// Content alignment; fields-like buttons (MSelect) read left to right.
@@ -61,7 +61,7 @@ final class MButton: MInteractiveView {
     required init?(coder: NSCoder) { fatalError() }
 
     private var font: NSFont { DT.font(.body, .medium) }
-    private var pad: CGFloat { Look.akari && (inRow || style == .ghost || style == .pick) ? DT.Space.s8 : DT.Space.s12 }
+    private var pad: CGFloat { Look.paper && (inRow || style == .ghost || style == .pick) ? DT.Space.s8 : DT.Space.s12 }
     private let gap = DT.look(DT.Space.s8, DT.Space.s6)
 
     /// While an inline confirmation shows (`confirm`): the check and the optional replacement title.
@@ -71,7 +71,7 @@ final class MButton: MInteractiveView {
     private var shownSymbol: String? { confirmation?.symbol ?? symbol }
 
     private func contentWidth(title: String, symbol: String?) -> CGFloat {
-        if Look.akari { return paperWidth(title: title, symbol: symbol) }
+        if Look.paper { return paperWidth(title: title, symbol: symbol) }
         var w = pad * 2 + MDraw.size(title, font).width
         if let symbol { w += MDraw.symbolSize(symbol, config: DT.Icon.inline).width + gap }
         if let trailingSymbol { w += MDraw.symbolSize(trailingSymbol, config: DT.Icon.inline).width + gap }
@@ -112,7 +112,7 @@ final class MButton: MInteractiveView {
 
     override func hoverChanged() {
         // Only plain words change their ink under the pointer; the wash is a layer.
-        if !Look.akari || style == .ghost || style == .pick || !washIsLayer { super.hoverChanged() }
+        if !Look.paper || style == .ghost || style == .pick || !washIsLayer { super.hoverChanged() }
     }
 
     override func layout() {
@@ -124,7 +124,7 @@ final class MButton: MInteractiveView {
     }
 
     override func stateWash() -> DT.Wash? {
-        if Look.akari {
+        if Look.paper {
             switch style {
             case .primary: return looksPressed ? .primaryPressed : isHovered ? .primaryHover : nil
             case .secondary, .danger: return looksPressed ? .quietPressed : isHovered ? .quietHover : nil
@@ -148,7 +148,7 @@ final class MButton: MInteractiveView {
         }
     }
 
-    // MARK: Akari
+    // MARK: On paper
 
     /// The icon in front of the words, and a chevron after them.
     private static let iconSize: CGFloat = 16, chevronSize: CGFloat = 12
@@ -215,7 +215,7 @@ final class MButton: MInteractiveView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { paintPaper(); return }
+        if Look.paper { paintPaper(); return }
         let r = bounds, radius = DT.Radius.control
         // Disabled primary (review r1 P3-45): the whole button, fill and content, at 40% (DESIGN.md's
         // state model), so it reads as the same button dimmed rather than a flat grey one with white text.
@@ -273,21 +273,22 @@ final class MButton: MInteractiveView {
 /// A square SF Symbol button: 28 pt in toolbars and headers, 24 pt inside rows. 8 pt corners either way.
 /// Muted at rest, ink on hover; `isSelected` keeps the selection wash (a toggled tool).
 final class MIconButton: MInteractiveView {
-    /// `send` (Akari): the round one that sends what you wrote, 32 pt, ink; pale while there is nothing to send.
+    /// `send` (on paper): the round one that sends what you wrote, 32 pt, ink; pale while there is nothing to send.
     enum Size { case toolbar, row, send }
 
     var symbol: String { didSet { needsDisplay = true; syncLive() } }
-    let size: Size
+    /// Changes only where one button stands in two places (the sidebar's foot and its rail).
+    var size: Size { didSet { if size != oldValue { invalidateIntrinsicContentSize(); needsDisplay = true; updateWash(animated: false) } } }
     /// A small status dot in the top-right corner (e.g. a tab whose task finished).
     var badge: NSColor? { didSet { needsDisplay = true } }
     /// False inside MTabStrip, whose sliding indicator is the selection.
     var drawsSelection = true { didSet { needsDisplay = true } }
-    /// Akari: 16, or 12 for a small cross at the end of a line.
+    /// On paper: 16, or 12 for a small cross at the end of a line.
     var iconSize: CGFloat = 16 { didSet { needsDisplay = true } }
     private var confirmWork: DispatchWorkItem?
     private var restingSymbol: String?
 
-    /// Akari: it stands on a drawing, so it has a round plate of the sheet's paper under it, with a hairline and a small
+    /// On paper: it stands on a drawing, so it has a round plate of the sheet's paper under it, with a hairline and a small
     /// shadow, and its sign in full ink. Without one it looks as everywhere; the change fades.
     var onArt = false { didSet { if onArt != oldValue { syncPlate() } } }
     private var plate: MPlate?
@@ -304,12 +305,12 @@ final class MIconButton: MInteractiveView {
     }
     override var clipsToBounds: Bool { get { plate == nil && super.clipsToBounds } set { super.clipsToBounds = newValue } }
     override var needsDisplay: Bool { didSet { if needsDisplay { sign?.needsDisplay = true } } }
-    /// Akari: these icons take each other's place moving (`LiveIcon`), in this order from left to right.
+    /// On paper: these icons take each other's place moving (`LiveIcon`), in this order from left to right.
     var livesIn: [String] = [] {
         didSet {
             live?.removeFromSuperview()
             live = nil
-            guard Look.akari, livesIn.contains(symbol) else { return }
+            guard Look.paper, livesIn.contains(symbol) else { return }
             let i = LiveIcon(symbol, size: iconSize, ink: signInk)
             i.frame = bounds
             i.autoresizingMask = [.width, .height]
@@ -326,7 +327,7 @@ final class MIconButton: MInteractiveView {
         if live.name != symbol { live.turn(into: symbol, ink: signInk, order: livesIn) } else { live.set(ink: signInk, over: DT.Motion.fast) }
     }
     private func syncPlate() {
-        guard Look.akari else { return }
+        guard Look.paper else { return }
         if plate == nil {
             guard onArt else { return }
             let p = MPlate(diameter: side), s = Sign()
@@ -343,7 +344,7 @@ final class MIconButton: MInteractiveView {
         if let p = plate, let l = p.layer {
             let from = MMotion.current(l, "opacity")
             p.alphaValue = to
-            if MMotion.canAnimate(self) { MMotion.run(l, "opacity", from: from, to: Float(to), duration: DT.Motion.fast, key: "mochi.opacity") }
+            if MMotion.canAnimate(self) { MMotion.run(l, "opacity", from: from, to: Float(to), duration: DT.Motion.fast, key: "luar.opacity") }
         }
         updateWash(animated: false)
         needsDisplay = true
@@ -365,14 +366,14 @@ final class MIconButton: MInteractiveView {
     required init?(coder: NSCoder) { fatalError() }
 
     private var side: CGFloat { size == .toolbar ? DT.Size.iconButton : size == .row ? DT.Size.iconButtonInRow : DT.Size.field }
-    private var radius: CGFloat { !Look.akari || size == .toolbar ? DT.Radius.control : size == .row ? DT.Radius.tile : side / 2 }
+    private var radius: CGFloat { !Look.paper || size == .toolbar ? DT.Radius.control : size == .row ? DT.Radius.tile : side / 2 }
     override var washRadius: CGFloat { onArt ? side / 2 : radius }
     override var pressScale: CGFloat { DT.look(1, DT.Motion.pressScaleIcon) }
     override var looksLikeMenu: Bool { super.looksLikeMenu || symbol == "more" || symbol == "ellipsis" }
     override var intrinsicContentSize: NSSize { NSSize(width: side, height: side) }
 
     override func stateWash() -> DT.Wash? {
-        if Look.akari {
+        if Look.paper {
             if size == .send { return nil }
             return looksPressed || (isSelected && drawsSelection) ? .pressed : isHovered ? .hover : nil
         }
@@ -421,7 +422,7 @@ final class MIconButton: MInteractiveView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { paintPaper(); return }
+        if Look.paper { paintPaper(); return }
         let r = bounds, radius = DT.Radius.control
         if isEnabled {
             if isSelected, drawsSelection { MDraw.shape(r, radius: radius, fill: DT.sel) }

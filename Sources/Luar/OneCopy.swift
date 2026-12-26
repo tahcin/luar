@@ -4,19 +4,18 @@ import AppKit
 /// whoever asks last, the tab that lost it looks ended in the other window, and both write tabs.json. macOS does start a
 /// second copy when it lies somewhere else, on a disk image or in Downloads.
 ///
-/// A lock on a file BESIDE the folder: the move from Mochi puts the finished folder in its place and would take a file in it
-/// along. The system frees it when the process is gone, however that ended.
+/// A lock on a file BESIDE the folder, so that nothing that happens to the folder takes it along. The system frees it when the process is gone, however that ended.
 enum OneCopy {
     nonisolated(unsafe) private static var fd: Int32 = -1
     /// This copy may write the list of sessions. A test copy with a folder of its own always may.
     nonisolated(unsafe) private(set) static var isMine = true
 
     /// A check answers the question without showing it: "show" or "quit". It also makes a test copy take part.
-    private static let rehearsed = ProcessInfo.processInfo.environment["MOCHI_ONE_COPY"]
+    private static let rehearsed = ProcessInfo.processInfo.environment["LUAR_ONE_COPY"]
 
     /// `<Application Support>/<folder>.lock`. Worked out without `Paths.support`, which would create the folder.
     private static var file: String {
-        if let d = ProcessInfo.processInfo.environment["MOCHI_SUPPORT_DIR"], !d.isEmpty { return d + ".lock" }
+        if let d = ProcessInfo.processInfo.environment["LUAR_SUPPORT_DIR"], !d.isEmpty { return d + ".lock" }
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(AppIdentity.current.folder + ".lock").path
     }
 
@@ -50,7 +49,7 @@ enum OneCopy {
     }
     /// A copy of the app from before there was a lock.
     private static func older() -> NSRunningApplication? {
-        guard AppCopy.current != .test, !AppIdentity.isRehearsal, ProcessInfo.processInfo.environment["MOCHI_SUPPORT_DIR"] == nil, let id = Bundle.main.bundleIdentifier else { return nil }
+        guard AppCopy.current != .test, !AppIdentity.isRehearsal, ProcessInfo.processInfo.environment["LUAR_SUPPORT_DIR"] == nil, let id = Bundle.main.bundleIdentifier else { return nil }
         // Not one that has only just begun, perhaps in the same moment: it waits for the lock, and is no older copy.
         let mine = PtyHost.processInfo(getpid())?.startTime ?? 0
         return NSRunningApplication.runningApplications(withBundleIdentifier: id).first {

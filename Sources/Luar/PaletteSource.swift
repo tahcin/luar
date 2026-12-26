@@ -131,6 +131,7 @@ struct PaletteSetting {
     var projects: [String] {
         var seen = Set<String>(), open: [String] = [], rest: [String] = []
         for s in wc?.sessions.snapshot.live ?? [] where seen.insert(s.projectKey).inserted { open.append(s.projectKey) }
+        for p in StayBook.shared.paths.sorted() where seen.insert(p).inserted { open.append(p) }
         let pins = PinnedProjects.paths
         pins.forEach { seen.insert($0) }
         for p in data.projects.map(GitWorktree.projectKey(for:)) where !p.isEmpty && seen.insert(p).inserted { rest.append(p) }
@@ -139,7 +140,7 @@ struct PaletteSetting {
         return a.pinned + a.others + rest
     }
     var here: String? {
-        if case .project(let p)? = wc?.akari?.page?.place { return p }
+        if case .project(let p)? = wc?.desk?.page?.place { return p }
         guard let wc, let id = wc.tabs.selectedID else { return nil }
         return wc.sessions.snapshot.session(id)?.projectKey ?? wc.tabs.tab(id).map { GitWorktree.projectKey(for: $0.cwd) }
     }
@@ -203,7 +204,7 @@ struct PaletteSetting {
 
     /// Past sessions looked at since the app started: the last few, by file and time.
     private static var ends: [(key: String, facts: PaletteFacts)] = []
-    private static let reader = DispatchQueue(label: "mochi.palette.past", qos: .userInitiated)
+    private static let reader = DispatchQueue(label: "luar.palette.past", qos: .userInitiated)
     private var reading: String?
     func facts(_ s: PastSession) -> PaletteFacts? {
         let key = s.path + "|\(s.modified.timeIntervalSince1970)"

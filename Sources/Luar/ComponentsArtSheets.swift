@@ -419,7 +419,7 @@ import AppKit
             var x: CGFloat = 64
             for z in [CGFloat(512), 256, 128, 32, 16] {
                 s.put("app-icon", x, s.y + 10 + (512 - z), z) { c, r, scale in
-                    let two = scale > 1 ? "@2x" : "", file = Art.folder?.appendingPathComponent("AppIcon-Akari/icon_\(Int(z))x\(Int(z))\(two).png")
+                    let two = scale > 1 ? "@2x" : "", file = Art.folder?.appendingPathComponent("AppIcon/icon_\(Int(z))x\(Int(z))\(two).png")
                     guard let file, let img = NSBitmapImageRep(data: (try? Data(contentsOf: file)) ?? Data())?.cgImage else { return }
                     c.interpolationQuality = .high
                     c.translateBy(x: 0, y: r.minY + r.maxY); c.scaleBy(x: 1, y: -1); c.draw(img, in: r)

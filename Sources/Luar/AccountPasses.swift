@@ -84,7 +84,7 @@ final class PassesController: NSViewController, PassHands {
         env.store.$accounts.sink(receiveValue: poke).store(in: &bag)
         env.store.$usage.sink(receiveValue: poke).store(in: &bag)
         env.sessions?.$snapshot.sink(receiveValue: poke).store(in: &bag)
-        for name in [AccountPrefs.didChange, AccountLogin.didChange, UsageLook.didChange, AccountWork.didChange, DataSpine.didChange, .mochiSettingsChanged] {
+        for name in [AccountPrefs.didChange, AccountLogin.didChange, UsageLook.didChange, AccountWork.didChange, DataSpine.didChange, .settingsChanged] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.soon() }
             })

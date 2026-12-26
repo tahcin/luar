@@ -33,7 +33,7 @@ enum FocusGuard {
         let event = NSApp.currentEvent.map { "\($0.type.rawValue)" } ?? "none"
         let line = "\(Date()) test instance became active (event \(event)); handed back to \(lastOther?.localizedName ?? "nothing")\n"
             + Thread.callStackSymbols.prefix(24).joined(separator: "\n") + "\n\n"
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("mochi-focus-guard.log")
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("luar-focus-guard.log")
         if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close() }
         else { try? line.write(to: url, atomically: true, encoding: .utf8) }
         // Hide too: a test window someone clicked on would otherwise keep bouncing focus and look broken

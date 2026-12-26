@@ -147,7 +147,7 @@ struct KittyGraphicsImage {
     var contentGeneration: UInt64
     var transient: Bool
     var animation: KittyGraphicsAnimation?
-    // Mochi patch (kitty-image-memory). While `resident` is false the payload
+    // Luar patch (kitty-image-memory). While `resident` is false the payload
     // keeps its width and height but no bytes.
     var source: KittyImageSource = .none
     /// The image's own pixel size, which placements and crops refer to. The
@@ -167,7 +167,7 @@ struct KittyGraphicsImage {
     var canRelease: Bool { resident && animation == nil && source.isReloadable }
 }
 
-/// Mochi patch (kitty-image-memory): where an image's pixels can be decoded
+/// Luar patch (kitty-image-memory): where an image's pixels can be decoded
 /// from again.
 enum KittyImageSource: Sendable {
     case none
@@ -187,7 +187,7 @@ enum KittyImageSource: Sendable {
     }
 }
 
-/// Mochi patch (kitty-image-memory): the pixel box an image is decoded to fit.
+/// Luar patch (kitty-image-memory): the pixel box an image is decoded to fit.
 struct KittyDecodeTarget: Sendable, Equatable {
     var width: Int
     var height: Int
@@ -220,7 +220,7 @@ struct KittyGraphicsPending {
 
 final class KittyGraphicsScreenState {
     var imagesById: [UInt32: KittyGraphicsImage] = [:]
-    /// Mochi patch (kitty-image-memory): images the last snapshot found on screen.
+    /// Luar patch (kitty-image-memory): images the last snapshot found on screen.
     var visibleImageIds = Set<UInt32>()
     var imageNumbers: [UInt32: UInt32] = [:]
     var nextImplicitImageId: UInt32 = 0x8000_0000
@@ -246,7 +246,7 @@ final class KittyGraphicsState {
     /// screen and leave these behind, to be prepended to an unrelated
     /// transmission when the application comes back.
     var pending: KittyGraphicsPending?
-    // Mochi patch (kitty-image-memory): set around one `t`/`T` transmission.
+    // Luar patch (kitty-image-memory): set around one `t`/`T` transmission.
     var decodeTarget: KittyDecodeTarget?
     var loadedSource: KittyImageSource = .none
     var loadedLogicalSize: (width: Int, height: Int)?
@@ -583,7 +583,7 @@ extension Terminal {
                 : "ENOENT: image not found")
             return
         }
-        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
+        // Luar patch (kitty-image-memory): full-size pixels before an edit.
         guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
             sendKittyError(control: control, message: "ENOENT: image data unavailable")
             return
@@ -708,7 +708,7 @@ extension Terminal {
                 : "ENOENT: image not found")
             return
         }
-        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
+        // Luar patch (kitty-image-memory): full-size pixels before an edit.
         guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
             sendKittyError(control: control, message: "ENOENT: image data unavailable")
             return
@@ -765,7 +765,7 @@ extension Terminal {
                 : "ENOENT: image not found")
             return
         }
-        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
+        // Luar patch (kitty-image-memory): full-size pixels before an edit.
         guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
             sendKittyError(control: control, message: "ENOENT: image data unavailable")
             return
@@ -1110,7 +1110,7 @@ extension Terminal {
         guard let payload = decodeKittyPayloadData(control: control, rawData: rawData) else {
             return (nil, "EINVAL: invalid data")
         }
-        // Mochi patch (kitty-image-memory): PNG/JPEG bytes can be decoded again.
+        // Luar patch (kitty-image-memory): PNG/JPEG bytes can be decoded again.
         if options.kittyGraphics.imageMemory != nil,
            control.format == 100, control.action == "t" || control.action == "T",
            rawData.count <= (options.kittyGraphics.imageMemory?.encodedSourceLimitBytes ?? 0) {
@@ -1279,7 +1279,7 @@ extension Terminal {
         switch control.format {
         case 100:
             #if canImport(ImageIO) && canImport(CoreGraphics)
-            // Mochi patch (kitty-image-memory): decode no larger than the placement.
+            // Luar patch (kitty-image-memory): decode no larger than the placement.
             if let target = kittyGraphicsState.decodeTarget {
                 if rawData.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]), !validateKittyPNGHeader(rawData) {
                     return nil
@@ -1434,7 +1434,7 @@ extension Terminal {
         #endif
     }
 
-    // MARK: Mochi patch (kitty-file-transfer)
+    // MARK: Luar patch (kitty-file-transfer)
 
     /// The one reply for every refused `t=f` file, so the reply can't tell a
     /// program whether a path exists, is a directory, is too big or isn't an image.
@@ -1464,7 +1464,7 @@ extension Terminal {
               let payload = decodeKittyPayloadData(control: control, rawData: file.data) else {
             return refused
         }
-        // Mochi patch (kitty-image-memory): the file can be read again while unchanged.
+        // Luar patch (kitty-image-memory): the file can be read again while unchanged.
         if options.kittyGraphics.imageMemory != nil, control.action == "t" || control.action == "T" {
             kittyGraphicsState.loadedSource = file.source
         }
@@ -1507,7 +1507,7 @@ extension Terminal {
         let source = KittyImageSource.file(path: path, device: UInt64(st.st_dev), inode: UInt64(st.st_ino),
                                            size: Int64(st.st_size), modified: modified, offset: offset, length: size)
         if let expected, case .file(_, let device, let inode, let expectedSize, let expectedModified, _, _) = expected {
-            // Mochi patch (kitty-image-memory): decode again only from the same, unchanged file.
+            // Luar patch (kitty-image-memory): decode again only from the same, unchanged file.
             guard device == UInt64(st.st_dev), inode == UInt64(st.st_ino),
                   expectedSize == Int64(st.st_size), expectedModified == modified else { return nil }
         }
@@ -1793,7 +1793,7 @@ extension Terminal {
         case .rgba(_, let width, let height):
             imageSize = (width, height)
         }
-        // Mochi patch (kitty-image-memory): geometry uses the image's own size.
+        // Luar patch (kitty-image-memory): geometry uses the image's own size.
         if let stored = kittyGraphicsState.imagesById[imageId], stored.logicalWidth > 0, stored.logicalHeight > 0 {
             imageSize = (stored.logicalWidth, stored.logicalHeight)
         }
@@ -2100,7 +2100,7 @@ extension Terminal {
         }
     }
 
-    /// Mochi patch (kitty-placeholder-resize): sets each root placement's line after a
+    /// Luar patch (kitty-placeholder-resize): sets each root placement's line after a
     /// resize, or removes it (and its relative descendants) when its line is gone.
     func kittyGraphicsMoveAnchors(store: KittyGraphicsScreenState, isAlternate: Bool,
                                   rows: [(KittyPlacementKey, Int?)]) {
@@ -2527,7 +2527,7 @@ extension Terminal {
                                                                    contentGeneration: contentGeneration,
                                                                    transient: transient,
                                                                    animation: nil)
-        // Mochi patch (kitty-image-memory)
+        // Luar patch (kitty-image-memory)
         if options.kittyGraphics.imageMemory != nil, var image = kittyGraphicsState.imagesById[imageId] {
             let store = kittyGraphicsState.active
             var kept = source
@@ -2586,7 +2586,7 @@ extension Terminal {
         let limit = clampedKittyImageCacheLimitBytes()
         guard bytes <= limit else { return false }
         guard kittyGraphicsState.totalImageBytes <= limit - bytes else {
-            // Mochi patch (kitty-image-memory): release off-screen pixels that can be
+            // Luar patch (kitty-image-memory): release off-screen pixels that can be
             // decoded again before deleting any image.
             if options.kittyGraphics.imageMemory != nil {
                 refreshKittyVisibleImages()
@@ -2874,7 +2874,7 @@ extension Terminal {
         }
         var images: [UInt32: KittyGraphicsRenderImage] = [:]
         images.reserveCapacity(store.imagesById.count)
-        // Mochi patch (kitty-image-memory): placements and crops refer to each
+        // Luar patch (kitty-image-memory): placements and crops refer to each
         // image's own size; the pixels can be smaller (downscaled, or a placeholder).
         var logicalSizes: [UInt32: (width: Int, height: Int)] = [:]
         if options.kittyGraphics.imageMemory != nil {
@@ -2941,7 +2941,7 @@ extension Terminal {
             var sourceHeight = max(0, min(record.sourceHeight > 0 ? record.sourceHeight : availableHeight, availableHeight))
             guard sourceWidth > 0, sourceHeight > 0 else { continue }
             if logical.width != image.width || logical.height != image.height {
-                // Mochi patch (kitty-image-memory): map the crop onto the pixels held.
+                // Luar patch (kitty-image-memory): map the crop onto the pixels held.
                 let right = (sourceX + sourceWidth) * image.width / max(1, logical.width)
                 let bottom = (sourceY + sourceHeight) * image.height / max(1, logical.height)
                 sourceX = min(image.width - 1, sourceX * image.width / max(1, logical.width))
@@ -3075,7 +3075,7 @@ extension Terminal {
 }
 
 
-// MARK: - Mochi patch (kitty-image-memory)
+// MARK: - Luar patch (kitty-image-memory)
 
 /// A terminal reference for work queued off its threads; the work only
 /// touches the terminal under its lock.

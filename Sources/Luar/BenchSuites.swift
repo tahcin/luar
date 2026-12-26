@@ -1,15 +1,15 @@
 import AppKit
 import SwiftTerm
 
-/// The inside of one bench run: a normal Mochi test instance (`--debug-control --no-menu-bar`, its own
+/// The inside of one bench run: a normal Luar test instance (`--debug-control --no-menu-bar`, its own
 /// socket and tabs file) that drives the real code paths after launch and writes a JSON result to
-/// MOCHI_BENCH_OUT. Started by `Luar --bench` (Bench.swift); never by hand.
+/// LUAR_BENCH_OUT. Started by `Luar --bench` (Bench.swift); never by hand.
 @MainActor
 enum BenchChild {
     static var suite = ""
     static var t0: UInt64 = 0
     static var env: [String: String] { ProcessInfo.processInfo.environment }
-    static var scratch: String { env["MOCHI_BENCH_DIR"] ?? NSTemporaryDirectory() }
+    static var scratch: String { env["LUAR_BENCH_DIR"] ?? NSTemporaryDirectory() }
     static var metrics: [String: Double] = [:]
     static var details: [String: Any] = [:]
     static var notes: [String] = []
@@ -17,14 +17,14 @@ enum BenchChild {
     /// Called from Bench.run before NSApplication runs (main thread).
     static func install(suite: String) {
         self.suite = suite
-        t0 = env["MOCHI_BENCH_T0"].flatMap { UInt64($0) } ?? BenchProbe.now()
+        t0 = env["LUAR_BENCH_T0"].flatMap { UInt64($0) } ?? BenchProbe.now()
         BenchProbe.recording = true
         BenchProbe.mark("main.entry")
         FrameLog.install()
         let stalls = StallMonitor.shared
         stalls.install(busyFrom: t0)
         if suite == "launch" {
-            let profile = env["MOCHI_BENCH_PROFILE"] == "1"
+            let profile = env["LUAR_BENCH_PROFILE"] == "1"
             stalls.start(thresholdNs: 16_666_667, sample: profile, profile: profile, intervalUs: 1000, label: "launch")
             LaunchSuite.watch()
         }
@@ -35,7 +35,7 @@ enum BenchChild {
             }
         }
         // A wedged run must not linger: the parent also kills us on its own timeout.
-        let limit = Double(env["MOCHI_BENCH_TIMEOUT"] ?? "") ?? 300
+        let limit = Double(env["LUAR_BENCH_TIMEOUT"] ?? "") ?? 300
         DispatchQueue.main.asyncAfter(deadline: .now() + limit) {
             MainActor.assumeIsolated {
                 notes.append("child timed out after \(Int(limit)) s")
@@ -67,7 +67,7 @@ enum BenchChild {
         metrics["refresh_ms"] = metrics["refresh_ms"] ?? refreshMs
         var result: [String: Any] = ["suite": suite, "metrics": metrics.filter { $0.value.isFinite }, "details": details, "notes": notes]
         result["marks"] = BenchProbe.all().map { ["name": $0.name, "ms": Double(Int64(bitPattern: $0.t &- t0)) / 1e6] as [String: Any] }
-        if let path = env["MOCHI_BENCH_OUT"], let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
+        if let path = env["LUAR_BENCH_OUT"], let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: URL(fileURLWithPath: path))
         }
         // End every pty we started (each tab's process group), then go.
@@ -93,10 +93,10 @@ enum BenchChild {
 
     static func shellQuoted(_ s: String) -> String { PtyHost.shellQuote(s) }
 
-    static func term(_ tab: TerminalTab?) -> MochiTerminalView? { (tab?.core as? SwiftTermCore)?.terminalView }
+    static func term(_ tab: TerminalTab?) -> LuarTerminalView? { (tab?.core as? SwiftTermCore)?.terminalView }
 
-    /// Spec 9c.4 I2: MOCHI_BENCH_IMAGES=1 puts terminal pictures on screen in keystroke and switch.
-    static var withImages: Bool { env["MOCHI_BENCH_IMAGES"] == "1" }
+    /// Spec 9c.4 I2: LUAR_BENCH_IMAGES=1 puts terminal pictures on screen in keystroke and switch.
+    static var withImages: Bool { env["LUAR_BENCH_IMAGES"] == "1" }
 
     /// A file that, `cat` in a tab, shows a picture the way Claude Code sends one: a PNG by path
     /// (`a=T,U=1,t=f`) and rows of placeholder cells. `cols` x `rows` cells at the tab's cell size, a
@@ -153,17 +153,17 @@ enum BenchChild {
         return Double(bytes) / 1_048_576
     }
 
-    /// MOCHI_BENCH_FORCED=1 (the parent sets it while the screen is locked): keep SwiftTerm drawing in
+    /// LUAR_BENCH_FORCED=1 (the parent sets it while the screen is locked): keep SwiftTerm drawing in
     /// an occluded window, as the M0.5 spike's --forced runs did. Frames are rendered and completed
     /// but WindowServer doesn't put them on a screen, so treat latencies as the app-side share.
-    static var forced: Bool { env["MOCHI_BENCH_FORCED"] == "1" }
+    static var forced: Bool { env["LUAR_BENCH_FORCED"] == "1" }
     static func force() {
         guard forced, let wc = MainWindowController.existing else { return }
         for t in wc.tabs.tabs { term(t)?.suspendsRenderingWhenNotVisible = false }
     }
 
     /// Waits until the terminal has received output and then stayed quiet for `quiet` seconds.
-    static func waitQuiet(_ tv: MochiTerminalView, quiet: Double = 0.7, timeout: Double = 10) async {
+    static func waitQuiet(_ tv: LuarTerminalView, quiet: Double = 0.7, timeout: Double = 10) async {
         let deadline = Date().addingTimeInterval(timeout)
         var last = tv.diagnostics.bytesFed
         var since = Date()
@@ -176,7 +176,7 @@ enum BenchChild {
     }
 
     /// Present the window the real way, keep it above other windows (SwiftTerm stops drawing in an
-    /// occluded window), tuck most of it off screen unless MOCHI_BENCH_ONSCREEN=1, and hand focus back
+    /// occluded window), tuck most of it off screen unless LUAR_BENCH_ONSCREEN=1, and hand focus back
     /// to whatever app the person was using.
     static func openWindow() {
         let prev = NSWorkspace.shared.frontmostApplication
@@ -199,11 +199,11 @@ enum BenchChild {
     static func place() {
         guard let w = wc.window else { return }
         w.level = .floating
-        // Out of the person's way: no Dock icon or menu bar (a click on "Mochi" in the Dock must reach
+        // Out of the person's way: no Dock icon or menu bar (a click on "Luar" in the Dock must reach
         // the real app, not this instance) and no mouse events (the corner left on screen).
         NSApp.setActivationPolicy(.accessory)
         w.ignoresMouseEvents = true
-        guard env["MOCHI_BENCH_ONSCREEN"] != "1", let screen = w.screen ?? NSScreen.main else { return }
+        guard env["LUAR_BENCH_ONSCREEN"] != "1", let screen = w.screen ?? NSScreen.main else { return }
         // Only the window's top-left corner (sidebar header) stays on screen; the terminal pane is
         // off screen but the window is still "visible" to AppKit, so frames are drawn and presented.
         let vis = screen.visibleFrame   // not under the Dock: a covered strip makes the window occluded
@@ -226,7 +226,7 @@ enum BenchChild {
             lock.lock(); defer { lock.unlock() }
             return times.first { $0 >= t && $0 < before }
         }
-        func attach(_ tv: MochiTerminalView) { tv.setProcessOutputHandler { [self] in record() } }
+        func attach(_ tv: LuarTerminalView) { tv.setProcessOutputHandler { [self] in record() } }
     }
 
     /// Stalls → metrics (worst, count over one refresh) and the top few with their stacks.
@@ -247,10 +247,10 @@ enum BenchChild {
     /// Frames that say nothing about who is busy (run loop, event dispatch, process entry).
     static let generic = ["CFRunLoop", "__CFRunLoop", "_CFRunLoop", "RunCurrentEventLoop", "ReceiveNextEvent", "_DPS",
                           "NSApplication run", "-[NSApplication run]", "NSApplicationMain", "_BlockUntilNextEvent",
-                          "nextEventMatchingMask", "Mochi`main", "Mochi`static Entry", "dyld`start", "start (in dyld)",
+                          "nextEventMatchingMask", "Luar`main", "Luar`static Entry", "dyld`start", "start (in dyld)",
                           "__CFNOTIFICATIONCENTER", "_dispatch_main_queue", "_dispatch_client_callout", "__CFRUNLOOP",
-                          "_NSAppleEventManager", "DispatchQueue", "_dispatch_call_block", "Mochi`thunk", "Mochi`partial apply",
-                          "Mochi`reabstraction", "_dispatch_continuation", "libdyld", "Mochi`merged",
+                          "_NSAppleEventManager", "DispatchQueue", "_dispatch_call_block", "Luar`thunk", "Luar`partial apply",
+                          "Luar`reabstraction", "_dispatch_continuation", "libdyld", "Luar`merged",
                           "Entry.main", "MainActor.assumeIsolated", "nextEventMatchingEventMask", "runJobInEstablishedExecutorContext",
                           "BenchChild.", "swift_job_run", "_dispatch_lane", "_dispatch_root_queue", "NSApplication(NSEventRouting)"]
 
@@ -275,7 +275,7 @@ enum BenchChild {
     }
 
     /// Runs /usr/bin/sample on this process for a few seconds (outside any measured window) and keeps
-    /// the "top of stack" table: where every thread's CPU went, Mochi's own and the frameworks'.
+    /// the "top of stack" table: where every thread's CPU went, Luar's own and the frameworks'.
     static func selfSample(_ name: String, seconds: Int = 5) async {
         let path = (scratch as NSString).appendingPathComponent("sample-\(suite)-\(name)-\(getpid()).txt")
         let p = Process()
@@ -323,7 +323,7 @@ extension BenchChild {
         static var expectedRows = 1
 
         static func watch() {
-            expectedRows = Int(env["MOCHI_BENCH_TABS"] ?? "") ?? 1
+            expectedRows = Int(env["LUAR_BENCH_TABS"] ?? "") ?? 1
             StallMonitor.shared.everyCommit = { t in
                 MainActor.assumeIsolated { check(t) }
             }
@@ -418,8 +418,8 @@ extension BenchChild {
             await settle()
             guard let tab = wc.tabs.selected, let tv = term(tab), let w = wc.window else { notes.append("no shell tab"); return }
             await waitQuiet(tv)
-            // Kernel echo, no shell: the echo path is the tty's own, so what's left is Mochi's.
-            // MOCHI_BENCH_IMAGES=1: a picture (Claude Code's kind) stays on screen while typing.
+            // Kernel echo, no shell: the echo path is the tty's own, so what's left is Luar's.
+            // LUAR_BENCH_IMAGES=1: a picture (Claude Code's kind) stays on screen while typing.
             let picture = withImages ? pictureScript(for: tab, cols: 60, rows: 20, id: 0x0B0001) : nil
             if withImages { metrics["images_on_screen"] = picture == nil ? 0 : 1 }
             tab.core.send((picture.map { "cat \(BenchChild.shellQuoted($0)); " } ?? "") + "stty -icanon echo; exec cat >/dev/null\r")
@@ -430,7 +430,7 @@ extension BenchChild {
             w.makeFirstResponder(tv)
             await sleep(0.3)
             StallMonitor.shared.start(thresholdNs: refreshNs, sample: true, label: "typing")
-            let n = Int(env["MOCHI_BENCH_KEYS"] ?? "") ?? 150
+            let n = Int(env["LUAR_BENCH_KEYS"] ?? "") ?? 150
             // isolated: a key every 200 ms (display link idle → resume path); burst: 30 keys/s (link running).
             for (mode, spacing) in [("isolated", 0.2), ("burst", 0.033)] {
                 var sent: [(t0: UInt64, t1: UInt64)] = []
@@ -497,7 +497,7 @@ extension BenchChild {
     enum Switch {
         static func run() async {
             openWindow()
-            let k = Int(env["MOCHI_BENCH_TABS"] ?? "") ?? 8
+            let k = Int(env["LUAR_BENCH_TABS"] ?? "") ?? 8
             for _ in 0..<k { wc.startShell(in: scratch) }
             force()
             await settle()
@@ -507,7 +507,7 @@ extension BenchChild {
             for (i, t) in tabs.enumerated() where i % 2 == 0 {
                 t.core.send("seq 1 4000; ls -laG /usr/bin | head -400\r")
             }
-            // MOCHI_BENCH_IMAGES=1: the other half show a Claude-sized picture (spec 9c.4 I2).
+            // LUAR_BENCH_IMAGES=1: the other half show a Claude-sized picture (spec 9c.4 I2).
             if withImages {
                 var shown = 0
                 for (i, t) in tabs.enumerated() where i % 2 == 1 {
@@ -522,7 +522,7 @@ extension BenchChild {
             let vs = VsyncMonitor()
             if let v = wc.window?.contentView { vs.start(on: v) }
             StallMonitor.shared.start(thresholdNs: refreshNs, sample: true, label: "switch")
-            let m = Int(env["MOCHI_BENCH_SWITCHES"] ?? "") ?? 48
+            let m = Int(env["LUAR_BENCH_SWITCHES"] ?? "") ?? 48
             var total: [Double] = [], sync: [Double] = [], commit: [Double] = [], gap: [Double] = [], metal: [Double] = [], attach: [Double] = []
             var blank = 0, noFrame = 0
             final class Box { var t: UInt64 = 0; var work: UInt64 = 0 }
@@ -603,7 +603,7 @@ extension BenchChild {
             StallMonitor.shared.start(thresholdNs: refreshNs, sample: true, label: "launcher")
             var open: [Double] = [], call: [Double] = [], work: [Double] = []
             var frOK = 0, viaMenu = 0
-            let opens = Int(env["MOCHI_BENCH_OPENS"] ?? "") ?? 12
+            let opens = Int(env["LUAR_BENCH_OPENS"] ?? "") ?? 12
             for _ in 0..<opens {
                 let box = Box()
                 let w0 = BenchProbe.threadInstructions()
@@ -630,9 +630,9 @@ extension BenchChild {
             // Start a "Claude" session from the launcher with Claude itself stubbed out: the marker is
             // printed exactly where `claude` would start (after zsh -il and the user's dotfiles).
             guard let account = AccountDiscovery.discover().first else { notes.append("no Claude account: start-session skipped"); finishFelt(vs); return }
-            PtyHost.claudeCommandOverride = "printf 'MOCHI_BENCH_%s\\n' READY"
+            PtyHost.claudeCommandOverride = "printf 'LUAR_BENCH_%s\\n' READY"
             var toAttach: [Double] = [], toFirstByte: [Double] = [], toReady: [Double] = [], startCall: [Double] = [], toFrame: [Double] = []
-            let starts = Int(env["MOCHI_BENCH_STARTS"] ?? "") ?? 5
+            let starts = Int(env["LUAR_BENCH_STARTS"] ?? "") ?? 5
             for _ in 0..<starts {
                 if wc.launcher == nil { _ = openViaShortcut(); if wc.launcher == nil { wc.showLauncher() } }
                 await sleep(0.25)
@@ -651,7 +651,7 @@ extension BenchChild {
                 var ready: UInt64?
                 let deadline = Date().addingTimeInterval(15)
                 while Date() < deadline {
-                    if tab.core.visibleText().contains("MOCHI_BENCH_READY") { ready = BenchProbe.now(); break }
+                    if tab.core.visibleText().contains("LUAR_BENCH_READY") { ready = BenchProbe.now(); break }
                     await sleep(0.002)
                 }
                 if box.t > a { toAttach.append(ms(box.t - a)) }
@@ -669,7 +669,7 @@ extension BenchChild {
             metrics["start_to_shell_ready_ms"] = BenchStats.median(toReady)
             metrics["start_to_shell_ready_max_ms"] = toReady.max() ?? .nan
             if let o = metrics["launcher_open_p50_ms"], let r = metrics["start_to_shell_ready_ms"] {
-                metrics["mochi_share_ms"] = o + r
+                metrics["luar_share_ms"] = o + r
             }
             finishFelt(vs)
         }
@@ -690,11 +690,11 @@ extension BenchChild {
     @MainActor
     enum Replay {
         static func run() async {
-            guard let rec = env["MOCHI_BENCH_RECORDING"], let exe = Bundle.main.executablePath, let token = env["MOCHI_BENCH_TOKEN"] else {
+            guard let rec = env["LUAR_BENCH_RECORDING"], let exe = Bundle.main.executablePath, let token = env["LUAR_BENCH_TOKEN"] else {
                 notes.append("no recording"); return
             }
             openWindow()
-            let n = Int(env["MOCHI_BENCH_PANES"] ?? "") ?? 20
+            let n = Int(env["LUAR_BENCH_PANES"] ?? "") ?? 20
             wc.startShell(in: scratch)
             for _ in 1..<n { wc.openTab(Launch(kind: .shell, cwd: scratch, configDir: nil), account: nil) }
             force()
@@ -705,10 +705,10 @@ extension BenchChild {
             for (i, t) in tabs.enumerated() {
                 t.core.send("exec \(PtyHost.shellQuote(exe)) --bench-replayer \(PtyHost.shellQuote(rec)) \(i) \(n) \(token)\r")
             }
-            await sleep(Double(env["MOCHI_BENCH_WARMUP"] ?? "") ?? 6)
+            await sleep(Double(env["LUAR_BENCH_WARMUP"] ?? "") ?? 6)
             let tvs = tabs.compactMap { term($0) }
             for tv in tvs { tv.resetDiagnostics() }
-            let duration = Double(env["MOCHI_BENCH_DURATION"] ?? "") ?? 30
+            let duration = Double(env["LUAR_BENCH_DURATION"] ?? "") ?? 30
             guard let u0 = BenchUsage.sample() else { return }
             await sleep(duration)
             guard let u1 = BenchUsage.sample() else { return }
@@ -722,7 +722,7 @@ extension BenchChild {
             metrics["metal_visible"] = (tvs.first?.isUsingMetalRenderer ?? false) ? 1 : 0
 
             // Felt pass: the same stream with the stall detector and a main-thread vsync tracker on.
-            let felt = Double(env["MOCHI_BENCH_FELT"] ?? "") ?? 15
+            let felt = Double(env["LUAR_BENCH_FELT"] ?? "") ?? 15
             let vs = VsyncMonitor()
             if let v = wc.window?.contentView { vs.start(on: v) }
             StallMonitor.shared.start(thresholdNs: refreshNs, sample: true, label: "streaming")
@@ -749,14 +749,14 @@ extension BenchChild {
     enum Idle {
         static func run() async {
             openWindow()
-            let n = Int(env["MOCHI_BENCH_PANES"] ?? "") ?? 20
+            let n = Int(env["LUAR_BENCH_PANES"] ?? "") ?? 20
             wc.startShell(in: scratch)
             for _ in 1..<n { wc.openTab(Launch(kind: .shell, cwd: scratch, configDir: nil), account: nil) }
             for t in wc.tabs.tabs { if let tv = term(t) { await waitQuiet(tv, quiet: 0.5, timeout: 10) } }
             await sleep(2)
             wc.window?.performClose(nil)     // hides; sessions keep running, every core detached
-            await sleep(Double(env["MOCHI_BENCH_SETTLE"] ?? "") ?? 5)
-            let hidden = Double(env["MOCHI_BENCH_DURATION"] ?? "") ?? 60
+            await sleep(Double(env["LUAR_BENCH_SETTLE"] ?? "") ?? 5)
+            let hidden = Double(env["LUAR_BENCH_DURATION"] ?? "") ?? 60
             guard let u0 = BenchUsage.sample() else { return }
             let f0 = FrameLog.count()
             await sleep(hidden)
@@ -767,7 +767,7 @@ extension BenchChild {
 
             openWindow()
             await sleep(4)
-            let visible = Double(env["MOCHI_BENCH_VISIBLE_DURATION"] ?? "") ?? 20
+            let visible = Double(env["LUAR_BENCH_VISIBLE_DURATION"] ?? "") ?? 20
             guard let u2 = BenchUsage.sample() else { return }
             let f2 = FrameLog.count()
             await sleep(visible)

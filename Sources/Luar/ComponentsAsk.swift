@@ -36,9 +36,9 @@ import AppKit
     /// "Claude is still working": closing a session in the middle of something. Remembers "Don't ask again" itself
     /// (Settings, Sessions). Asks nothing when nothing would be cut short.
     static func beforeClosing(_ tab: TerminalTab, from view: NSView?, in window: NSWindow? = nil, close: @escaping () -> Void) {
-        guard MochiSettings.warnBeforeClosingBusy, let busy = CloseCheck.busy(tab) else { close(); return }
+        guard LuarSettings.warnBeforeClosingBusy, let busy = CloseCheck.busy(tab) else { close(); return }
         show(closing(busy), from: view, in: window) { stop in
-            if stop { MochiSettings.warnBeforeClosingBusy = false }
+            if stop { LuarSettings.warnBeforeClosingBusy = false }
             close()
         }
     }
@@ -52,7 +52,7 @@ import AppKit
                             yes: "Stop and close", no: "Keep it open", mayStop: true)
         case .command(let c):
             let name = c.count > 34 ? String(c.prefix(33)) + "…" : c
-            return Question(title: "Something is still running", message: "Closing stops “\(name)”.", yes: "Stop and close", no: "Keep it open", mayStop: true)
+            return Question(title: "Something is still running", message: c == CloseCheck.unnamed ? "Closing stops the command in this shell." : "Closing stops “\(name)”.", yes: "Stop and close", no: "Keep it open", mayStop: true)
         }
     }
 }

@@ -99,8 +99,9 @@ final class SettingsSheet: SheetPage {
         // back from a sheet that was opened from here: as it was left, with what has changed meanwhile
         if isKept, built { refresh() }
         build()
+        if let leaf, !leaf.isWhole { makeRest(of: leaf, after: 0.012) }
         watch()
-        SettingsMiniature.begin(dark: root.effectiveAppearance.isDarkArt)
+        SettingsMiniature.begin(SettingsCards.pictures(columnWidth, scale: root.window?.backingScaleFactor ?? 2, dark: root.effectiveAppearance.isDarkArt))
         SettingsLinks.load { [weak self] in self?.refresh() }
         SettingsFonts.load { [weak self] in self?.refresh() }
         NoticePermission.look { [weak self] _ in self?.refresh() }
@@ -122,9 +123,9 @@ final class SettingsSheet: SheetPage {
 
     private func watch() {
         let nc = NotificationCenter.default
-        for n in [Notification.Name.mochiSettingsChanged, .mochiTerminalFontChanged, AccountPrefs.didChange, DataSpine.didChange, ProjectOrderBook.didChange, NoticePermission.didChange] {
+        for n in [Notification.Name.settingsChanged, .terminalFontChanged, AccountPrefs.didChange, DataSpine.didChange, ProjectOrderBook.didChange, NoticePermission.didChange] {
             observers.append(nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] note in
-                let size = note.userInfo?["key"] as? String == MochiSettings.Key.uiTextSize.rawValue
+                let size = note.userInfo?["key"] as? String == LuarSettings.Key.uiTextSize.rawValue
                 MainActor.assumeIsolated { if size { self?.wantsNew = true }; self?.changed() }
             })
         }
@@ -173,7 +174,8 @@ final class SettingsSheet: SheetPage {
         turn.stop()
         ahead.clear()
         doc.subviews.forEach { $0.removeFromSuperview() }
-        let new = SettingsLeaf(tab, self)
+        let new = SettingsLeaf(tab, self, later: growsOpen)
+        growsOpen = false
         leaf = new
         doc.addSubview(new)
         new.isOpen = true
@@ -244,7 +246,7 @@ final class SettingsSheet: SheetPage {
     /// The strip scrolls away under a bar with the page's name; the close button lies on whichever is there.
     private func scrolled() {
         let y = scroll.contentView.bounds.minY, under = y > Self.stripHeight - Self.barHeight
-        if !isTurning { turn.follow(y) }
+        if !isTurning { turn.follow(y); if y > 0 { makeWhole() } }
         if under != (bar.alphaValue > 0) {
             bar.alphaValue = under ? 1 : 0
             if under, !isTurning { MMotion.appear(bar, duration: DT.Motion.fast) }
@@ -274,19 +276,21 @@ final class SettingsSheet: SheetPage {
         var left: Bar?
         if bar.alphaValue > 0 { left = Bar(); left?.frame = bar.frame; left?.show(old.tab) }
         if let left { left.wantsLayer = true; root.addSubview(left, positioned: .above, relativeTo: bar) }
-        let back = turn.leaf(to), made = back ?? (openInConfig == nil ? ahead.take(to) : nil), new = made ?? SettingsLeaf(to, self)
+        let back = turn.leaf(to), made = back ?? (openInConfig == nil ? ahead.take(to) : nil), new = made ?? SettingsLeaf(to, self, later: true)
         leaf = new
         isTurning = true
         if new.superview == nil { doc.addSubview(new) }
         new.alphaValue = 1
         if made != nil { new.sync() }
+        // Nobody saw it coming: its rows are made a few at a time, each few in a turn of their own, while the mist still
+        // lies over them. For somebody who comes for one of them they are all there at once.
+        if !new.isWhole { if moves, row == nil { if !turn.isMoving { new.goOnShortly() }; makeRest(of: new, after: 0.012) } else { new.finish() } }
         new.isOpen = true
         bar.show(to)
         if searched { fillList() } else { choose(moves: moves) }
         layoutPage()
         scroll.toTop()
         if back != nil, new.offset > 0 { scroll(to: new.offset) }
-        settle()
         isTurning = false
         arrived(to, row)
         new.offset = scroll.contentView.bounds.minY
@@ -295,6 +299,22 @@ final class SettingsSheet: SheetPage {
         } else { turn.stop(); left?.removeFromSuperview(); old.removeFromSuperview() }
     }
     private var isTurning = false
+    /// The sheet grows out of something, and is as good as transparent at first: its first page is made a few rows at a time
+    /// too, so that what still moves goes on. Said before it is presented.
+    var growsOpen = false
+    /// `wait`: what was just asked for is drawn first, in a turn without any of these.
+    private func makeRest(of l: SettingsLeaf, after wait: Double = 0.004) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self, weak l] in
+            MainActor.assumeIsolated {
+                guard let self, let l, self.leaf === l, !l.isWhole else { return }
+                l.goOnShortly()
+                self.layoutPage()
+                self.makeRest(of: l)
+            }
+        }
+    }
+    /// Somebody wants all of the page now.
+    private func makeWhole() { if let leaf, !leaf.isWhole { leaf.finish(); layoutPage() } }
     private func arrived(_ to: SettingsTab, _ row: String?) {
         tone()
         if to == .config { readConfig() }
@@ -331,7 +351,7 @@ final class SettingsSheet: SheetPage {
 
     func askReset(from v: NSView) {
         Ask.show(Question(title: "Reset every setting?", message: "Your accounts, sessions and Claude’s files stay as they are.", yes: "Reset settings"), from: v) { [weak self] _ in
-            MochiSettings.resetEverything()
+            LuarSettings.resetEverything()
             self?.wantsNew = true
             self?.changed()
             self?.say("Settings are back to how they came")
@@ -520,8 +540,12 @@ final class SettingsSheet: SheetPage {
     /// Where the piece under the open page's row lies, or is going to.
     var marked: SettingsTab? { zip(SettingsTab.allCases, listRows).first { $1.frame == mark.frame }?.0 }
     var isListening: Bool { !observers.isEmpty || awakeSink != nil }
-    var rowViews: [SettingsRowView] { leaf?.rows ?? [] }
-    func scroll(to y: CGFloat) { scroll.contentView.scroll(to: NSPoint(x: 0, y: min(y, max(0, (scroll.documentView?.frame.height ?? 0) - scroll.bounds.height)))); scroll.reflectScrolledClipView(scroll.contentView); scrolled() }
+    var rowViews: [SettingsRowView] {
+        makeWhole()
+        root.layoutSubtreeIfNeeded()
+        return leaf?.rows ?? []
+    }
+    func scroll(to y: CGFloat) { makeWhole(); scroll.contentView.scroll(to: NSPoint(x: 0, y: min(y, max(0, (scroll.documentView?.frame.height ?? 0) - scroll.bounds.height)))); scroll.reflectScrolledClipView(scroll.contentView); scrolled() }
 
     // MARK: Pieces
 
@@ -644,7 +668,7 @@ final class SettingsStrip: NSView {
         case .notifications:
             let n = now.notice
             art.kind = n.kind
-            art.show { $0.sound = MochiSettings.notifySound && n.slip != nil }
+            art.show { $0.sound = LuarSettings.notifySound && n.slip != nil }
             if slip?.notice != n.slip {
                 slip?.removeFromSuperview()
                 slip = n.slip.map(Slip.init)

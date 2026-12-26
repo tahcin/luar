@@ -1,5 +1,5 @@
 // Compiled out of the shipped build, like the other checks.
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// What a project's own git settings can have the app start (GitTrust.swift, `Git.guarded`), one repository for each of

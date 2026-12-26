@@ -11,7 +11,7 @@ struct AccountWork {
     var say: (String, String) -> Void
 
     /// An account was hidden because it is being removed, or came back.
-    static let didChange = Notification.Name("MochiAccountWorkChanged")
+    static let didChange = Notification.Name("LuarAccountWorkChanged")
     private static func changed() { NotificationCenter.default.post(name: didChange, object: nil) }
 
     /// Only the checks: a made-up home folder, with a Trash of its own, for all of it to happen in.

@@ -156,7 +156,7 @@ enum EveryAim {
             C.check("an ended shell is in ⌘K", C.window.contentView.flatMap { HoverWalk.find(PaletteView.self, in: $0) }?.page.items.contains { $0.key == "h:Shells" } ?? false)
             wc.dismissLauncher(focus: false)
             Commands.hooks.project?(orchard); C.wait(0.5)
-            C.check("and on its project's page", wc.akari?.page.map { C.words($0.view).contains { $0.contains("Ended") } } ?? false)
+            C.check("and on its project's page", wc.desk?.page.map { C.words($0.view).contains { $0.contains("Ended") } } ?? false)
         } else { C.check("a shell that ends by itself closes its tab", true) }
         pages()
     }
@@ -182,7 +182,7 @@ enum EveryAim {
             C.check("\(what): ⌘W is the window's", Commands.title(.close, f) == "Close window", Commands.title(.close, f))
             // asked for all the same, as by a key: nothing happens to what is behind
             for id in sessions { run(id) }
-            C.check("\(what): and nothing behind it was touched", wc.tabs.tabs.map(\.id) == were && wc.panelOpen == panel && wc.akari?.page != nil, "\(wc.tabs.tabs.count) of \(were.count) sessions, page \(wc.akari?.page == nil ? "gone" : "there")")
+            C.check("\(what): and nothing behind it was touched", wc.tabs.tabs.map(\.id) == were && wc.panelOpen == panel && wc.desk?.page != nil, "\(wc.tabs.tabs.count) of \(were.count) sessions, page \(wc.desk?.page == nil ? "gone" : "there")")
             if let project {
                 EveryHands.shared.board.clearContents(); run(.copyPath)
                 C.check("\(what): Copy path is that project's", EveryHands.shared.board.string(forType: .string) == project, EveryHands.shared.board.string(forType: .string) ?? "nothing")

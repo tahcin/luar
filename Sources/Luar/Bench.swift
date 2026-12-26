@@ -6,7 +6,7 @@ import IOKit
 ///                [--recording prefix] [--quick]`
 ///
 /// Spec 9b.1 speed targets and 9b.6 felt performance, measured on the real code paths. The parent (this
-/// process) never shows a window: it spawns one Mochi test instance per run (`--bench-child <suite>
+/// process) never shows a window: it spawns one Luar test instance per run (`--bench-child <suite>
 /// --debug-control --no-menu-bar`, its own control socket and tabs file under the scratch folder, never
 /// the installed app), collects each run's JSON, takes medians, checks budgets, prints PASS/FAIL per
 /// metric and exits non-zero on any FAIL. scripts/bench.sh builds release and writes docs/BENCH.md.
@@ -22,7 +22,7 @@ enum Bench {
         }
         if let i = args.firstIndex(of: "--bench-child"), i + 1 < args.count {
             MainActor.assumeIsolated { BenchChild.install(suite: args[i + 1]) }
-            return false   // carry on as a normal (test-instance) Mochi
+            return false   // carry on as a normal (test-instance) Luar
         }
         if args.contains("--bench") {
             exit(BenchParent.main(args))
@@ -33,7 +33,7 @@ enum Bench {
 
 // MARK: - Replayer (`--bench-replayer <prefix> <index> <count> <token>`)
 
-/// Writes a recorded pty stream to stdout (a Mochi pty) at the recorded pace, looping, phase-shifted by
+/// Writes a recorded pty stream to stdout (a Luar pty) at the recorded pace, looping, phase-shifted by
 /// index/count of a loop so the panes aren't in lockstep (as in the M0.5 spike's Replayer).
 enum BenchReplayer {
     static func main(_ a: [String]) {
@@ -137,7 +137,7 @@ enum BenchParent {
         Budget(suite: "launcher", key: "start_to_terminal_frame_ms", label: "Start session → new tab drawn", target: frame, pass: { v, r in v <= r }),
         Budget(suite: "launcher", key: "start_to_first_byte_ms", label: "Start session → first pty byte", target: { _ in "info" }, pass: nil),
         Budget(suite: "launcher", key: "start_to_shell_ready_ms", label: "Start session → where `claude` would start", target: { _ in "info" }, pass: nil),
-        Budget(suite: "launcher", key: "mochi_share_ms", label: "⌘K → ready prompt, Mochi's share", target: { _ in "< 50 ms" }, pass: { v, _ in v < 50 }),
+        Budget(suite: "launcher", key: "luar_share_ms", label: "⌘K → ready prompt, Luar's share", target: { _ in "< 50 ms" }, pass: { v, _ in v < 50 }),
         Budget(suite: "launcher", key: "worst_main_stall_ms", label: "Worst main-thread stall (launcher flows)", target: frame, pass: { v, r in v <= r }),
         // replay20
         Budget(suite: "replay20", key: "cpu_pct", label: "20 streaming, 1 visible: CPU", target: { _ in "≤ 7.4% (M0.5)" }, pass: { v, _ in v <= 7.4 }),
@@ -163,12 +163,12 @@ enum BenchParent {
         Budget(suite: "footprint", key: "open10_idle_mb", label: "Memory, window open, 10 sessions, idle", target: { _ in "≤ 150 MB" }, pass: { v, _ in v <= 150 }),
         Budget(suite: "footprint", key: "open10_active_mb", label: "Memory, window open, 10 sessions just shown (warm renderers)", target: { _ in "info" }, pass: nil),
         Budget(suite: "footprint", key: "support_mb", label: "Support folder on disk", target: { _ in "≤ 25 MB" }, pass: { v, _ in v <= 25 }),
-        Budget(suite: "footprint", key: "extra_processes", label: "Processes Mochi keeps besides the tabs' (window closed)", target: { _ in "0" }, pass: { v, _ in v == 0 }),
-        // M6 (MOCHI_PTYD=1 runs): the session helper, counted next to Mochi's own memory.
-        Budget(suite: "footprint", key: "closed10_helper_mb", label: "mochi-ptyd memory, 10 sessions", target: { _ in "info" }, pass: nil),
-        Budget(suite: "footprint", key: "helpers_on_socket", label: "mochi-ptyd processes on the instance's socket", target: { _ in "≤ 1" }, pass: { v, _ in v <= 1 }),
-        Budget(suite: "footprint", key: "helpers_after_exit", label: "mochi-ptyd left running after its test instance exited", target: { _ in "0" }, pass: { v, _ in v == 0 }),
-        Budget(suite: "footprint", key: "closed10_total_mb", label: "Mochi + mochi-ptyd, window closed, 10 sessions", target: { _ in "≤ 100 MB" }, pass: { v, _ in v <= 100 }),
+        Budget(suite: "footprint", key: "extra_processes", label: "Processes Luar keeps besides the tabs' (window closed)", target: { _ in "0" }, pass: { v, _ in v == 0 }),
+        // M6 (LUAR_PTYD=1 runs): the session helper, counted next to Luar's own memory.
+        Budget(suite: "footprint", key: "closed10_helper_mb", label: "luar-ptyd memory, 10 sessions", target: { _ in "info" }, pass: nil),
+        Budget(suite: "footprint", key: "helpers_on_socket", label: "luar-ptyd processes on the instance's socket", target: { _ in "≤ 1" }, pass: { v, _ in v <= 1 }),
+        Budget(suite: "footprint", key: "helpers_after_exit", label: "luar-ptyd left running after its test instance exited", target: { _ in "0" }, pass: { v, _ in v == 0 }),
+        Budget(suite: "footprint", key: "closed10_total_mb", label: "Luar + luar-ptyd, window closed, 10 sessions", target: { _ in "≤ 100 MB" }, pass: { v, _ in v <= 100 }),
         Budget(suite: "footprint", key: "closed_fresh_cpu_pct", label: "Idle CPU, window never opened", target: { _ in "≤ 0.1%" }, pass: { v, _ in v <= 0.1 }),
         Budget(suite: "footprint", key: "closed10_cpu_pct", label: "Idle CPU, window closed, 10 sessions", target: { _ in "≤ 0.1%" }, pass: { v, _ in v <= 0.1 }),
         Budget(suite: "footprint", key: "closed10_interrupt_wakeups_per_s", label: "Idle wakeups, window closed, 10 sessions", target: { _ in "≤ 1/s" }, pass: { v, _ in v <= 1 }),
@@ -205,47 +205,47 @@ enum BenchParent {
         if suites == ["report"] { suites = [] }   // only rewrite the report from --merge
         let repeatsOverride = arg("--repeats").flatMap { Int($0) }
         exe = (Bundle.main.executablePath ?? CommandLine.arguments[0] as String)
-        token = "mochibench\(getpid())x\(Int(Date().timeIntervalSince1970))"
-        scratch = arg("--scratch") ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("mochi-bench-\(getpid())")
+        token = "luarbench\(getpid())x\(Int(Date().timeIntervalSince1970))"
+        scratch = arg("--scratch") ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("luar-bench-\(getpid())")
         try? FileManager.default.createDirectory(atPath: scratch, withIntermediateDirectories: true)
         let work = (scratch as NSString).appendingPathComponent("work")
         try? FileManager.default.createDirectory(atPath: work, withIntermediateDirectories: true)
         let recording = arg("--recording") ?? defaultRecording()
         let load0 = loadAverage()
-        log("Mochi bench: \(suites.joined(separator: ", ")) · binary \(exe) · scratch \(scratch) · load \(load0)")
+        log("Luar bench: \(suites.joined(separator: ", ")) · binary \(exe) · scratch \(scratch) · load \(load0)")
         let locked = screenLocked()
-        if locked { log("Screen is locked: windows are occluded, so terminals are told to keep drawing (MOCHI_BENCH_FORCED, as the M0.5 --forced runs). Frames complete but don't reach a screen; rerun unlocked for glass-to-glass numbers.") }
+        if locked { log("Screen is locked: windows are occluded, so terminals are told to keep drawing (LUAR_BENCH_FORCED, as the M0.5 --forced runs). Frames complete but don't reach a screen; rerun unlocked for glass-to-glass numbers.") }
         screenWasLocked = locked
 
         var results: [SuiteResult] = []
         for suite in suites {
             var r = SuiteResult(suite: suite)
             let repeats = repeatsOverride ?? (suite == "launch" ? 5 : suite == "footprint" ? 2 : 3)
-            var env: [String: String] = ["MOCHI_BENCH_DIR": work]
+            var env: [String: String] = ["LUAR_BENCH_DIR": work]
             var timeout: Double = 120
             switch suite {
             case "launch":
-                env["MOCHI_BENCH_TABS"] = "6"
+                env["LUAR_BENCH_TABS"] = "6"
                 timeout = 60
             case "keystroke":
-                if quick { env["MOCHI_BENCH_KEYS"] = "40" }
+                if quick { env["LUAR_BENCH_KEYS"] = "40" }
             case "switch":
-                if quick { env["MOCHI_BENCH_SWITCHES"] = "16" }
+                if quick { env["LUAR_BENCH_SWITCHES"] = "16" }
             case "launcher":
-                if quick { env["MOCHI_BENCH_OPENS"] = "4"; env["MOCHI_BENCH_STARTS"] = "2" }
+                if quick { env["LUAR_BENCH_OPENS"] = "4"; env["LUAR_BENCH_STARTS"] = "2" }
             case "replay20":
                 guard let recording else { r.skipped = "recording not found (--recording)"; results.append(r); continue }
-                env["MOCHI_BENCH_RECORDING"] = recording
-                if quick { env["MOCHI_BENCH_DURATION"] = "10"; env["MOCHI_BENCH_FELT"] = "6"; env["MOCHI_BENCH_WARMUP"] = "4" }
+                env["LUAR_BENCH_RECORDING"] = recording
+                if quick { env["LUAR_BENCH_DURATION"] = "10"; env["LUAR_BENCH_FELT"] = "6"; env["LUAR_BENCH_WARMUP"] = "4" }
                 timeout = 180
             case "idle20":
-                if quick { env["MOCHI_BENCH_DURATION"] = "15"; env["MOCHI_BENCH_VISIBLE_DURATION"] = "8" }
+                if quick { env["LUAR_BENCH_DURATION"] = "15"; env["LUAR_BENCH_VISIBLE_DURATION"] = "8" }
                 timeout = 240
             case "footprint":
                 // The app's 30 min renderer TTL and 5 min spare grace, shortened so a run takes ~2 min.
-                env["MOCHI_WARM_TTL"] = "15"
-                env["MOCHI_SPARE_GRACE"] = "5"
-                if quick { env["MOCHI_BENCH_DURATION"] = "8" }
+                env["LUAR_WARM_TTL"] = "15"
+                env["LUAR_SPARE_GRACE"] = "5"
+                if quick { env["LUAR_BENCH_DURATION"] = "8" }
                 timeout = 300
             default:
                 r.skipped = "unknown suite"; results.append(r); continue
@@ -260,7 +260,7 @@ enum BenchParent {
                 log("  launch profile run…")
                 writeTabsFile(suite: suite, tabs: 6, cwd: work)
                 var penv = env
-                penv["MOCHI_BENCH_PROFILE"] = "1"
+                penv["LUAR_BENCH_PROFILE"] = "1"
                 if let run = runChild(suite: suite, index: 99, env: penv, timeout: timeout) {
                     r.notes.append("profile run (not in medians): first window frame \(fmt((run["metrics"] as? [String: Double])?["first_window_frame_ms"]))")
                     var d = (r.runs.last?["details"] as? [String: Any]) ?? [:]
@@ -317,41 +317,41 @@ enum BenchParent {
         FileManager.default.createFile(atPath: logPath, contents: nil)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
-        // MOCHI_BENCH_CHILD_ARGS: extra child arguments for experiments, e.g. a setting in the argument
+        // LUAR_BENCH_CHILD_ARGS: extra child arguments for experiments, e.g. a setting in the argument
         // domain (`-settings.backgroundPriority <false/>`), never persisted.
-        // The side panel opens on the page the last test instance left in the shared "Mochi" defaults
+        // The side panel opens on the page the last test instance left in the shared "Luar" defaults
         // domain (a live Tasks page samples every few seconds): pin the app's default page, in the argument
         // domain (never persisted), so runs compare.
         p.arguments = ["--bench-child", suite, "--debug-control", "--no-menu-bar", "-sidePanelPage", "details"]
-            + (ProcessInfo.processInfo.environment["MOCHI_BENCH_CHILD_ARGS"].map { $0.split(separator: " ").map(String.init) } ?? [])
+            + (ProcessInfo.processInfo.environment["LUAR_BENCH_CHILD_ARGS"].map { $0.split(separator: " ").map(String.init) } ?? [])
         var env = ProcessInfo.processInfo.environment
         for k in ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"] { env[k] = nil }
-        // As the shipped app runs (Info.plist LSEnvironment, V15); MOCHI_BENCH_MALLOC_LARGE_CACHE=1 to A/B.
-        env["MallocLargeCache"] = ProcessInfo.processInfo.environment["MOCHI_BENCH_MALLOC_LARGE_CACHE"] == "1" ? "1" : "0"
+        // As the shipped app runs (Info.plist LSEnvironment, V15); LUAR_BENCH_MALLOC_LARGE_CACHE=1 to A/B.
+        env["MallocLargeCache"] = ProcessInfo.processInfo.environment["LUAR_BENCH_MALLOC_LARGE_CACHE"] == "1" ? "1" : "0"
         for (k, v) in extra { env[k] = v }
         // Checked per run: the person's screen can lock in the middle of a suite.
         if screenLocked() {
-            env["MOCHI_BENCH_FORCED"] = "1"
+            env["LUAR_BENCH_FORCED"] = "1"
             screenWasLocked = true
             log("    screen locked: this run keeps terminals drawing while occluded (forced)")
         }
-        env["MOCHI_CONTROL_SOCK"] = (scratch as NSString).appendingPathComponent("ctl-\(suite).sock")
-        // M6 (MOCHI_PTYD=1): the child's own helper, ended with everything in it once the child is done.
+        env["LUAR_CONTROL_SOCK"] = (scratch as NSString).appendingPathComponent("ctl-\(suite).sock")
+        // M6 (LUAR_PTYD=1): the child's own helper, ended with everything in it once the child is done.
         // A unix socket path must fit in 104 bytes; with a long --scratch the helper could never start and
         // every session would quietly run in-process (no helper numbers at all).
         var ptydSock = (scratch as NSString).appendingPathComponent("ptyd-\(suite).sock")
         if ptydSock.utf8.count >= 100 {
-            ptydSock = (NSTemporaryDirectory() as NSString).appendingPathComponent("mochi-bench-\(getpid())-\(suite).sock")
+            ptydSock = (NSTemporaryDirectory() as NSString).appendingPathComponent("luar-bench-\(getpid())-\(suite).sock")
         }
-        env["MOCHI_PTYD_SOCK"] = ptydSock
-        env["MOCHI_TABS_FILE"] = (scratch as NSString).appendingPathComponent("tabs-\(suite).json")
-        env["MOCHI_BENCH_OUT"] = out
-        env["MOCHI_BENCH_TOKEN"] = token
-        env["MOCHI_BENCH_TIMEOUT"] = String(Int(timeout - 5))
+        env["LUAR_PTYD_SOCK"] = ptydSock
+        env["LUAR_TABS_FILE"] = (scratch as NSString).appendingPathComponent("tabs-\(suite).json")
+        env["LUAR_BENCH_OUT"] = out
+        env["LUAR_BENCH_TOKEN"] = token
+        env["LUAR_BENCH_TIMEOUT"] = String(Int(timeout - 5))
         if let h = FileHandle(forWritingAtPath: logPath) { p.standardOutput = h; p.standardError = h }
         // Spawn time on the shared monotonic clock; the child measures launch milestones from it.
         let t0 = BenchProbe.now()
-        env["MOCHI_BENCH_T0"] = String(t0)
+        env["LUAR_BENCH_T0"] = String(t0)
         p.environment = env
         do { try p.run() } catch { log("    could not start child: \(error)"); return nil }
         let deadline = Date().addingTimeInterval(timeout)
@@ -370,7 +370,7 @@ enum BenchParent {
             usleep(100_000)
             outliving = Ptyd.helperPids(socket: ptydSock)
         }
-        if !outliving.isEmpty { log("    mochi-ptyd outlived its instance: pid \(outliving.map(String.init).joined(separator: ", "))") }
+        if !outliving.isEmpty { log("    luar-ptyd outlived its instance: pid \(outliving.map(String.init).joined(separator: ", "))") }
         killStrays()
         Ptyd.forceShutdown(socket: ptydSock)
         usleep(300_000)
@@ -453,8 +453,8 @@ enum BenchParent {
         let hz = results.compactMap { $0.median["display_hz"] }.first ?? 60
         var failed = 0
         var csv: [String: String] = [:]
-        var md = "# Mochi Terminal benchmark (V5)\n\n"
-        md += "Generated by `scripts/bench.sh` (`Mochi --bench`), release build, on \(iso()).\n\n"
+        var md = "# Luar Terminal benchmark (V5)\n\n"
+        md += "Generated by `scripts/bench.sh` (`Luar --bench`), release build, on \(iso()).\n\n"
         md += "- Machine: \(machine())\n"
         md += String(format: "- Display: %.0f Hz, so one frame = %.1f ms. Spec 9b.1 says ≤ 8 ms on 120 Hz, i.e. under one frame; budgets here use this display's frame.\n", hz, rf)
         md += "- Load average during the run: \(load) (the owner runs many agents; CPU numbers are noisy, instructions/s are steadier).\n"
@@ -462,7 +462,7 @@ enum BenchParent {
         if screenWasLocked {
             md += "- **The screen was locked for this run.** Windows were occluded, so terminals were told to keep drawing (`suspendsRenderingWhenNotVisible = false`, like the M0.5 `--forced` runs). Frame times are when the app/GPU finished each frame; WindowServer didn't composite them. \"Window visible\" can't be measured; vsync numbers may be missing. Rerun unlocked to confirm.\n"
         }
-        md += "- Isolation: every run is its own `Mochi --bench-child … --debug-control --no-menu-bar` with its own control socket and tabs file in a scratch folder. The installed app is never touched.\n\n"
+        md += "- Isolation: every run is its own `Luar --bench-child … --debug-control --no-menu-bar` with its own control socket and tabs file in a scratch folder. The installed app is never touched.\n\n"
         md += "| Suite | Metric | Target | Result | Worst run | Status |\n|---|---|---|---|---|---|\n"
         for r in results {
             if let s = r.skipped { md += "| \(r.suite) | (skipped: \(s)) | | | | SKIP |\n"; continue }
@@ -484,13 +484,13 @@ enum BenchParent {
             let forcedRuns = r.runs.filter { (($0["metrics"] as? [String: Double])?["forced_rendering"] ?? 0) > 0 }.count
             if forcedRuns > 0 { md += "**\(forcedRuns) of them ran with the screen locked** (forced rendering: frames completed by the app/GPU, not composited to a screen). " }
             switch r.suite {
-            case "launch": md += "Cold start of the release binary with 6 saved shell tabs (scratch MOCHI_TABS_FILE), window restored open. Times from the parent's spawn call.\n\n"
+            case "launch": md += "Cold start of the release binary with 6 saved shell tabs (scratch LUAR_TABS_FILE), window restored open. Times from the parent's spawn call.\n\n"
             case "keystroke": md += "A shell tab running `stty -icanon echo; exec cat >/dev/null` (kernel echo, no shell in the loop), keys sent through NSWindow.sendEvent → the terminal's keyDown. Isolated = one key per 200 ms (display link idle), burst = 30 keys/s.\n\n"
             case "switch": md += "8 shell tabs, half with 4,000+ lines of scrollback and a screen of colour; 48 switches through MainWindowController.select (the sidebar click path), 300 ms apart.\n\n"
-            case "launcher": md += "⌘K through the main menu's key equivalent, Esc via the overlay's cancel; then 5 session starts from the launcher with `claude` stubbed by a marker (PtyHost.claudeCommandOverride), so only Mochi + zsh -il are timed.\n\n"
+            case "launcher": md += "⌘K through the main menu's key equivalent, Esc via the overlay's cancel; then 5 session starts from the launcher with `claude` stubbed by a marker (PtyHost.claudeCommandOverride), so only Luar + zsh -il are timed.\n\n"
             case "replay20": md += "20 real shell tabs each exec a replayer that writes the M0.5 Claude Code recording into its pty at the recorded pace (phase-shifted, looping); tab 0 visible. 30 s measured, then a 15 s felt pass with the stall detector and vsync tracker on.\n\n"
             case "idle20": md += "20 idle login shells; window closed (cores detached) for 60 s, then window open for 20 s.\n\n"
-            case "footprint": md += "Spec 9b.8 budgets. Fresh launch with the window never opened; then 10 idle login shells, each shown once, measured right away (warm renderers held) and after the renderer TTL (shortened to 15 s); then the window closed. Idle CPU/wakeups over 20 s in each state. Bundle = the binary after `strip -x` (as build.sh ships it) + Resources + Info.plist + icon; support folder = the real ~/Library/Application Support/Mochi, sizes only. Test instances run without the Activity index and the menu bar popover; docs/MANY-SESSIONS.md \"Footprint\" has their cost. The side panel shows Details (pinned, the app's default page). Sessions run in the child's own mochi-ptyd, counted next to Mochi; the parent checks that one helper serves the socket and that it ends with the child.\n\n"
+            case "footprint": md += "Spec 9b.8 budgets. Fresh launch with the window never opened; then 10 idle login shells, each shown once, measured right away (warm renderers held) and after the renderer TTL (shortened to 15 s); then the window closed. Idle CPU/wakeups over 20 s in each state. Bundle = the binary after `strip -x` (as build.sh ships it) + Resources + Info.plist + icon; support folder = the real ~/Library/Application Support/Luar, sizes only. Test instances run without the Activity index and the menu bar popover; docs/MANY-SESSIONS.md \"Footprint\" has their cost. The side panel shows Details (pinned, the app's default page). Sessions run in the child's own luar-ptyd, counted next to Luar; the parent checks that one helper serves the socket and that it ends with the child.\n\n"
             default: md += "\n\n"
             }
             let keys = r.median.keys.sorted()
@@ -532,7 +532,7 @@ enum BenchParent {
                                  "launch.first_window_frame_ms", "launch.sidebar_populated_ms", "launch.first_terminal_frame_ms",
                                  "keystroke.isolated_p50_ms", "keystroke.isolated_p95_ms", "keystroke.burst_p95_ms", "keystroke.worst_main_stall_ms",
                                  "switch.switch_p50_ms", "switch.switch_p95_ms", "switch.blank_frame_switches", "switch.worst_main_stall_ms",
-                                 "launcher.launcher_open_p95_ms", "launcher.mochi_share_ms", "launcher.worst_main_stall_ms",
+                                 "launcher.launcher_open_p95_ms", "launcher.luar_share_ms", "launcher.worst_main_stall_ms",
                                  "replay20.cpu_pct", "replay20.instructions_M_per_s", "replay20.footprint_mb", "replay20.worst_main_stall_ms",
                                  "idle20.hidden_cpu_pct", "idle20.hidden_interrupt_wakeups_per_s", "idle20.hidden_footprint_mb", "idle20.visible_cpu_pct",
                                  "footprint.bundle_mb", "footprint.closed_fresh_footprint_mb", "footprint.closed10_footprint_mb",

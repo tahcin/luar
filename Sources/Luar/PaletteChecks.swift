@@ -1,11 +1,11 @@
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import AppKit
 
 /// ⌘K off screen, with the prototype's day in it, and its checks. Nothing here runs in the app, nothing of the person's is read.
 ///
-///     MOCHI_LOOK=akari .build/debug/Luar --component-png launcher <file.png> [--light] [--busy] [--size 1440x900] [--back <picture of a window>]
+///     LUAR_LOOK=paper .build/debug/Luar --component-png launcher <file.png> [--light] [--busy] [--size 1440x900] [--back <picture of a window>]
 ///         [--type har] [--down 3] [--project Harbor] [--say "words"] [--tree] [--past Harbor] [--keys] [--few] [--asked]
-///     MOCHI_LOOK=akari … --component-png launcher x --selftest        what is found and listed, every key, and how long a letter takes
+///     LUAR_LOOK=paper … --component-png launcher x --selftest        what is found and listed, every key, and how long a letter takes
 @MainActor final class PaletteSample: LauncherData, PaletteSource {
     static let root = Paths.home.path + "/Code/"
     /// Projects by the folders they would have.
@@ -213,7 +213,7 @@ import AppKit
         let down = #selector(NSResponder.moveDown(_:)), up = #selector(NSResponder.moveUp(_:)), enter = #selector(NSResponder.insertNewline(_:)), esc = #selector(NSResponder.cancelOperation(_:))
         var chosen: String { v.page.selectedEntry?.name ?? "none" }
 
-        let clip = NSPasteboard(name: NSPasteboard.Name("akari-palette-check"))
+        let clip = NSPasteboard(name: NSPasteboard.Name("luar-palette-check"))
         PaletteView.pasteboard = clip
         defer { PaletteView.pasteboard = .general; clip.releaseGlobally() }
         check(content.frame.size == NSSize(width: 880, height: 560), "880 by 560 (\(content.frame.size))")
@@ -411,7 +411,7 @@ import AppKit
         }
         let v = kept.palette!
         let queries = ["l", "la", "lau", "laun", "launc", "launch", "launche", "launcher", "launche", "launch", "r", "ro", "roa", "road",
-                       "roadside", "m", "mo", "moc", "moch", "mochi", "mochi fix", "s1", "s12", "zz", "", "w", "wh", "whe", "whee", "wheel"]
+                       "roadside", "l", "lu", "lua", "luar", "luar fix", "s1", "s12", "zz", "", "w", "wh", "whe", "whee", "wheel"]
         var keys: [Double] = [], model = 0.0, fills: [Double] = [], moves: [Double] = []
         wait(0.05)
         awake()

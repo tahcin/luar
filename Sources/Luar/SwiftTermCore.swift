@@ -3,8 +3,8 @@ import Carbon.HIToolbox
 import os
 import SwiftTerm
 
-/// TerminalCore backed by SwiftTerm's TerminalView (spec 3, 6a, 6b) and a PtyChannel: a pty Mochi forks
-/// itself, or a mochi-ptyd session that outlives Mochi (M6, PtyChannel.swift, PtydClient.swift).
+/// TerminalCore backed by SwiftTerm's TerminalView (spec 3, 6a, 6b) and a PtyChannel: a pty Luar forks
+/// itself, or a luar-ptyd session that outlives Luar (M6, PtyChannel.swift, PtydClient.swift).
 ///
 /// `view` is a plain container. The SwiftTerm view lives inside it only while attached, so a detached
 /// core is guaranteed to be out of every window (no draw(_:), no display link, no caret animation)
@@ -19,7 +19,7 @@ final class SwiftTermCore: TerminalCore {
     /// Metal for attached views (spec 6a). The M0.5 benchmark (spikes/swiftterm/bench-notes.md)
     /// measured a streaming pane at ~3x less CPU and ~6x fewer instructions on Metal. Read on every
     /// attach, so flipping it affects views as they are next shown.
-    nonisolated(unsafe) static var useMetal = ProcessInfo.processInfo.environment["MOCHI_NO_METAL"] == nil
+    nonisolated(unsafe) static var useMetal = ProcessInfo.processInfo.environment["LUAR_NO_METAL"] == nil
     /// Session switch (spec 9b.1, "under one frame, no blank flash"): terminals shown before keep their Metal
     /// renderer while detached, with the rows and glyphs it has built, so showing one again costs 1–2 ms. A
     /// detached view draws nothing either way (out of the window: no display link, no render loop).
@@ -31,11 +31,11 @@ final class SwiftTermCore: TerminalCore {
     /// before, a memory budget kept a few and dropped them after 90 s. Dropped: past `warmRendererLimit` (the
     /// longest unseen first), after `warmRendererTTL` unseen, all detached ones when the window closes or is
     /// minimised, the app hides, or memory pressure turns critical (`releaseWarmRenderers`), one per turn.
-    nonisolated(unsafe) static var warmRendererLimit = ProcessInfo.processInfo.environment["MOCHI_WARM_RENDERERS"].flatMap(Int.init) ?? 24
+    nonisolated(unsafe) static var warmRendererLimit = ProcessInfo.processInfo.environment["LUAR_WARM_RENDERERS"].flatMap(Int.init) ?? 24
     /// How long a detached renderer stays warm unseen. Change it here.
     nonisolated static let defaultWarmRendererTTL: TimeInterval = 30 * 60
-    /// MOCHI_WARM_TTL: shorter, for Bench's footprint suite.
-    nonisolated(unsafe) static var warmRendererTTL: TimeInterval = ProcessInfo.processInfo.environment["MOCHI_WARM_TTL"].flatMap(Double.init) ?? defaultWarmRendererTTL
+    /// LUAR_WARM_TTL: shorter, for Bench's footprint suite.
+    nonisolated(unsafe) static var warmRendererTTL: TimeInterval = ProcessInfo.processInfo.environment["LUAR_WARM_TTL"].flatMap(Double.init) ?? defaultWarmRendererTTL
     /// Option sends ESC-prefixed keys (Claude Code uses Alt shortcuts such as Alt+B/F/P).
     nonisolated(unsafe) static var optionAsMeta = true
     /// Kitty graphics (spec 9c.4 I2). `t=f` (Claude Code sends its pictures by file path) takes a
@@ -52,10 +52,10 @@ final class SwiftTermCore: TerminalCore {
         storageLimitBytesPerScreen: 32_000_000,
         localMediaPolicy: [.regularFiles],
         regularFileImageLimitBytes: 20 * 1024 * 1024,
-        // MOCHI_KITTY_MEMORY=0: upstream storage (no release, no downscale), for A/B benches.
-        imageMemory: ProcessInfo.processInfo.environment["MOCHI_KITTY_MEMORY"] == "0" ? nil : KittyImageMemoryPolicy(
-            // MOCHI_KITTY_GRACE: a shorter grace for the images self-test.
-            offscreenGraceSeconds: ProcessInfo.processInfo.environment["MOCHI_KITTY_GRACE"].flatMap(Double.init) ?? 10,
+        // LUAR_KITTY_MEMORY=0: upstream storage (no release, no downscale), for A/B benches.
+        imageMemory: ProcessInfo.processInfo.environment["LUAR_KITTY_MEMORY"] == "0" ? nil : KittyImageMemoryPolicy(
+            // LUAR_KITTY_GRACE: a shorter grace for the images self-test.
+            offscreenGraceSeconds: ProcessInfo.processInfo.environment["LUAR_KITTY_GRACE"].flatMap(Double.init) ?? 10,
             encodedSourceLimitBytes: 8_000_000))
 
     /// Kitty image memory of this session (both screens), for Bench and the debug socket.
@@ -80,7 +80,7 @@ final class SwiftTermCore: TerminalCore {
     let view: NSView
     weak var delegate: TerminalCoreDelegate?
     /// The SwiftTerm view. Internal so tests can snapshot it; hosts should go through the protocol.
-    let terminalView: MochiTerminalView
+    let terminalView: LuarTerminalView
     private let container: Container
     private var proxy: DelegateProxy!
     private var oscToken: TerminalOscObservation?
@@ -94,9 +94,23 @@ final class SwiftTermCore: TerminalCore {
     /// Folder the pty was started in; relative paths in the output resolve against the latest OSC 7
     /// folder, else this.
     private var launchCwd: String?
-    /// True while Claude Code is the program in the tab: from the start of a Claude launch, or from the
-    /// first OSC 7501 status, until the shell's next integrated prompt. Image pastes become Ctrl+V.
-    private(set) var claudeActive = false
+    /// Claude Code is the program in the tab: from the start of a Claude launch, or from the first OSC 7501 status, until
+    /// it isn't in front any more. Image pastes become Ctrl+V. (Not for what closing would lose: `claudeInFront`.)
+    var claudeActive: Bool {
+        guard claudeSaid else { return false }
+        switch front {
+        case .prompt: return false
+        case .unknown, .shell: return true   // on its way: the start files run first
+        case .program(let group, _): return claudeGroup == nil || group == claudeGroup || hasClaude(group)
+        }
+    }
+    /// The word that Claude is there. The shell's next integrated prompt takes it back; where there are no hooks, nobody does.
+    private var claudeSaid = false
+    /// The process group that was in front when a status came: Claude's, or the ssh it speaks through.
+    private var claudeGroup: pid_t?
+    /// Return was pressed while the tab's own shell was in front, so something of the person's may run in it. A shell that was
+    /// there before this app was: nobody knows.
+    private(set) var entered = false
 
     // Command blocks (spec 4). Fed by OSC 6973 marks from the shell integration, which BlockMarks
     // turns into exact absolute rows inside the parser. Main actor only.
@@ -116,11 +130,11 @@ final class SwiftTermCore: TerminalCore {
         var options = TerminalOptions.default
         options.scrollback = Self.scrollbackLines
         // Settings › Sessions › blinking cursor (it only ever blinks in the focused pane).
-        options.cursorStyle = MochiSettings.cursorBlink ? .blinkBlock : .steadyBlock
+        options.cursorStyle = LuarSettings.cursorBlink ? .blinkBlock : .steadyBlock
         options.cols = 120
         options.rows = 36
         options.kittyGraphics = Self.kittyGraphics
-        let term = MochiTerminalView(frame: .zero, font: theme.font, options: options)
+        let term = LuarTerminalView(frame: .zero, font: theme.font, options: options)
         terminalView = term
         container = Container(frame: .zero)   // zero until the host lays it out, so launch.cols/rows apply
         view = container
@@ -144,11 +158,11 @@ final class SwiftTermCore: TerminalCore {
         setUpScroller()
         term.registerForDraggedTypes(ImageInput.dropTypes)
         term.installOutputObserver()
-        term.shouldSendCommandKeyToTerminal = { MochiTerminalView.isUndoKey($0) }
+        term.shouldSendCommandKeyToTerminal = { LuarTerminalView.isUndoKey($0) }
 
         term.marks.core = self
         // Hide + show the cursor (a no-op overall) through the parser: hands BlockMarks the Terminal
-        // in the hideCursor/showCursor callbacks (see MochiTerminalView).
+        // in the hideCursor/showCursor callbacks (see LuarTerminalView).
         term.feed(text: "\u{1b}[?25l\u{1b}[?25h")
         // A picture decoded in the background (kitty-image-memory) asks for a frame when it is ready.
         if let t = term.marks.terminal {
@@ -169,12 +183,12 @@ final class SwiftTermCore: TerminalCore {
     // MARK: Process
 
     /// Fork the pty's process on a background queue (r1-perf P1-4: forkpty on main took 57–74 ms per
-    /// new tab, growing with Mochi's address space). The tab and its view exist at once; input sent
-    /// before the process is up is queued and delivered in order. MOCHI_SYNC_SPAWN=1 restores the old
+    /// new tab, growing with Luar's address space). The tab and its view exist at once; input sent
+    /// before the process is up is queued and delivered in order. LUAR_SYNC_SPAWN=1 restores the old
     /// synchronous spawn.
-    nonisolated(unsafe) static var spawnOffMain = ProcessInfo.processInfo.environment["MOCHI_SYNC_SPAWN"] == nil
+    nonisolated(unsafe) static var spawnOffMain = ProcessInfo.processInfo.environment["LUAR_SYNC_SPAWN"] == nil
     /// Serial: the close-on-exec sweep and the fork of one spawn never interleave with another's.
-    private static let spawnQueue = DispatchQueue(label: "mochi.pty.spawn", qos: .userInitiated)
+    private static let spawnQueue = DispatchQueue(label: "luar.pty.spawn", qos: .userInitiated)
     /// True from `start` until the process exists (off-main spawn only).
     private(set) var spawning = false
     private var queuedInput: [(paste: Bool, text: String)] = []
@@ -184,7 +198,7 @@ final class SwiftTermCore: TerminalCore {
         guard !started else { return }
         started = true
         launchCwd = launch.cwd
-        if case .claude = launch.kind { claudeActive = true }
+        if case .claude = launch.kind { claudeSaid = true }
         let spawn = PtyHost.spawn(for: launch)
         // Until the view is laid out in a window its frame says nothing; size the pty from the launch.
         if terminalView.bounds.width < 1 || terminalView.bounds.height < 1 {
@@ -264,7 +278,7 @@ final class SwiftTermCore: TerminalCore {
     }
     private let life = Life()
 
-    /// What the helper keeps about a session, so a Mochi that finds it with no saved tab can still show it.
+    /// What the helper keeps about a session, so a Luar that finds it with no saved tab can still show it.
     static func meta(for launch: Launch) -> [String: String] {
         var m = ["cwd": launch.cwd]
         switch launch.kind {
@@ -280,16 +294,17 @@ final class SwiftTermCore: TerminalCore {
     private var expected: String?
     func expect(session id: String) { if !started { expected = id } }
 
-    /// M6: shows a session that already runs in mochi-ptyd (after a Mochi restart): its ring is replayed,
+    /// M6: shows a session that already runs in luar-ptyd (after a Luar restart): its ring is replayed,
     /// then it carries on live. Nothing is started. `launch` says what the tab is (kind, folder, account).
     /// If the helper says it no longer has the session, the tab shows it as ended. No answer is not that: it asks
     /// again until there is one (`reconnecting`).
     func attach(_ launch: Launch, helperSession id: String) {
         guard !started else { return }
         started = true
+        entered = true
         expected = id
         launchCwd = launch.cwd
-        if case .claude = launch.kind { claudeActive = true }
+        if case .claude = launch.kind { claudeSaid = true }
         if terminalView.bounds.width < 1 || terminalView.bounds.height < 1 {
             terminalView.resize(cols: max(launch.cols, 20), rows: max(launch.rows, 5))
         }
@@ -408,7 +423,7 @@ final class SwiftTermCore: TerminalCore {
 
     var shellPid: pid_t { terminalView.channel?.shellPid ?? 0 }
     var isRunning: Bool { spawning || (terminalView.channel?.running ?? false) }
-    /// M6: the mochi-ptyd session this tab shows, nil for an in-process pty (it ends with Mochi).
+    /// M6: the luar-ptyd session this tab shows, nil for an in-process pty (it ends with Luar).
     /// Known from the start, before the helper has answered: a close, a save or a restart must not miss it.
     var helperSessionId: String? { terminalView.channel.map(\.helperSessionId) ?? expected }
     /// The connection to the session went away without the session's own end.
@@ -453,6 +468,7 @@ final class SwiftTermCore: TerminalCore {
     /// Bytes for the pty from the terminal (keys, paste, replies to queries). Dropped while replaying.
     fileprivate func sendToPty(_ data: ArraySlice<UInt8>) {
         guard !replaying else { return }
+        if !entered, data.contains(where: { $0 == 13 || $0 == 10 }), shellInForeground { entered = true }
         terminalView.channel?.send(data)
     }
 
@@ -585,7 +601,7 @@ final class SwiftTermCore: TerminalCore {
         if Self.useMetal != terminalView.isUsingMetalRenderer {
             BenchProbe.mark("metal.enable.begin")
             do { try terminalView.setUseMetal(Self.useMetal) }
-            catch { NSLog("Mochi: Metal renderer unavailable (\(error)); staying on CoreGraphics") }
+            catch { NSLog("Luar: Metal renderer unavailable (\(error)); staying on CoreGraphics") }
             BenchProbe.mark("metal.enable.end")
         }
     }
@@ -602,7 +618,7 @@ final class SwiftTermCore: TerminalCore {
     /// Settings › Sessions, "Blinking cursor": also in the sessions that are open. The shape stays what the program made it.
     func cursorBlinkChanged() {
         guard let now = terminalView.marks.terminal.map({ t in t.terminalLock.withLock { t.options.cursorStyle } }) else { return }
-        let blinks = MochiSettings.cursorBlink, next: CursorStyle
+        let blinks = LuarSettings.cursorBlink, next: CursorStyle
         switch now {
         case .blinkBlock, .steadyBlock: next = blinks ? .blinkBlock : .steadyBlock
         case .blinkUnderline, .steadyUnderline: next = blinks ? .blinkUnderline : .steadyUnderline
@@ -620,7 +636,7 @@ final class SwiftTermCore: TerminalCore {
 
     private static func waitForMetalWarmup() {
         guard metalWarmObserver == nil else { return }
-        metalWarmObserver = NotificationCenter.default.addObserver(forName: .mochiMetalWarm, object: nil, queue: .main) { _ in
+        metalWarmObserver = NotificationCenter.default.addObserver(forName: .metalWarm, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 if let o = metalWarmObserver { NotificationCenter.default.removeObserver(o) }
                 metalWarmObserver = nil
@@ -647,7 +663,7 @@ final class SwiftTermCore: TerminalCore {
     /// flash the switch bench counted on 21 of 48 switches). Drawing one Metal frame synchronously
     /// here puts the current screen in the layer before the commit. Cost: ~1–2 ms on main, once.
     ///
-    /// CoreGraphics (MOCHI_NO_METAL) needs nothing: its draw runs inside the commit itself.
+    /// CoreGraphics (LUAR_NO_METAL) needs nothing: its draw runs inside the commit itself.
     fileprivate func presentFirstFrame() {
         guard attached else { return }
         if !attachTurn {
@@ -745,8 +761,8 @@ final class SwiftTermCore: TerminalCore {
     }
 
     /// kern.memorystatus_vm_pressure_level: 1 normal, 2 warning, 4 critical. A sysctl, ~1 µs.
-    /// MOCHI_PRESSURE_LEVEL=1/2/4: pretend (benchmarks of the warm-set policy).
-    private static let pressureOverride = ProcessInfo.processInfo.environment["MOCHI_PRESSURE_LEVEL"].flatMap { Int32($0) }
+    /// LUAR_PRESSURE_LEVEL=1/2/4: pretend (benchmarks of the warm-set policy).
+    private static let pressureOverride = ProcessInfo.processInfo.environment["LUAR_PRESSURE_LEVEL"].flatMap { Int32($0) }
 
     private static func systemMemoryPressure() -> Int32 {
         if let pressureOverride { return pressureOverride }
@@ -761,10 +777,10 @@ final class SwiftTermCore: TerminalCore {
     /// frame even with a warm renderer: every changed row is shaped and its new glyphs rasterised
     /// into that renderer's atlas, inside the switch. So once a hidden terminal with a warm renderer
     /// has had output and then gone quiet (0.7 s), its rows are brought up to date in idle time, without
-    /// a surface or a frame. The switch to it then finds its rows and glyphs cached (1–2 ms). Never while Mochi has input in the last 0.5 s or
+    /// a surface or a frame. The switch to it then finds its rows and glyphs cached (1–2 ms). Never while Luar has input in the last 0.5 s or
     /// a switch in the last second, never with the window hidden or memory pressure critical, and a
     /// terminal that keeps streaming is looked at again with backoff (1.5 s → 5 s), not every batch.
-    nonisolated(unsafe) static var refreshesHidden = ProcessInfo.processInfo.environment["MOCHI_NO_HIDDEN_REFRESH"] == nil
+    nonisolated(unsafe) static var refreshesHidden = ProcessInfo.processInfo.environment["LUAR_NO_HIDDEN_REFRESH"] == nil
     private static var lastAttachAt: CFTimeInterval = 0
     private static weak var refreshHost: NSView?
     private var refreshWork: DispatchWorkItem?
@@ -844,7 +860,7 @@ final class SwiftTermCore: TerminalCore {
     ///
     /// Returns true when nothing more is to be done (warmed, or it can't be: Metal off), false to be asked
     /// again later (still in its dotfiles, no visible window, Metal still compiling, pressure critical).
-    /// The caller (Spares) only asks while Mochi's input is quiet.
+    /// The caller (Spares) only asks while Luar's input is quiet.
     func prewarmAsSpare() -> Bool {
         guard Self.useMetal else { return true }
         guard !attached, started, !terminalView.isUsingMetalRenderer else { return true }
@@ -915,8 +931,8 @@ final class SwiftTermCore: TerminalCore {
     /// SIGABRT).
     ///
     /// r3: it runs 0.3 s after the launch's deferred work has drained (LaunchPhase.onSettled), so it
-    /// never stalls the frames right after the window appears, and only while Mochi has seen no input
-    /// for 0.4 s (InputActivity: Mochi's own keys and clicks, not the whole Mac's, so on a busy Mac it
+    /// never stalls the frames right after the window appears, and only while Luar has seen no input
+    /// for 0.4 s (InputActivity: Luar's own keys and clicks, not the whole Mac's, so on a busy Mac it
     /// still lands before the first ⌘K instead of after it). One source per turn: the first query
     /// pays the ICU cost (40–150 ms, a single call that can't be split), the others are then cheap
     /// and never pile onto it.
@@ -984,7 +1000,7 @@ final class SwiftTermCore: TerminalCore {
         if theme.ansi.count == 16 { t.installColors(theme.ansi.map(Self.color)) }
         // Claude's "Auto" theme asks the terminal: OSC 11 already answers with this background; the light/dark
         // report (CSI ? 996 n, and the 2031 update a subscribed app re-queries on) follows it too. SwiftTerm
-        // starts out saying "dark", which put Claude's dark palette on a light Mochi.
+        // starts out saying "dark", which put Claude's dark palette on a light Luar.
         let scheme: TerminalColorScheme = Self.isDark(theme.background) ? .dark : .light
         if scheme != reportedScheme {
             let announce = reportedScheme != nil
@@ -1083,7 +1099,8 @@ final class SwiftTermCore: TerminalCore {
     /// A command that starts Claude, typed at the shell's prompt: it is the program here from now on, as after a launch.
     func startClaude(_ command: String) {
         send(command)
-        claudeActive = true
+        claudeSaid = true
+        claudeGroup = nil
     }
 
     fileprivate func statusChanged(_ records: [TerminalProgramStatus]) {
@@ -1100,7 +1117,9 @@ final class SwiftTermCore: TerminalCore {
             return ClaudeStatus.Record(id: r.id, state: state,
                                        title: r.title.map(Self.sanitize), message: r.message.map(Self.sanitize))
         })
-        claudeActive = true
+        claudeSaid = true
+        // An empty list only says that a prompt came back.
+        if !records.isEmpty, case .program(let group, _) = front { claudeGroup = group }
         guard status != lastStatus else { return }
         lastStatus = status
         delegate?.terminal(self, statusChanged: status)
@@ -1154,7 +1173,7 @@ final class SwiftTermCore: TerminalCore {
 
     // MARK: Scroller (V10, DESIGN.md §3 "Scroller")
 
-    /// Mochi's knob over the right edge (SwiftTerm's own indicator is masked off) and the
+    /// Luar's knob over the right edge (SwiftTerm's own indicator is masked off) and the
     /// "Jump to latest ↓" pill shown while scrolled up and output keeps coming.
     private let scrollIndicator = MScrollIndicator()
     private lazy var jumpPill = MJumpPill { [weak self] in self?.jumpToLatest() }
@@ -1248,8 +1267,8 @@ final class SwiftTermCore: TerminalCore {
             value = yBase > 0 ? Double(buf.yDisp) / Double(yBase) : 1
             proportion = count > 0 ? CGFloat(rows) / CGFloat(count) : 1
             back = enabled && buf.yDisp < yBase
-            // Akari: a good way up, the way back is there even when nothing new came.
-            far = Look.akari && back && yBase - buf.yDisp > 10
+            // On paper: a good way up, the way back is there even when nothing new came.
+            far = Look.paper && back && yBase - buf.yDisp > 10
             total = buf.totalLinesTrimmed + count
         }
         scrollIndicator.update(value: value, proportion: proportion, enabled: enabled, flash: flash)
@@ -1293,7 +1312,7 @@ final class SwiftTermCore: TerminalCore {
         endMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.keyCode == 119,   // End
                   event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-                  let term = event.window?.firstResponder as? MochiTerminalView,
+                  let term = event.window?.firstResponder as? LuarTerminalView,
                   let core = term.marks.core else { return event }
             return MainActor.assumeIsolated {
                 guard core.isScrolledBack else { return event }
@@ -1414,7 +1433,8 @@ extension SwiftTermCore {
         var changed = false
         switch m.kind {
         case .promptStart:
-            claudeActive = false   // an integrated prompt: whatever ran (Claude included) has exited
+            claudeSaid = false   // an integrated prompt: whatever ran (Claude included) has exited
+            claudeGroup = nil
             // A prompt after a command whose D never came (shell killed mid-hook, `exec`): close it.
             if var last = tracked.last, last.block.isRunning {
                 last.block.endRow = max(last.block.outputStartRow, m.row)
@@ -1612,7 +1632,7 @@ extension SwiftTermCore {
 
 /// Holds the parser-side half of block tracking. SwiftTerm doesn't expose its Terminal from the view,
 /// but it passes it to TerminalDelegate callbacks, which run inside the parser with the terminal lock
-/// held. MochiTerminalView catches it on the first one (a hide+show cursor no-op fed at creation) and
+/// held. LuarTerminalView catches it on the first one (a hide+show cursor no-op fed at creation) and
 /// registers a synchronous OSC 6973 handler on it. That handler sees the buffer exactly as it is at
 /// the mark, so rows are exact even when the mark and a burst of output arrive in one read (the async
 /// `observeOscEvents` only reports the screen-relative cursor, not the scroll position).
@@ -1688,7 +1708,7 @@ final class BlockMarks: @unchecked Sendable {
     }
 }
 
-/// Key press → "the next output is latency-critical" (MochiTerminalView.latency). Any thread.
+/// Key press → "the next output is latency-critical" (LuarTerminalView.latency). Any thread.
 final class LatencyNudge: Sendable {
     /// How long after a key press output counts as its echo. A local echo takes well under 1 ms and a
     /// shell or Claude redraw a few ms; 40 ms also covers a busy program without catching unrelated
@@ -1733,7 +1753,7 @@ final class OutputTracker: Sendable {
     func notifyOnNextBatch(_ on: Bool = true) { state.withLock { $0.notify = on } }
 }
 
-/// Extra process-output callbacks beside Mochi's own (the unread-output watch, Bench, tests), each
+/// Extra process-output callbacks beside Luar's own (the unread-output watch, Bench, tests), each
 /// with a token to remove it. Any thread; called outside the lock, in the order added.
 final class ExtraOutputHandler: Sendable {
     private struct State { var next = 1; var handlers: [(token: Int, run: @Sendable () -> Void)] = [] }
@@ -1754,11 +1774,11 @@ final class ExtraOutputHandler: Sendable {
     }
 }
 
-/// SwiftTerm's TerminalView fed from a PtyChannel (M6: a local pty or a mochi-ptyd session; before M6 this
+/// SwiftTerm's TerminalView fed from a PtyChannel (M6: a local pty or a luar-ptyd session; before M6 this
 /// was a LocalProcessTerminalView, whose glue lives in PtyChannel.swift now), plus the two parser callbacks
 /// blocks need: the Terminal handed to the first delegate call (BlockMarks), and main/alternate screen
 /// switches (blocks hide on the alternate screen).
-final class MochiTerminalView: TerminalView, PtyChannelSink {
+final class LuarTerminalView: TerminalView, PtyChannelSink {
     nonisolated let marks = BlockMarks()
 
     // MARK: The pty
@@ -1768,7 +1788,7 @@ final class MochiTerminalView: TerminalView, PtyChannelSink {
     nonisolated var channel: PtyChannel? { channelBox.withLock { $0 } }
     nonisolated func install(_ ch: PtyChannel) { channelBox.withLock { $0 = ch } }
 
-    /// Mochi's own per-batch handler (`installOutputObserver`). In a class box: a bare closure as a lock's
+    /// Luar's own per-batch handler (`installOutputObserver`). In a class box: a bare closure as a lock's
     /// generic state is re-thunked by every `withLock { $0 }` read (inout reabstraction), so each output batch
     /// would nest one more thunk until the read thread's stack overflowed.
     private final class HandlerBox: Sendable {
@@ -1823,12 +1843,12 @@ final class MochiTerminalView: TerminalView, PtyChannelSink {
     /// didn't just type keeps the display cadence, so streaming costs nothing extra.
     nonisolated let latency = LatencyNudge()
     /// Other process-output handlers (unread watch, bench, tests). SwiftTerm keeps a single handler and
-    /// Mochi's is installed at creation; see `setProcessOutputHandler(_:)` below.
+    /// Luar's is installed at creation; see `setProcessOutputHandler(_:)` below.
     nonisolated private let extraOutputHandler = ExtraOutputHandler()
     /// Counts output batches; tells SwiftTermCore about the first one after it asked (hidden refresh).
     nonisolated let outputTracker = OutputTracker()
 
-    /// Installs Mochi's process-output handler (parse thread, once per batch; a lock and a compare
+    /// Installs Luar's process-output handler (parse thread, once per batch; a lock and a compare
     /// unless a key was just pressed). Called once by SwiftTermCore.
     func installOutputObserver() {
         let nudge = latency
@@ -1849,7 +1869,7 @@ final class MochiTerminalView: TerminalView, PtyChannelSink {
         ownOutputHandler.withLock { $0 = HandlerBox(handler) }
     }
 
-    /// Adds a handler next to Mochi's own and any others instead of replacing them, so the unread-output
+    /// Adds a handler next to Luar's own and any others instead of replacing them, so the unread-output
     /// watch and Bench coexist. Parse thread; keep it short. The token removes it.
     @discardableResult
     nonisolated func setProcessOutputHandler(_ handler: @escaping @Sendable () -> Void) -> Int {
@@ -1858,7 +1878,7 @@ final class MochiTerminalView: TerminalView, PtyChannelSink {
 
     nonisolated func removeProcessOutputHandler(_ token: Int) { extraOutputHandler.remove(token) }
 
-    /// Removes every extra handler (Mochi's own stays).
+    /// Removes every extra handler (Luar's own stays).
     nonisolated func clearExtraOutputHandler() { extraOutputHandler.removeAll() }
 
     /// Every typed key that becomes input passes here (letters, Return, arrows, Ctrl-keys via
@@ -1908,6 +1928,9 @@ final class MochiTerminalView: TerminalView, PtyChannelSink {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // What lies under the pointer is the surface Metal draws on, and that takes no keyboard, so AppKit leaves it where it
+        // was: in a file or in the list of files. (With the keys, typing went nowhere until that page was left.)
+        if let window, window.firstResponder !== self { window.makeFirstResponder(self) }
         if interaction?.mouseDown(event) == true { return }
         super.mouseDown(with: event)
     }
@@ -2005,7 +2028,7 @@ extension LinkDetector.Match {
 @MainActor
 final class TerminalInteraction {
     weak var core: SwiftTermCore?
-    unowned let term: MochiTerminalView
+    unowned let term: LuarTerminalView
     unowned let container: NSView
 
     /// What a Cmd-click resolves to, in screen rows.
@@ -2033,7 +2056,7 @@ final class TerminalInteraction {
         if reveal { SafeOpen.finder(url, true) } else { SafeOpen.file(url) }
     }
 
-    init(core: SwiftTermCore, term: MochiTerminalView, container: NSView) {
+    init(core: SwiftTermCore, term: LuarTerminalView, container: NSView) {
         self.core = core
         self.term = term
         self.container = container
@@ -2439,7 +2462,7 @@ private final class Container: NSView, ResizeCoordinatorHost {
     /// in between, the current grid stays pinned to the top-left, clipped or with background beyond
     /// it, so the grid, the pty and the program's own layout change together.
     /// The terminal's frame in these bounds: full width, a whole number of rows from the top.
-    private func terminalFrame(for term: MochiTerminalView) -> NSRect {
+    private func terminalFrame(for term: LuarTerminalView) -> NSRect {
         let f = term.font
         let cell = ceil((CTFontGetAscent(f) + CTFontGetDescent(f) + CTFontGetLeading(f)) * term.lineSpacing)
         let height = cell > 0 ? max(cell, floor(bounds.height / cell) * cell) : bounds.height
@@ -2515,14 +2538,14 @@ private final class Container: NSView, ResizeCoordinatorHost {
 
 // MARK: - Delegates
 
-/// The view's TerminalViewDelegate: handles what Mochi cares about (bell and OSC 52 included, which
+/// The view's TerminalViewDelegate: handles what Luar cares about (bell and OSC 52 included, which
 /// LocalProcessTerminalView used to drop) and sends the terminal's bytes to the pty channel.
 @MainActor
 private final class DelegateProxy: TerminalViewDelegate {
     weak var core: SwiftTermCore?
-    unowned let view: MochiTerminalView
+    unowned let view: LuarTerminalView
 
-    init(core: SwiftTermCore, view: MochiTerminalView) {
+    init(core: SwiftTermCore, view: LuarTerminalView) {
         self.core = core
         self.view = view
     }
@@ -2636,12 +2659,13 @@ extension SwiftTermCore: PtyHost.SpareCore {
 
     func adoptSpare(_ launch: Launch, line: String) {
         launchCwd = launch.cwd
-        if case .claude = launch.kind { claudeActive = true }
-        // M6: a spare in the helper becomes this tab's session there (no longer ends with this Mochi).
+        if case .claude = launch.kind { claudeSaid = true }
+        // M6: a spare in the helper becomes this tab's session there (no longer ends with this Luar).
         if let ch = terminalView.channel as? HelperPtyChannel, let id = launch.sessionId {
             ch.adopt(newId: id, meta: Self.meta(for: launch))
         }
         send(line + "\r")
+        entered = false   // that was Luar's own line, not the person's
     }
 }
 

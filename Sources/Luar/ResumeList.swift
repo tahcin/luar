@@ -3,7 +3,7 @@ import AppKit
 /// The resume list (spec 5.3) as a launcher page: past sessions for one project across all accounts,
 /// newest first, loaded off the main thread. Each row is the session's title (or first prompt) with the
 /// prompt beside it, a "live" chip, the owning account's chip and a relative date. ↑↓ selects, ↵ resumes
-/// on the owning account (or jumps to the open tab when it's already running in Mochi), esc goes back.
+/// on the owning account (or jumps to the open tab when it's already running in Luar), esc goes back.
 /// Typing filters. LauncherContent hosts it (`showResume(for:)` or `resumeProject:`).
 @MainActor
 final class ResumePage: LauncherPage {

@@ -21,9 +21,9 @@ final class MGitBadge: NSView {
     override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { NSSize(width: DT.Size.counter, height: DT.Size.counter) }
 
-    /// Akari: the letter alone, in ink, green or red only for what was added or removed.
+    /// On paper: the letter alone, in ink, green or red only for what was added or removed.
     static func draw(_ kind: Git.Kind, in r: NSRect) {
-        if Look.akari {
+        if Look.paper {
             let colour: NSColor
             switch kind {
             case .added, .untracked: colour = DT.add
@@ -83,7 +83,7 @@ final class MDiffStat: NSView {
     private var showsBar: Bool { note == nil && scaleMax > 0 }
 
     override var intrinsicContentSize: NSSize {
-        if Look.akari { return NSSize(width: note.map { ceil(MType.line($0, DT.font(.footnote)).width) } ?? MChangeCount.width(added, removed), height: 16) }
+        if Look.paper { return NSSize(width: note.map { ceil(MType.line($0, DT.font(.footnote)).width) } ?? MChangeCount.width(added, removed), height: 16) }
         if let note { return NSSize(width: MDraw.size(note, font).width, height: DT.Size.counter) }
         var w = MDraw.size(plus, font).width + MDraw.size(minus, font).width
         if !plus.isEmpty && !minus.isEmpty { w += DT.Space.s4 }
@@ -93,7 +93,7 @@ final class MDiffStat: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let h = bounds.height
-        if Look.akari {
+        if Look.paper {
             if let note { MDraw.words(note, in: bounds, font: DT.font(.footnote), color: DT.ink3) } else { MChangeCount.paint(added, removed, in: bounds) }
             return
         }
@@ -188,7 +188,7 @@ final class MToggleButton: MInteractiveView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var intrinsicContentSize: NSSize {
-        if Look.akari { return NSSize(width: DT.Space.s16 + ceil(MType.line(title, font).width) + DT.Space.s6 + counter.intrinsicContentSize.width, height: DT.Size.control) }
+        if Look.paper { return NSSize(width: DT.Space.s16 + ceil(MType.line(title, font).width) + DT.Space.s6 + counter.intrinsicContentSize.width, height: DT.Size.control) }
         var w = DT.Space.s12 + MDraw.size(title, font).width + gap + counter.intrinsicContentSize.width + DT.Space.s8
         if dot != nil { w += DT.Size.statusDot + DT.Space.s4 }
         return NSSize(width: ceil(w), height: DT.Size.control)
@@ -202,15 +202,15 @@ final class MToggleButton: MInteractiveView {
     }
 
     override func stateWash() -> DT.Wash? {
-        if Look.akari { return isPressed || isSelected ? .pressed : isHovered ? .hover : nil }
+        if Look.paper { return isPressed || isSelected ? .pressed : isHovered ? .hover : nil }
         return isPressed ? .pressed : isSelected ? nil : isHovered ? .hover : nil
     }
     override var pressScale: CGFloat { DT.look(1, DT.Motion.pressScale) }
 
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds, radius = DT.Radius.control
-        // Akari: a plain word that stays pressed, with its number; no dot, the word says it.
-        if Look.akari {
+        // On paper: a plain word that stays pressed, with its number; no dot, the word says it.
+        if Look.paper {
             shrinkForPress()
             if isEnabled, !washIsLayer, let w = stateWash() { MDraw.shape(r, radius: radius, fill: w.color) }
             MDraw.words(title, in: NSRect(x: DT.Space.s8, y: 0, width: max(0, counter.frame.minX - DT.Space.s6 - DT.Space.s8), height: r.height),

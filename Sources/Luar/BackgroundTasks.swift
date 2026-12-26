@@ -263,7 +263,7 @@ final class BgTranscriptScanner {
 /// Does every scan for the page on one serial utility queue. Holds the transcript scanners, the CPU
 /// sampler and an argv cache, so none of it is redone per tick.
 final class TasksEngine: @unchecked Sendable {
-    let queue = DispatchQueue(label: "mochi.tasks", qos: .utility)
+    let queue = DispatchQueue(label: "luar.tasks", qos: .utility)
     private var scanners: [String: BgTranscriptScanner] = [:]
     private var scannerUse: [String] = []
     private let sampler = CPUSampler()
@@ -466,7 +466,7 @@ enum TaskKiller {
 
     /// SIGTERM the task's process group (or, if the group isn't the task's alone, the task's own subtree).
     /// Refuses unless the process is still the same one (pid + start time) and descends from one of the
-    /// session's roots (its claude or shell), and never signals a root itself or Mochi's own group.
+    /// session's roots (its claude or shell), and never signals a root itself or Luar's own group.
     static func terminate(pid: pid_t, start: Double, roots: [pid_t]) -> Result<[Victim], TaskKillError> {
         let table = ProcessStats.table()
         guard let p = table[pid], abs(p.startTime - start) < 0.001 else { return .failure(.gone) }
@@ -650,7 +650,7 @@ final class OutputTail {
 final class TaskResultWatcher {
     static let shared = TaskResultWatcher()
     /// Posted on every change; `object` is the new `hasUnseen` (NSNumber).
-    static let changed = Notification.Name("MochiTaskResultsChanged")
+    static let changed = Notification.Name("LuarTaskResultsChanged")
 
     /// The panel's hook (badge refresh).
     var onChange: (() -> Void)?
@@ -717,7 +717,7 @@ final class TaskResultWatcher {
 
 /// The watcher's transcript readers, used only on `queue`.
 final class TaskResultScan: @unchecked Sendable {
-    let queue = DispatchQueue(label: "mochi.tasks.results", qos: .utility)
+    let queue = DispatchQueue(label: "luar.tasks.results", qos: .utility)
     private var scanners: [String: (scanner: BgTranscriptScanner, seen: Set<String>)] = [:]
     private var order: [String] = []
 
@@ -943,7 +943,7 @@ final class TasksPage: SidePanelPage {
 
     private var cadence: [NSObjectProtocol] = []
 
-    /// Every `interval` while Mochi is in front; LiveCadence's slower period while another app is.
+    /// Every `interval` while Luar is in front; LiveCadence's slower period while another app is.
     private func startTimer() {
         timer?.invalidate()
         let active = NSApp.isActive
@@ -1351,11 +1351,11 @@ final class TasksPage: SidePanelPage {
 
     /// Test instances only (`--debug-control`): drive the page without clicking, through the same code
     /// paths as the buttons. `select <task id>`, `kill <task id>` (skips the confirmation), `copy`, `dump`.
-    ///   DistributedNotificationCenter post "mochi.tasks.debug" object "<pid>:<command>"
+    ///   DistributedNotificationCenter post "luar.tasks.debug" object "<pid>:<command>"
     private func installDebugHook() {
         guard CommandLine.arguments.contains("--debug-control") else { return }
         let me = "\(getpid()):"
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("mochi.tasks.debug"), object: nil,
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("luar.tasks.debug"), object: nil,
                                                             queue: .main) { [weak self] n in
             guard let obj = n.object as? String, obj.hasPrefix(me) else { return }
             let parts = obj.dropFirst(me.count).split(separator: " ", maxSplits: 1).map(String.init)
@@ -1373,7 +1373,7 @@ final class TasksPage: SidePanelPage {
                         + ["tail \(self.tail?.path ?? "-") lines=\(self.tail?.lineCount ?? 0)",
                            "timer=\(self.timer != nil) visible=\(self.visible) unseen=\(self.hasUnseenResult)",
                            "column \(self.column.frame) cards " + self.column.arrangedSubviews.map { "\($0.frame)" }.joined(separator: " ")]
-                    try? lines.joined(separator: "\n").write(toFile: NSTemporaryDirectory() + "mochi-tasks-dump.txt",
+                    try? lines.joined(separator: "\n").write(toFile: NSTemporaryDirectory() + "luar-tasks-dump.txt",
                                                               atomically: true, encoding: .utf8)
                 default: break
                 }

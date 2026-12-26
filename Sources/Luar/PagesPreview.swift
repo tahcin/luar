@@ -3,10 +3,10 @@ import AppKit
 // Home, a project's page and New project as pictures, with the prototype's own days in them, and what a picture can't show
 // as checks. Off screen; nothing of the person's is read, written or started.
 //
-//   MOCHI_LOOK=akari Luar --component-png pages <file.png> --debug-control [--show home|project|new] [--project harbor] [--size 1440x900]
+//   LUAR_LOOK=paper Luar --component-png pages <file.png> --debug-control [--show home|project|new] [--project harbor] [--size 1440x900]
 //       [--light] [--busy] [--you Mira] [--asks [--writes]] [--hour 20] [--state empty|fresh|moved|merged|loading|none] [--open ran|changes|early] [--words "…"] [--issue] [--name "Tide pool"] [--folded] [--scale 1|2]
 //       [--pins all|none] [--pin hover|press|focus]
-//   MOCHI_LOOK=akari Luar --component-png pages check --debug-control
+//   LUAR_LOOK=paper Luar --component-png pages check --debug-control
 #if DEBUG
 @MainActor
 final class SampleWorld: PageWorld {
@@ -47,7 +47,7 @@ final class SampleWorld: PageWorld {
         h.recent = list.sorted { a, b in
             (Self.urgency[a.element.face.state] ?? 4, place[a.element.project] ?? 9, a.offset) < (Self.urgency[b.element.face.state] ?? 4, place[b.element.project] ?? 9, b.offset)
         }.prefix(3).map { session($0.element) }
-        h.today = ProcessInfo.processInfo.environment["MOCHI_HOME_TODAY"] ?? "7h 54m with Claude today"
+        h.today = ProcessInfo.processInfo.environment["LUAR_HOME_TODAY"] ?? "7h 54m with Claude today"
         if state == "news" { h.news = (BringWords.news(BringSample.later, since: now.addingTimeInterval(-4 * 86_400), now), false) }
         h.usage = day.accounts.count > 4 ? "Studio and Nightly jobs run out early." : "Studio runs out 18 minutes before its reset."
         return h
@@ -105,7 +105,7 @@ final class SampleWorld: PageWorld {
         for i in (f.past ?? []).indices { if let n = named[f.past![i].sessionId] { f.past![i].title = n } }
         if state == "loading" { f.past = nil; f.ran = []; f.changes = [] }
         if state == "moved" { f.missing = true; f.ran = []; f.changes = [] }
-        if state == "merged" { f.merged = [WorktreeInfo(path: "/demo/harbor-worktrees/work-photo-picker", repo: p, branch: "work/photo-picker", mochi: true)] }
+        if state == "merged" { f.merged = [WorktreeInfo(path: "/demo/harbor-worktrees/work-photo-picker", repo: p, branch: "work/photo-picker", ours: true)] }
         f.asking = f.sessions.first(where: \.wantsYou)
         f.lamp = f.asking != nil || f.broken != nil ? .glowing : f.sessions.contains(where: \.working) ? .working : .plain
         return f
@@ -171,12 +171,12 @@ final class SampleWorld: PageWorld {
 @MainActor
 enum PagesPreview {
     static func run(to path: String, _ args: [String]) -> Never {
-        guard Look.akari, MainWindowController.isTestInstance else { print("needs MOCHI_LOOK=akari and --debug-control"); exit(2) }
+        guard Look.paper, MainWindowController.isTestInstance else { print("needs LUAR_LOOK=paper and --debug-control"); exit(2) }
         if path == "check" { PagesChecks.run() }
         if path == "live" { PagesLive.run() }
         func value(_ f: String) -> String? { args.firstIndex(of: f).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-        let dark = !args.contains("--light"), busy = args.contains("--busy"), show = value("--show") ?? "home", state = value("--state") ?? "", z = AkariSidePreview.size(NSSize(width: 1440, height: 900))
+        let dark = !args.contains("--light"), busy = args.contains("--busy"), show = value("--show") ?? "home", state = value("--state") ?? "", z = SidePreview.size(NSSize(width: 1440, height: 900))
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -188,13 +188,13 @@ enum PagesPreview {
         You.madeUp = "Mira Vale"
         let w = Off(contentRect: NSRect(x: -5000, y: -5000, width: z.width, height: z.height), styleMask: [.borderless], backing: .buffered, defer: false)
         w.appearance = app.appearance
-        let bar = AkariSidebar(frame: .zero), f = AkariFrame(sidebar: bar, stage: TerminalStage(emptyView: NSView()), panel: NSView())
+        let bar = SideColumn(frame: .zero), f = SheetFrame(sidebar: bar, stage: TerminalStage(emptyView: NSView()), panel: NSView())
         f.state.isPage = true
         f.state.folded = args.contains("--folded")
         f.onRoom = { _, _ in bar.fold(f.isFolded, animated: false) }
         w.contentView = f
         f.frame = NSRect(origin: .zero, size: z)
-        AkariSidePreview.pin(&world.day, value("--pins"))
+        SidePreview.pin(&world.day, value("--pins"))
         var d = world.day
         d.selected = nil
         let project = "/demo/" + (value("--project") ?? (state == "fresh" ? "tidepool" : "harbor"))

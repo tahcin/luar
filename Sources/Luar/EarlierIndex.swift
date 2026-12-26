@@ -263,7 +263,7 @@ enum EarlierReader {
 @MainActor final class EarlierIndex {
     static let shared = EarlierIndex()
     /// Posted on the main thread: more was read, or something changed.
-    static let didChange = Notification.Name("MochiEarlierSessionsChanged")
+    static let didChange = Notification.Name("LuarEarlierSessionsChanged")
 
     /// The ones somebody typed something in, the last used first.
     private(set) var sessions: [EarlierSession] = []
@@ -284,7 +284,7 @@ enum EarlierReader {
     private var dirty = Set<String>(), wants = false
     private var flush: DispatchWorkItem?
     private var waiting: [@MainActor () -> Void] = []
-    private let queue = DispatchQueue(label: "mochi.earlier", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "luar.earlier", qos: .userInitiated)
     private let store: Store
 
     /// What was read, by path. Only touched on `queue`.

@@ -1,5 +1,5 @@
-/* Mochi's Markdown page, on the design system (docs/DESIGN.md).
-   Colours and type sizes arrive from DesignTokens.swift through mochi.setTheme(name, vars) before every
+/* Luar's Markdown page, on the design system (docs/DESIGN.md).
+   Colours and type sizes arrive from DesignTokens.swift through luar.setTheme(name, vars) before every
    render; the values below are only fallbacks with the same tokens (dark first, light by class).
    Scales used, and nothing else:
      type    caption 11 · footnote 12 · body 13 · headline 15 · title 22 (New York) · mono 12 · mono caption 11
@@ -68,14 +68,14 @@ img { max-width: 100%; border-radius: var(--r-control); }
 
 /* A web image that isn't loaded: its alt text, and the site it would come from, muted. One line, however
    long the text; it does nothing, so no hover (in a link it is part of the link). */
-.mochi-img {
+.luar-img {
   display: inline-flex; box-sizing: border-box; max-width: 100%; height: var(--keycap); gap: var(--s4); padding: 0 var(--s4);
   vertical-align: middle; font: 400 var(--fs-footnote)/calc(var(--keycap) - 2px) var(--sans); color: var(--text2);
   border: 1px solid var(--line); border-radius: var(--r-small); background: var(--wash);
 }
-.mochi-img > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mochi-img > .site { color: var(--muted); }
-.mochi-img > span::before { content: attr(data-t); }
+.luar-img > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.luar-img > .site { color: var(--muted); }
+.luar-img > span::before { content: attr(data-t); }
 
 /* Key cap (MKeyCap): 18 tall, small corners, line2 outline, caption medium muted. */
 kbd {
@@ -86,7 +86,7 @@ kbd {
 }
 
 blockquote { margin-left: 0; color: var(--text2); }
-:root:not([data-look]) blockquote { padding: 0 0 0 var(--s12); border-left: 2px solid var(--line2); } /* design-lint:allow today's look only: it stays as it is until it goes. The new look's quotes have no bar (akari.css) */
+:root:not([data-look]) blockquote { padding: 0 0 0 var(--s12); border-left: 2px solid var(--line2); } /* design-lint:allow today's look only: it stays as it is until it goes. The new look's quotes have no bar (paper.css) */
 blockquote > :last-child { margin-bottom: 0; }
 
 code, pre, samp { font: var(--fs-mono)/1.5 var(--mono); }
@@ -117,8 +117,8 @@ tr:nth-child(2n) td { background: var(--hover); }
 .task-list-item label { cursor: default; }
 
 /* Find in page (⌘F). */
-mark.mochi-find { background: var(--accent-wash); color: inherit; border-radius: var(--r-mark); }
-mark.mochi-find.current { background: var(--accent); color: var(--on-accent); }
+mark.luar-find { background: var(--accent-wash); color: inherit; border-radius: var(--r-mark); }
+mark.luar-find.current { background: var(--accent); color: var(--on-accent); }
 
 /* highlight.js tokens: the terminal's ANSI palette, as in the code view. */
 .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-meta .hljs-keyword { color: var(--k); }

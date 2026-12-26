@@ -443,7 +443,7 @@ private final class ResourcesCardView: NSView {
     let path: String
     private let resolved: String
     private let reader: TranscriptReader
-    private static let queue = DispatchQueue(label: "mochi.inspector.transcript", qos: .utility)
+    private static let queue = DispatchQueue(label: "luar.inspector.transcript", qos: .utility)
     private var watch: FSWatch?
     private var reading = false
     private var again = false

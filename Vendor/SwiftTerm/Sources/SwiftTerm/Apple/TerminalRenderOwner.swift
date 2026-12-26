@@ -843,7 +843,7 @@ final class TerminalRenderOwner: Sendable {
         withRenderState { $0.renderer != nil }
     }
 
-    /// Mochi patch (metal-shared-renderer): the renderer goes on without a surface, or with this one.
+    /// Luar patch (metal-shared-renderer): the renderer goes on without a surface, or with this one.
     @MainActor
     func setMetalSurface (_ surface: (any MetalRenderSurface)?) {
         withRenderState { state in
@@ -852,7 +852,7 @@ final class TerminalRenderOwner: Sendable {
         }
     }
 
-    /// Mochi patch (metal-shared-renderer): see `MetalTerminalRenderer.buildPreparedRows`.
+    /// Luar patch (metal-shared-renderer): see `MetalTerminalRenderer.buildPreparedRows`.
     func buildPreparedMetalRows () {
         withRenderState { $0.renderer?.buildPreparedRows() }
     }
@@ -928,7 +928,7 @@ final class TerminalRenderOwner: Sendable {
             context: context)
     }
 
-    /// Mochi patch (kitty-image-memory): drops the last frame's Kitty images from the
+    /// Luar patch (kitty-image-memory): drops the last frame's Kitty images from the
     /// retained snapshot, which otherwise keeps their pixel arrays alive after the
     /// terminal released them. The next frame takes a fresh Kitty snapshot.
     func releaseKittyImageReferences() {

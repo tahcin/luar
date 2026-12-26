@@ -128,7 +128,7 @@ enum ClaudeConfig {
         }
     }
 
-    /// `names`: account dir path → the name Mochi shows (AccountPrefs, read on the main thread).
+    /// `names`: account dir path → the name Luar shows (AccountPrefs, read on the main thread).
     static func scan(accounts: [Account], names: [String: String]) -> ClaudeConfigReport {
         let s = Scan()
         let home = Paths.home.path

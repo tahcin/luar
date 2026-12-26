@@ -1,7 +1,7 @@
 import AppKit
 
 // Their name on film (Film.swift): asked for on Home, changed, and said for the first time in the first run.
-//   MOCHI_LOOK=akari MOCHI_SUPPORT_DIR=<scratch> Luar --film name-home|name-changes|name-first --debug-control [--light]
+//   LUAR_LOOK=paper LUAR_SUPPORT_DIR=<scratch> Luar --film name-home|name-changes|name-first --debug-control [--light]
 #if DEBUG
 @MainActor enum NameFilms {
     private static func home(_ f: Film, _ set: (SampleWorld) -> Void = { _ in }) -> (HomePage, SampleWorld) {
@@ -27,6 +27,7 @@ import AppKit
     static let all: [Film.Scene] = [
         Film.Scene("name-home", "Home asks once, and greets them") { f in
             let (p, world) = home(f) { $0.asksName = true }
+            f.wait(1.2)   // they read it first
             f.take("the question is pressed", for: 0.5) { if let q = p.parts.hello.parts.question { f.click(q) } }
             f.settle()
             f.take("Return", for: 0.6) { key(f, 36, "\r") }

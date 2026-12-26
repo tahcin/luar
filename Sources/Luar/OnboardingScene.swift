@@ -288,8 +288,8 @@ struct OnbPlan: Equatable {
         cords.path = c
         draw(resting: resting)
     }
-    func draw(resting: Bool) { for (l, p) in zip(lamps, at) where p.alpha > 0.003 { l.paint(dark: dark, scale: scale, resting: resting) } }
-    func draw(_ i: Int, resting: Bool) { if lamps.indices.contains(i) { lamps[i].paint(dark: dark, scale: scale, resting: resting) } }
+    func draw(resting: Bool) { for (l, p) in zip(lamps, at) where p.alpha > 0.003 { l.paint(dark: dark, scale: scale, resting: resting, seen: MMotion.canAnimate(self)) } }
+    func draw(_ i: Int, resting: Bool) { if lamps.indices.contains(i) { lamps[i].paint(dark: dark, scale: scale, resting: resting, seen: MMotion.canAnimate(self)) } }
     /// The string through 17 points.
     func string(_ y: (CGFloat) -> CGPoint) {
         let p = CGMutablePath()
@@ -410,7 +410,7 @@ struct OnbPlan: Equatable {
             if !calm { MMotion.run(l, "position.x", from: Double(plan.W * 0.3 * dir), to: 0, duration: Self.walk, additive: true, key: "onb.in") }
             MMotion.run(l, "opacity", from: 0, to: 1, duration: calm ? Self.fast : Self.walk, key: "onb.fade")
         }
-        for (l, p) in zip(string.lamps, rests(r)) where p.alpha > 0 { l.prepare(for: p.z, dark: string.dark, scale: string.scale) }
+        for (l, p) in zip(string.lamps, rests(r)) where p.alpha > 0 { l.prepare(for: p.z, dark: string.dark, scale: string.scale, seen: MMotion.canAnimate(self)) }
         let a = string.at, b = rests(r), x0 = street.along.x, x1 = along(r.at), d0 = sky.dusk01, d1 = dusk(r)
         clock.run("walk", Self.walk) { [weak self] t in
             guard let self else { return }

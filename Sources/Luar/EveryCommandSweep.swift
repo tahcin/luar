@@ -6,8 +6,8 @@ import AppKit
 // screen, a switch, a menu, a sheet, the keyboard's place, or something was asked of macOS. A menu that comes up has each of
 // its lines pressed as well. A control that is off must say why. Nobody has to list the controls, so a new one is tried too.
 //
-//   MOCHI_LOOK=akari Luar --every-command press            every surface; press-settings, press-home, ... one of them
-//   MOCHI_LOOK=akari Luar --every-command rows             the names of all rows end before their buttons (RowRoom.swift)
+//   LUAR_LOOK=paper Luar --every-command press            every surface; press-settings, press-home, ... one of them
+//   LUAR_LOOK=paper Luar --every-command rows             the names of all rows end before their buttons (RowRoom.swift)
 @MainActor
 enum EverySweep {
     typealias C = EveryCommand
@@ -29,7 +29,7 @@ enum EverySweep {
     ]
 
     private static var wc: MainWindowController { C.wc }
-    private static var w: MochiWindow { C.window }
+    private static var w: LuarWindow { C.window }
 
     // MARK: The surfaces
 
@@ -42,12 +42,12 @@ enum EverySweep {
             Stage(open: { C.put(.one); wc.presentSheet(id); C.wait(0.15); more() }, root: { wc.currentPage?.viewController.view ?? w.contentView.flatMap { HoverWalk.find(MSheet.self, in: $0) } })
         }
         func settings(_ t: [SettingsTab]) -> [(String, Stage)] {
-            t.map { t in ("settings › " + t.rawValue, Stage(open: { C.put(.one); MochiSettings.resetEverything(); MochiSettings.theme = .light; wc.showSettings(t, row: nil); C.wait(0.15) },
+            t.map { t in ("settings › " + t.rawValue, Stage(open: { C.put(.one); LuarSettings.resetEverything(); LuarSettings.theme = .light; wc.showSettings(t, row: nil); C.wait(0.15) },
                                                             root: { (wc.currentPage as? SettingsSheet)?.viewController.view })) }
         }
         switch s {
-        case .home: return [("Home", Stage(open: { C.put(.home) }, root: { wc.akari?.page?.view }))]
-        case .project: return [("the project's page", Stage(open: { C.put(.project); C.wait(0.3) }, root: { wc.akari?.page?.view }))]
+        case .home: return [("Home", Stage(open: { C.put(.home) }, root: { wc.desk?.page?.view }))]
+        case .project: return [("the project's page", Stage(open: { C.put(.project); C.wait(0.3) }, root: { wc.desk?.page?.view }))]
         case .header: return [("a session's header and bar", Stage(open: { C.put(.panes) }, root: { wc.stage }))]
         case .overview: return [("Overview", panel("details"))]
         case .changes: return [("Changes", panel("diff") { (wc.pane.sidePanel.page("diff") as? ChangesPage)?.showAllForChecks(); C.wait(5) { C.words(wc.pane.sidePanel.view).contains { $0.contains("readme.md") } } })]
@@ -64,9 +64,9 @@ enum EverySweep {
         case .newproject: return [("New project", Stage(open: { C.put(.one); wc.newProject(nil); C.wait(0.15) }, root: { w.contentView.flatMap { HoverWalk.find(NewProjectPage.self, in: $0) } }))]
         case .palette: return [("⌘K", Stage(open: { C.put(.one); wc.showLauncher(); C.wait(0.2) }, root: { wc.launcher }))]
         case .steps: return [("First steps", Stage(open: { C.put(.one); Welcome.show(); C.wait(0.3) }, root: { TourView.current }))]
-        case .sidebar: return [("the sidebar", Stage(open: { C.put(.panes); C.wait(0.1) }, root: { wc.akari?.sidebar }))]
-        case .inbox: return [("the inbox", Stage(open: { C.put(.panes); MochiSettings.sidebarIsInbox = true; C.wait(0.1) }, root: { wc.akari?.sidebar }))]
-        case .rail: return [("the folded sidebar", Stage(open: { C.put(.panes); wc.setSidebarOpen(false); C.wait(0.1) }, root: { wc.akari?.sidebar }))]
+        case .sidebar: return [("the sidebar", Stage(open: { C.put(.panes); C.wait(0.1) }, root: { wc.desk?.sidebar }))]
+        case .inbox: return [("the inbox", Stage(open: { C.put(.panes); LuarSettings.sidebarIsInbox = true; C.wait(0.1) }, root: { wc.desk?.sidebar }))]
+        case .rail: return [("the folded sidebar", Stage(open: { C.put(.panes); wc.setSidebarOpen(false); C.wait(0.1) }, root: { wc.desk?.sidebar }))]
         case .menubar: return []
         }
     }

@@ -4,7 +4,7 @@ import AppKit
 //
 // A pinned project stays in the sidebar with or without open sessions, above the unpinned ones, so a session
 // can be started there straight away (its row opens the T3 project home sheet). Pins are folder paths in
-// Mochi's own UserDefaults (`sidebarPinnedProjects`), never in Claude's files, and belong to no account.
+// Luar's own UserDefaults (`sidebarPinnedProjects`), never in Claude's files, and belong to no account.
 //
 // Cost (9b.6, 9b.8): one small string array read once at launch; nothing runs at idle. Whether a pinned folder
 // still exists is a stat per pin, run off the main thread (a folder on an unplugged volume can't stall a
@@ -14,7 +14,7 @@ import AppKit
 @MainActor
 enum PinnedProjects {
     /// Posted after pins are added, removed or relocated, and when a folder's existence changes.
-    static let didChange = Notification.Name("MochiPinnedProjectsChanged")
+    static let didChange = Notification.Name("LuarPinnedProjectsChanged")
     private static let key = "sidebarPinnedProjects"
 
     /// Pinned folders, oldest pin first (the sidebar orders them by its own drag order).
@@ -70,13 +70,15 @@ enum PinnedProjects {
 
     /// The person did it (the project's page, its menu, ⌘K): the sidebar shows it in the same moment, wherever the pointer is.
     /// Unpinned, it goes to its place under Projects also when nothing else keeps it there; "Remove from sidebar" takes it away.
-    /// One whose folder is gone has nothing left to stand for, and goes.
+    /// One whose folder is gone stands there too, and says so, but isn't kept for good (`StayBook`).
     static func byHand(_ path: String, _ on: Bool, _ wc: MainWindowController?) {
         if on { pin(path) } else {
-            if Look.akari, isPinned(path), !isMissing(path), !EarlierBook.shared.holds(path) { EarlierBook.shared.add([.init(path: path)]) }
+            if Look.paper, isPinned(path), !EarlierBook.shared.holds(path) {
+                if isMissing(path) { EarlierFolders.isMissed(path); StayBook.shared.keep(path) } else { EarlierBook.shared.add([.init(path: path)]) }
+            }
             unpin(path)
         }
-        wc?.akari?.arranged()
+        wc?.desk?.arranged()
     }
 
     /// "Locate…": the pin moves to `new` in the same place. If `new` is already pinned, the old pin just goes.

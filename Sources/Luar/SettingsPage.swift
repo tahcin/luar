@@ -78,7 +78,7 @@ final class SettingsPage: MainPage {
     private var configReport: ClaudeConfigReport?
     private var configExpanded = Set<String>()
     private var notificationStatus: String?
-    /// The signature never changes while Mochi runs, so it is read once (Settings opening starts it) and kept.
+    /// The signature never changes while Luar runs, so it is read once (Settings opening starts it) and kept.
     private static var signingCache: String?
     private static var signingReading = false
     private var signing: String? { get { Self.signingCache } set { Self.signingCache = newValue } }
@@ -514,19 +514,19 @@ final class SettingsPage: MainPage {
     private func buildGeneral() {
         header("General", "How \(AppName.shown) looks and how it starts Claude.")
 
-        let themes = MochiSettings.Theme.allCases
-        let theme = MSegmented(themes.map(\.title), selected: themes.firstIndex(of: MochiSettings.theme) ?? 0) { i in
-            MochiSettings.theme = themes[i]
-            MochiSettings.applyTheme()
+        let themes = LuarSettings.Theme.allCases
+        let theme = MSegmented(themes.map(\.title), selected: themes.firstIndex(of: LuarSettings.theme) ?? 0) { i in
+            LuarSettings.theme = themes[i]
+            LuarSettings.applyTheme()
         }
-        let sizes = MochiSettings.TextSize.allCases
-        let uiSize = select(sizes.map(\.title), selected: sizes.firstIndex(of: MochiSettings.uiTextSize) ?? 1) { [weak self] i in
-            MochiSettings.uiTextSize = sizes[i]
+        let sizes = LuarSettings.TextSize.allCases
+        let uiSize = select(sizes.map(\.title), selected: sizes.firstIndex(of: LuarSettings.uiTextSize) ?? 1) { [weak self] i in
+            LuarSettings.uiTextSize = sizes[i]
             self?.rebuildAll()
         }
         let termSizes = Array(9...28)
-        let termSize = select(termSizes.map { "\($0) pt" }, selected: termSizes.firstIndex(of: Int(MochiSettings.terminalFontSize)) ?? 4) { i in
-            MochiSettings.terminalFontSize = CGFloat(termSizes[i])
+        let termSize = select(termSizes.map { "\($0) pt" }, selected: termSizes.firstIndex(of: Int(LuarSettings.terminalFontSize)) ?? 4) { i in
+            LuarSettings.terminalFontSize = CGFloat(termSizes[i])
         }
         card([
             row("Theme", "Light, Dark, or System to follow macOS.", control: theme),
@@ -547,7 +547,7 @@ final class SettingsPage: MainPage {
                 control: accountSelect),
             row("Skip permission prompts",
                 "Starts Claude with --dangerously-skip-permissions. Off: Claude asks before running tools, as configured in its own settings.",
-                control: toggle("Skip permission prompts", MochiSettings.skipPermissions) { MochiSettings.skipPermissions = $0 }),
+                control: toggle("Skip permission prompts", LuarSettings.skipPermissions) { LuarSettings.skipPermissions = $0 }),
         ])
 
         _ = groupTitle("Links")
@@ -557,7 +557,7 @@ final class SettingsPage: MainPage {
         card([
             row("Rendered answers",
                 "When Claude answers with a table, math or a long structured reply, Preview can show it rendered. \(AppName.shown) only reads the session's transcript: nothing is added to Claude's session, and the panel never opens by itself.",
-                control: toggle("Rendered answers", MochiSettings.renderedAnswers) { MochiSettings.renderedAnswers = $0 }),
+                control: toggle("Rendered answers", LuarSettings.renderedAnswers) { LuarSettings.renderedAnswers = $0 }),
         ])
     }
 
@@ -568,14 +568,14 @@ final class SettingsPage: MainPage {
     private func linkSelect() -> MSelect {
         func titles(_ browserName: String?) -> [String] {
             var t = ["Default browser" + (browserName.map { " (\($0))" } ?? "")]
-            if let chosen = MochiSettings.linkOpenerAppPath { t.append(Self.appName(chosen)) }
+            if let chosen = LuarSettings.linkOpenerAppPath { t.append(Self.appName(chosen)) }
             t.append("Choose app…")
             return t
         }
-        let chosen = MochiSettings.linkOpenerAppPath
+        let chosen = LuarSettings.linkOpenerAppPath
         let names = titles(Self.browserName ?? nil)
         let sel = select(names, selected: chosen == nil ? 0 : 1) { [weak self] i in
-            if i == 0 { MochiSettings.linkOpenerAppPath = nil; self?.rebuildSoon(); return }
+            if i == 0 { LuarSettings.linkOpenerAppPath = nil; self?.rebuildSoon(); return }
             if chosen != nil && i == 1 { return }
             self?.chooseLinkApp()
         }
@@ -607,7 +607,7 @@ final class SettingsPage: MainPage {
         panel.prompt = "Choose"
         panel.message = "Choose the app that opens web links from \(AppName.shown)."
         let done: (NSApplication.ModalResponse) -> Void = { [weak self] r in
-            if r == .OK, let url = panel.url { MochiSettings.linkOpenerAppPath = url.path }
+            if r == .OK, let url = panel.url { LuarSettings.linkOpenerAppPath = url.path }
             self?.rebuildSoon()
         }
         if let w = root.window { panel.beginSheetModal(for: w, completionHandler: done) } else { done(panel.runModal()) }
@@ -634,24 +634,24 @@ final class SettingsPage: MainPage {
         card([
             row("Restore sessions on launch",
                 "Reopens last time's tabs. Claude tabs come back with claude --resume on the same account.",
-                control: toggle("Restore sessions on launch", MochiSettings.restoreOnLaunch) { MochiSettings.restoreOnLaunch = $0 }),
+                control: toggle("Restore sessions on launch", LuarSettings.restoreOnLaunch) { LuarSettings.restoreOnLaunch = $0 }),
             row("Keep sessions running when \(AppName.shown) quits",
                 "New sessions run in a small helper, so quitting, updating or a crash of \(AppName.shown) doesn't end them. \(AppName.shown) picks them up again when it opens.",
-                control: toggle("Keep sessions running when \(AppName.shown) quits", MochiSettings.keepSessionsRunning) { MochiSettings.keepSessionsRunning = $0 }),
+                control: toggle("Keep sessions running when \(AppName.shown) quits", LuarSettings.keepSessionsRunning) { LuarSettings.keepSessionsRunning = $0 }),
             row("Warn before closing a busy session", "Asks first when Claude is mid-turn or a command is running, since closing ends it.",
-                control: toggle("Warn before closing a busy session", MochiSettings.warnBeforeClosingBusy) { MochiSettings.warnBeforeClosingBusy = $0 }),
+                control: toggle("Warn before closing a busy session", LuarSettings.warnBeforeClosingBusy) { LuarSettings.warnBeforeClosingBusy = $0 }),
         ])
         _ = groupTitle("Terminal")
         let steps = [2_000, 3_000, 5_000, 7_500, 10_000]
-        let cur = MochiSettings.scrollbackLines
+        let cur = LuarSettings.scrollbackLines
         var titles = steps.map { Self.grouped($0) + " lines" }
         var values = steps
         if !steps.contains(cur) { titles.append(Self.grouped(cur) + " lines"); values.append(cur) }
         card([
             row("Scrollback", "Lines kept per session. Applies to sessions opened after the change. More lines use more memory.",
-                control: select(titles, selected: values.firstIndex(of: cur) ?? 2) { MochiSettings.scrollbackLines = values[$0] }),
+                control: select(titles, selected: values.firstIndex(of: cur) ?? 2) { LuarSettings.scrollbackLines = values[$0] }),
             row("Blinking cursor", "The cursor only blinks in the focused pane.",
-                control: toggle("Blinking cursor", MochiSettings.cursorBlink) { MochiSettings.cursorBlink = $0 }),
+                control: toggle("Blinking cursor", LuarSettings.cursorBlink) { LuarSettings.cursorBlink = $0 }),
         ])
     }
 
@@ -661,13 +661,13 @@ final class SettingsPage: MainPage {
         header("Notifications", "\(AppName.shown) tells you when a session you aren't looking at needs you.")
         card([
             row("Claude finished", "A turn ended in a tab you aren't looking at.",
-                control: toggle("Claude finished", MochiSettings.notifyFinished) { MochiSettings.notifyFinished = $0 }),
+                control: toggle("Claude finished", LuarSettings.notifyFinished) { LuarSettings.notifyFinished = $0 }),
             row("Waiting for input", "Permission prompts, questions, and Claude's own notifications.",
-                control: toggle("Waiting for input", MochiSettings.notifyWaiting) { MochiSettings.notifyWaiting = $0 }),
+                control: toggle("Waiting for input", LuarSettings.notifyWaiting) { LuarSettings.notifyWaiting = $0 }),
             row("Usage limit near", "An account passed 90% of its 5-hour limit.",
-                control: toggle("Usage limit near", MochiSettings.notifyLimitNear) { MochiSettings.notifyLimitNear = $0 }),
+                control: toggle("Usage limit near", LuarSettings.notifyLimitNear) { LuarSettings.notifyLimitNear = $0 }),
             row("Dock badge", "The number of sessions waiting for you, on \(AppName.shown)'s dock icon.",
-                control: toggle("Dock badge", MochiSettings.dockBadge) { MochiSettings.dockBadge = $0 }),
+                control: toggle("Dock badge", LuarSettings.dockBadge) { LuarSettings.dockBadge = $0 }),
         ])
 
         _ = groupTitle("macOS")
@@ -723,7 +723,7 @@ final class SettingsPage: MainPage {
         card([
             row("Stay awake while Claude works",
                 "The Mac won't fall asleep while a session in \(AppName.shown) is working. The screen can still turn off. It doesn't cover a closed lid, and it stops at \(AutoAwake.lowBattery)% battery.",
-                control: toggle("Stay awake while Claude works", MochiSettings.awakeWhileWorking) { MochiSettings.awakeWhileWorking = $0 }),
+                control: toggle("Stay awake while Claude works", LuarSettings.awakeWhileWorking) { LuarSettings.awakeWhileWorking = $0 }),
         ])
 
         _ = groupTitle("With the lid closed")
@@ -920,34 +920,34 @@ final class SettingsPage: MainPage {
         note("Refreshes every 2 seconds while this page is open, and stops when you leave it.")
 
         _ = groupTitle("Many sessions")
-        // V8: hibernation was removed. Mochi never closes a Claude session to save memory.
+        // V8: hibernation was removed. Luar never closes a Claude session to save memory.
         card([
             row("Background priority", "Sessions you can't see run at background priority, with their whole process trees. The one you're looking at, or waiting on, always runs at full speed.",
-                control: toggle("Background priority", MochiSettings.backgroundPriority) { MochiSettings.backgroundPriority = $0 }),
+                control: toggle("Background priority", LuarSettings.backgroundPriority) { LuarSettings.backgroundPriority = $0 }),
             row("Memory governor", "Under memory pressure, \(AppName.shown) drops its own caches, trims hidden tabs' scrollback and pauses Activity indexing. It never touches a Claude session.",
-                control: toggle("Memory governor", MochiSettings.memoryGovernor) { MochiSettings.memoryGovernor = $0 }),
+                control: toggle("Memory governor", LuarSettings.memoryGovernor) { LuarSettings.memoryGovernor = $0 }),
         ])
 
         _ = groupTitle("Usage")
         card([
             row("Keep usage up to date", "About once an hour \(AppName.shown) asks Claude Code what is used of each account. No message is sent and nothing is spent.",
-                control: toggle("Keep usage up to date", MochiSettings.keepUsageFresh) { MochiSettings.keepUsageFresh = $0 }),
+                control: toggle("Keep usage up to date", LuarSettings.keepUsageFresh) { LuarSettings.keepUsageFresh = $0 }),
         ])
 
         _ = groupTitle("Rendering")
-        let renderer = select(["Metal for the visible pane", "CoreGraphics only"], selected: MochiSettings.preferMetal ? 0 : 1) {
-            MochiSettings.preferMetal = $0 == 0
+        let renderer = select(["Metal for the visible pane", "CoreGraphics only"], selected: LuarSettings.preferMetal ? 0 : 1) {
+            LuarSettings.preferMetal = $0 == 0
         }
-        renderer.button_.isEnabled = !MochiSettings.metalDisabledByEnvironment
+        renderer.button_.isEnabled = !LuarSettings.metalDisabledByEnvironment
         var detail = "Metal draws the one pane on screen and is several times cheaper while output streams; hidden panes never draw. Applies as each pane is next shown."
-        if MochiSettings.metalDisabledByEnvironment { detail += " MOCHI_NO_METAL is set, so CoreGraphics is forced." }
+        if LuarSettings.metalDisabledByEnvironment { detail += " LUAR_NO_METAL is set, so CoreGraphics is forced." }
         card([
             row("Renderer", detail, control: renderer),
             row("In use now", nil, control: status(SwiftTermCore.useMetal ? "Metal" : "CoreGraphics", color: DT.muted)),
         ])
 
         _ = groupTitle("Scrollback memory")
-        let lines = MochiSettings.scrollbackLines
+        let lines = LuarSettings.scrollbackLines
         let cols = 120
         let perSession = Int64(lines * cols * MemoryLayout<CharData>.stride)
         let fmt = { (b: Int64) -> String in
@@ -1028,7 +1028,7 @@ final class SettingsPage: MainPage {
 
         _ = groupTitle("Logs")
         card([
-            row("System log", "\(AppName.shown) writes to the macOS unified log. Filter Console by “Mochi”.",
+            row("System log", "\(AppName.shown) writes to the macOS unified log. Filter Console by “Luar”.",
                 control: button("Open Console") { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Console.app")) }),
             row("Crash reports", "~/Library/Logs/DiagnosticReports",
                 control: button("Show in Finder") {
@@ -1110,8 +1110,8 @@ final class SettingsPage: MainPage {
                            message: "Theme, text sizes, default account, launch flags, links, sessions, notifications and renderer settings go back to their defaults. Claude Code's files, your accounts and your sessions are not touched.",
                            buttons: [("Cancel", .secondary), ("Reset", .danger)]) { [weak self] i, _ in
             guard i == 1 else { return }
-            MochiSettings.resetAll()
-            MochiSettings.resetRenderedAnswers()
+            LuarSettings.resetAll()
+            LuarSettings.resetRenderedAnswers()
             self?.rebuildAll()
         }
     }

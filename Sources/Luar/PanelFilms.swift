@@ -7,7 +7,7 @@ import AppKit
 
     /// Preview on a small made-up project: the list under the file's name, another file, closed, and opened again.
     private static let files = Film.Scene("panel-files", "Preview: the list of files, another file, closed and back", stage: .empty(NSSize(width: 518, height: 620))) { f in
-        let root = NSTemporaryDirectory() + "akari-panel-film-\(getpid())", fm = FileManager.default
+        let root = NSTemporaryDirectory() + "luar-panel-film-\(getpid())", fm = FileManager.default
         try? fm.createDirectory(atPath: root + "/src", withIntermediateDirectories: true)
         defer { try? fm.removeItem(atPath: root) }
         for (n, k) in [("queue", 60), ("send", 30), ("backoff", 12)] {

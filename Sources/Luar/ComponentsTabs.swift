@@ -190,7 +190,7 @@ final class MPaneHeader: NSView {
         if edge != accessoriesMinX { accessoriesMinX = edge; needsDisplay = true }
     }
 
-    /// Akari: a header speaks in one of three voices. The pane you are in: its title in ink. Another one: quieter (`isInactive`).
+    /// On paper: a header speaks in one of three voices. The pane you are in: its title in ink. Another one: quieter (`isInactive`).
     /// One that waits for you or stopped: warm all over, and in ink again, wherever you are.
     var wantsYou: Bool { status == .waiting || status == .exited }
     private func paintPaper() {
@@ -210,7 +210,7 @@ final class MPaneHeader: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { paintPaper(); return }
+        if Look.paper { paintPaper(); return }
         var x = DT.Space.s8 + contentInset
         if let status {
             MStatusDot.draw(status, in: NSRect(x: x, y: (bounds.height - DT.Size.leadingSlot) / 2, width: DT.Size.leadingSlot, height: DT.Size.leadingSlot))
@@ -236,7 +236,7 @@ final class MPaneHeader: NSView {
     override func accessibilityLabel() -> String? { [title, subtitle, status?.label].compactMap { $0 }.joined(separator: ", ") }
 }
 
-// MARK: - Tab bar (Akari)
+// MARK: - Tab bar (on paper)
 
 /// ui.css `ui-tabs`: tabs as words, 28 high with round ends. `folds`: icons, and only the chosen one says its word (the
 /// sidebar's Projects, Inbox, Search; the side panel when it is narrow). The chosen tab's ground is a wash on paper and a

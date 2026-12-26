@@ -143,9 +143,9 @@ final class SessionPaneController: NSViewController {
         didSet { if hasSession != oldValue { applyPanelShown(notify: true) } }
     }
     /// The panel is on screen: the user wants it, a session is open and the window has room.
-    var panelOnScreen: Bool { Look.akari ? akariPanel : inspectorShown && panelFits && hasSession }
-    /// The new look: the window decides (AkariFrame), and says so here.
-    var akariPanel = false
+    var panelOnScreen: Bool { Look.paper ? deskPanel : inspectorShown && panelFits && hasSession }
+    /// On paper the window decides whether the panel is there (SheetFrame), and says so here.
+    var deskPanel = false
     /// The panel appeared or went away by itself (the window narrowed or widened, a session came or went).
     var onPanelShownChange: (() -> Void)?
 

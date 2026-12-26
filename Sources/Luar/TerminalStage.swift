@@ -84,7 +84,7 @@ final class TerminalStage: NSView {
         self.emptyView = emptyView
         super.init(frame: .zero)
         addPaneView(at: 0, tabID: nil)
-        if Look.akari { paper = PaneKeeper(self) }
+        if Look.paper { paper = PaneKeeper(self) }
         registerForDraggedTypes([SessionDrag.type])
     }
 
@@ -101,7 +101,7 @@ final class TerminalStage: NSView {
         lastTabs = tabs
         let before = (focusedIndex, focusedTabID)
         let ids = Set(tabs.tabs.map(\.id))
-        if Look.akari {
+        if Look.paper {
             follow(tabs, ids)
             reconcile(tabs: tabs, attached: attached)
             paper?.refresh()
@@ -134,11 +134,11 @@ final class TerminalStage: NSView {
     /// A session shown after the pane changed size (window resize, sidebar or side panel, splits) used
     /// to resize on the switch: SwiftTerm reflowed its whole scrollback right after the commit (25–45 ms
     /// with 4,000 lines) and it drew a second first frame. Instead, a second after the layout last
-    /// changed and only while Mochi's input is quiet, every hidden started terminal is given the size
+    /// changed and only while Luar's input is quiet, every hidden started terminal is given the size
     /// it would get in the focused pane (where a selected hidden tab lands), one resize per turn.
     private var hiddenSizing: DispatchWorkItem?
-    /// MOCHI_NO_HIDDEN_SIZING=1: hidden terminals keep their size until shown (A/B).
-    private static let sizesHidden = ProcessInfo.processInfo.environment["MOCHI_NO_HIDDEN_SIZING"] == nil
+    /// LUAR_NO_HIDDEN_SIZING=1: hidden terminals keep their size until shown (A/B).
+    private static let sizesHidden = ProcessInfo.processInfo.environment["LUAR_NO_HIDDEN_SIZING"] == nil
 
     func scheduleHiddenSizing(after delay: TimeInterval = 1) {
         guard Self.sizesHidden else { return }
@@ -168,7 +168,7 @@ final class TerminalStage: NSView {
 
     /// The same at a given position (before or after the pane a session was dropped on).
     func insertPane(tabID: UUID, axis: Axis, at index: Int) {
-        if Look.akari {
+        if Look.paper {
             split(with: tabID, side: axis == .columns ? .right : .below)
             // The caller selects it in this turn; then the window makes room.
             DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.onGridChange?() } }
@@ -187,7 +187,7 @@ final class TerminalStage: NSView {
     @discardableResult
     func closePane(at i: Int) -> UUID? {
         guard panes.count > 1, panes.indices.contains(i) else { return nil }
-        if Look.akari { return takeOut(at: i) }
+        if Look.paper { return takeOut(at: i) }
         removePane(at: i)
         return focusedTabID
     }
@@ -214,7 +214,7 @@ final class TerminalStage: NSView {
 
     /// Divider double-click: equal shares.
     func equalize() {
-        if Look.akari { equalizePaper(); return }
+        if Look.paper { equalizePaper(); return }
         fractions = Array(repeating: 1 / CGFloat(max(1, linearCount)), count: max(1, linearCount))
         gridColumn = 0.5
         gridRow = 0.5
@@ -243,7 +243,7 @@ final class TerminalStage: NSView {
         }
         panes.insert(pane, at: i)
         addSubview(pane.view)
-        if !Look.akari { rebuildDividers() }
+        if !Look.paper { rebuildDividers() }
         updateClickMonitor()
     }
 
@@ -272,7 +272,7 @@ final class TerminalStage: NSView {
             if p.shownTabID != want || (want != nil && p.shownCore !== want.flatMap { tabs.tab($0)?.core }) { p.detach() }
         }
         if attached, announce { willAttach?() }
-        if Look.akari { placePanes() }
+        if Look.paper { placePanes() }
         for (i, p) in panes.enumerated() {
             let tab = p.tabID.flatMap { tabs.tab($0) }
             if attached, let tab {
@@ -306,7 +306,7 @@ final class TerminalStage: NSView {
     /// stage has one axis, so a split on the other axis lands before or after along it (the highlight shows
     /// where).
     func dropTarget(at p: NSPoint, tabID: UUID) -> DropTarget? {
-        if Look.akari { return paperTarget(at: p, tabID: tabID)?.target }
+        if Look.paper { return paperTarget(at: p, tabID: tabID)?.target }
         guard let i = paneIndex(at: p), panes[i].tabID != tabID else { return nil }
         let f = panes[i].view.frame
         var zone = DropZone.replace
@@ -340,7 +340,7 @@ final class TerminalStage: NSView {
     /// showed it). Then asks the host to select the tab, which attaches it. The panes never exceed four.
     @discardableResult
     func drop(tabID: UUID, on t: DropTarget) -> Bool {
-        if Look.akari { return paperDrop(tabID: tabID, on: t) }
+        if Look.paper { return paperDrop(tabID: tabID, on: t) }
         guard panes.indices.contains(t.pane), panes[t.pane].tabID != tabID else { return false }
         let src = panes.firstIndex { $0.tabID == tabID }
         switch t.zone {
@@ -366,7 +366,7 @@ final class TerminalStage: NSView {
     }
 
     private func setHighlight(_ target: DropTarget?) {
-        if Look.akari { if target == nil { dropTint?.leave(); dropTint = nil }; return }
+        if Look.paper { if target == nil { dropTint?.leave(); dropTint = nil }; return }
         guard target != highlighted else { return }
         highlighted = target
         if let target {
@@ -384,7 +384,7 @@ final class TerminalStage: NSView {
     }
 
     private func dragOperation(_ sender: NSDraggingInfo) -> NSDragOperation {
-        if Look.akari { return paperDrag(sender) }
+        if Look.paper { return paperDrag(sender) }
         guard let id = SessionDrag.tabID(from: sender.draggingPasteboard), lastTabs?.tab(id) != nil,
               let t = dropTarget(at: convert(sender.draggingLocation, from: nil), tabID: id) else {
             setHighlight(nil)
@@ -411,7 +411,7 @@ final class TerminalStage: NSView {
 
     override func layout() {
         super.layout()
-        if Look.akari { layoutPaper(); return }
+        if Look.paper { layoutPaper(); return }
         let frames = paneFrames(in: bounds)
         var moved = false
         for (p, f) in zip(panes, frames) where p.view.frame != f { p.view.frame = f; moved = true }
@@ -579,7 +579,7 @@ final class TerminalStage: NSView {
         let frames = panes.map(\.view.frame)
         var overlap = false
         for i in frames.indices { for j in frames.indices where j > i && frames[i].intersects(frames[j]) { overlap = true } }
-        if Look.akari {
+        if Look.paper {
             lines.append("layout=\(grid.columns.map { "\($0.count)" }.joined(separator: "+")) panes=\(panes.count) solo=\(solo) overlap=\(overlap)")
             return lines.joined(separator: "\n")
         }
@@ -618,7 +618,7 @@ final class StagePane {
         return o
     }()
     /// Room between the card's edge and the terminal grid; painted in the terminal background.
-    private let inset = Look.akari
+    private let inset = Look.paper
         ? NSEdgeInsets(top: PaneMeasure.head + PaneMeasure.top, left: PaneMeasure.side, bottom: PaneMeasure.status + PaneMeasure.bottom, right: PaneMeasure.side)
         : NSEdgeInsets(top: DT.Space.s12, left: DT.Space.s16, bottom: DT.Space.s12, right: DT.Space.s12)
     private var overlayTop: NSLayoutConstraint?
@@ -646,7 +646,7 @@ final class StagePane {
             blocksOverlay.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -DT.Space.s4),
             blocksOverlay.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: inset.left - blocksOverlay.gutter),
         ])
-        if !Look.akari {
+        if !Look.paper {
         header.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(header)
         NSLayoutConstraint.activate([
@@ -665,7 +665,7 @@ final class StagePane {
             starting.centerXAnchor.constraint(equalTo: card.centerXAnchor),
             starting.centerYAnchor.constraint(equalTo: card.centerYAnchor),
         ])
-        if Look.akari { chrome.build(in: card); return }
+        if Look.paper { chrome.build(in: card); return }
         header.onClose = { [weak self] in self?.onClose?() }
         header.onClick = { [weak self] in self?.onHeaderClick?() }
         header.git.onOpenDiff = { [weak self] in self?.onHeaderClick?(); self?.onOpenDiff?() }
@@ -747,11 +747,11 @@ final class StagePane {
         empty = view
     }
 
-    private var topInset: CGFloat { Look.akari ? inset.top : header.isHidden ? inset.top : DT.Size.paneHeader + DT.Space.s8 }
+    private var topInset: CGFloat { Look.paper ? inset.top : header.isHidden ? inset.top : DT.Size.paneHeader + DT.Space.s8 }
 
     // MARK: Slide (V11)
 
-    private static let slideKeys = ["mochi.slideX", "mochi.slideW"]
+    private static let slideKeys = ["luar.slideX", "luar.slideW"]
     private var slid: [String: [CALayer]] = [:]
 
     /// Horizontal move and resize of this pane between window-space frames (TerminalStage.slidePanes): the
@@ -790,7 +790,7 @@ final class StagePane {
     }
 
     func update(_ tab: TerminalTab?, showsHeader: Bool, focused: Bool) {
-        if Look.akari {
+        if Look.paper {
             if tab?.exitCode != nil, !starting.isHidden || startingWork != nil { hideStarting() }
             return
         }
@@ -907,6 +907,12 @@ final class PaneCard: NSView, MHoverAware {
     weak var terminal: NSView?
     var terminalInsets = NSEdgeInsets() { didSet { needsLayout = true } }
 
+    /// A click beside the terminal's text is meant for the terminal too.
+    override func mouseDown(with event: NSEvent) {
+        if let terminal, let window, (window.firstResponder as? NSView)?.isDescendant(of: terminal) != true { window.makeFirstResponder(terminal) }
+        super.mouseDown(with: event)
+    }
+
     func placeTerminal() {
         guard let terminal else { return }
         let i = terminalInsets
@@ -929,7 +935,7 @@ final class PaneCard: NSView, MHoverAware {
     // On screen: layer properties (MSurface), the same hairline the drawn path strokes.
     override var wantsUpdateLayer: Bool { MOverlayPaint.usesLayers(window) }
     override func updateLayer() {
-        if Look.akari { return }
+        if Look.paper { return }
         MSurface.paint(self, fill: DT.termBg, border: focused ? DT.line2 : DT.line, borderWidth: DT.Space.hairline, radius: DT.Radius.card)
     }
     override func viewDidMoveToWindow() {
@@ -938,7 +944,7 @@ final class PaneCard: NSView, MHoverAware {
         needsDisplay = true
     }
     override func draw(_ dirtyRect: NSRect) {
-        if Look.akari { return }
+        if Look.paper { return }
         MDraw.shape(bounds, radius: DT.Radius.card, fill: DT.termBg, stroke: focused ? DT.line2 : DT.line)
     }
     override func viewDidChangeEffectiveAppearance() {
@@ -1083,7 +1089,7 @@ private final class StageDivider: NSView {
 /// The sidebar's session rows are drag sources and the stage is the drop target: a private pasteboard type
 /// carrying the tab id, so nothing else (Finder, a text field) can accept the drag.
 enum SessionDrag {
-    static let type = NSPasteboard.PasteboardType("app.mochi.session-tab")
+    static let type = NSPasteboard.PasteboardType("app.luar.session-tab")
 
     static func tabID(from pasteboard: NSPasteboard) -> UUID? {
         pasteboard.string(forType: type).flatMap(UUID.init(uuidString:))
@@ -1141,7 +1147,7 @@ extension TerminalStage {
         }
         guard let t = dropTarget(at: p, tabID: tabID) else { setHighlight(nil); return "no target (nothing would happen)" }
         if !commit {
-            if Look.akari { tint(for: tabID, at: p) } else { setHighlight(t) }
+            if Look.paper { tint(for: tabID, at: p) } else { setHighlight(t) }
             return "highlight pane=\(t.pane) zone=\(t.zone.rawValue) rect=\(Int(t.rect.minX)),\(Int(t.rect.minY)) \(Int(t.rect.width))x\(Int(t.rect.height))"
         }
         setHighlight(nil)

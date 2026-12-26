@@ -1,12 +1,12 @@
 // Compiled out of the shipped build, like the other self-tests (TerminalSelfTest.swift).
-#if !MOCHI_LEAN
+#if !LUAR_LEAN
 import Foundation
 
 /// Headless checks for Diff › This turn (TurnSnapshots, TurnEvidence, TurnChanges, UndoLog):
 ///
 ///     .build/debug/Luar --term-selftest turns
 ///
-/// Everything happens in throwaway folders under $MOCHI_TURN_TEST_DIR (else $TMPDIR), with a Trash and a copies
+/// Everything happens in throwaway folders under $LUAR_TURN_TEST_DIR (else $TMPDIR), with a Trash and a copies
 /// folder of their own: nothing reaches the person's Trash, caches or repositories.
 enum TurnSelfTest {
     nonisolated(unsafe) private static var failed = 0
@@ -19,8 +19,8 @@ enum TurnSelfTest {
     }
 
     static func run() -> Bool {
-        let under = ProcessInfo.processInfo.environment["MOCHI_TURN_TEST_DIR"] ?? NSTemporaryDirectory()
-        dir = TurnChanges.normalize(under + "/mochi-turns-\(getpid())")
+        let under = ProcessInfo.processInfo.environment["LUAR_TURN_TEST_DIR"] ?? NSTemporaryDirectory()
+        dir = TurnChanges.normalize(under + "/luar-turns-\(getpid())")
         try? fm.createDirectory(atPath: dir + "/trash", withIntermediateDirectories: true)
         defer { try? fm.removeItem(atPath: dir) }
         TurnSnapshots.baseOverride = dir + "/copies"
@@ -83,7 +83,7 @@ enum TurnSelfTest {
             return f.string(from: d)
         }
 
-        /// The prompt, and (unless `unseen`) Mochi's step.
+        /// The prompt, and (unless `unseen`) Luar's step.
         func start(unseen: Bool = false) {
             Thread.sleep(forTimeInterval: 0.02)
             started = Date()
@@ -169,7 +169,7 @@ enum TurnSelfTest {
 
         func putBack(_ t: TurnChanges.Turn) -> UndoLog.Result? { UndoLog.last(transcript: transcript, promptId: t.promptId)?.putBack() }
 
-        /// Every file in .git with its size, time and digest: Mochi must not change any.
+        /// Every file in .git with its size, time and digest: Luar must not change any.
         func gitState() -> [String: String] {
             var out: [String: String] = [:]
             for case let p as String in fm.enumerator(atPath: root + "/.git") ?? FileManager.DirectoryEnumerator() {
@@ -260,7 +260,7 @@ enum TurnSelfTest {
         let f = Folder("race")
         f.write("a.txt", "a\n"); f.write("b.txt", "b\n"); f.commit()
         f.start(); f.end()
-        // Changed after the prompt but before Mochi's step.
+        // Changed after the prompt but before Luar's step.
         f.start(unseen: true)
         f.write("a.txt", "too soon\n")
         _ = TurnSnapshots.stepNow(f.root, marks: [.init(session: "s1", transcript: f.transcript, start: true, at: f.started.timeIntervalSince1970)])
@@ -273,7 +273,7 @@ enum TurnSelfTest {
         let t = f.turn()
         check("no-start-said", !t.compared && t.entries.isEmpty && t.said == ["\(AppName.shown) wasn’t watching when this turn began, so changes made by shell commands don’t show here."], t.said)
         check("no-start-undo-says", t.notUndone == ["\(AppName.shown) wasn’t watching when this turn began, so changes made by shell commands aren’t undone."], t.notUndone)
-        // Mochi was away when the turn ended.
+        // Luar was away when the turn ended.
         f.start(); f.write("a.txt", "a2\n")
         let late = f.turn()
         c = f.checks(late)
@@ -325,7 +325,7 @@ enum TurnSelfTest {
         let crlf = Data("a\r\nb\r\n".utf8), bin = Data([0, 255, 13, 10, 0, 200])
         f.write("w.txt", crlf); f.write("b.bin", bin); f.write("big.lfs", "real contents\n"); f.write("mixed.txt", Data("a\r\nb\n".utf8))
         symlink("w.txt", f.root + "/link")
-        Thread.sleep(forTimeInterval: 1.1)   // written in the same second as the index, git reads them again and Mochi gets a copy
+        Thread.sleep(forTimeInterval: 1.1)   // written in the same second as the index, git reads them again and Luar gets a copy
         f.commit()
         f.start()
         f.write("w.txt", "x"); f.write("b.bin", "x"); f.write("big.lfs", "x\n"); f.write("mixed.txt", "x"); f.write("line\nbreak.txt", "x")

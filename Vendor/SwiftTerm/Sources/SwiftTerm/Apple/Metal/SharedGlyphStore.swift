@@ -2,7 +2,7 @@
 //  SharedGlyphStore.swift
 //  SwiftTerm
 //
-//  Mochi patch (metal-shared-renderer): what every terminal's Metal renderer can
+//  Luar patch (metal-shared-renderer): what every terminal's Metal renderer can
 //  share instead of holding its own.
 //
 

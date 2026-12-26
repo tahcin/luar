@@ -22,7 +22,7 @@ enum Entry {
         if MainActor.assumeIsolated({ EveryCommand.run(args) }) { return }
         #endif
         if let path = arg("--window-png") {
-            // Mochi Terminal window to a PNG: --dark/--light, --demo for two sample tabs.
+            // Luar Terminal window to a PNG: --dark/--light, --demo for two sample tabs.
             let dark: Bool? = args.contains("--dark") ? true : args.contains("--light") ? false : nil
             MainActor.assumeIsolated { MainWindowController.snapshot(to: path, dark: dark, demo: args.contains("--demo")) }
             return
@@ -46,8 +46,8 @@ enum Entry {
         MainActor.assumeIsolated {
             // Two copies would take each other's sessions.
             OneCopy.orLeave()
-            // Luar's first start on a Mac with Mochi: before anything of Luar's own is read or written.
-            MoveFromMochi.atStart()
+            // Before any setting is read: some had another name up to 0.0.2.
+            OldNames.carryOver()
             // First ⌘K (spec 9b.6, r3 speed): AppKit adds "Start Dictation…" to any Edit menu, and
             // validating it (on every menu update, so on the first key equivalent) is a blocking call
             // into the dictation service: Edit.update 10–39 ms instead of 0.2 ms, the first ⌘K
@@ -60,8 +60,8 @@ enum Entry {
             AccountDiscovery.prefetchForLaunch()
             // The preview has no menu bar item to open its window from: the window is what it opens with.
             let showsWindow = TabRestore.windowOpensAtLaunch() || args.contains("--terminal-window") || AppCopy.current == .preview
-            if showsWindow && MochiSettings.useMetal { MetalWarmup.start() }
-            if showsWindow && ProcessInfo.processInfo.environment["MOCHI_R4_NO_TIUI"] == nil { LaunchWarmup.textInputUI() }
+            if showsWindow && LuarSettings.useMetal { MetalWarmup.start() }
+            if showsWindow && ProcessInfo.processInfo.environment["LUAR_R4_NO_TIUI"] == nil { LaunchWarmup.textInputUI() }
             BenchProbe.mark("launch.peek.end")
             // (r4: NSApplication.init's ~40–60 ms is mostly a WindowServer wait for the menu bar's
             // visibility; starting Metal after it instead of alongside made no difference in 15 A/B launches.)
@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             BenchProbe.mark("launch.didFinish.begin")
-            InputActivity.install()   // one-time warm-ups wait for Mochi's own input to go quiet
+            InputActivity.install()   // one-time warm-ups wait for Luar's own input to go quiet
             let args = CommandLine.arguments
             // The account list only; watches, usage and scans start after the first frame.
             let store = Store(deferred: true)
@@ -97,19 +97,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Settings that other code reads as statics, applied now and on every change.
             GitTrust.isOn = true
             AfterUpdate.look()
-            if AppCopy.current != .test { MoveFromMochi.keepWhatTheyHad(); MochiSettings.settleNewcomer() }   // before anything of theirs is on disk
-            MochiSettings.applyTheme()
+            if AppCopy.current != .test { LuarSettings.settleNewcomer() }   // before anything of theirs is on disk
+            LuarSettings.applyTheme()
             func applyTerminalSettings() {
-                SwiftTermCore.scrollbackLines = MochiSettings.scrollbackLines
-                SwiftTermCore.useMetal = MochiSettings.useMetal
+                SwiftTermCore.scrollbackLines = LuarSettings.scrollbackLines
+                SwiftTermCore.useMetal = LuarSettings.useMetal
             }
             applyTerminalSettings()
-            NotificationCenter.default.addObserver(forName: .mochiSettingsChanged, object: nil, queue: .main) { _ in
+            NotificationCenter.default.addObserver(forName: .settingsChanged, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { applyTerminalSettings() }
             }
             BenchProbe.mark("launch.theme.end")
             MainWindowController.store = store
-            if Look.akari { SettingsSheet.install(); Pages.install() }   // Settings; Home and a project's page
+            if Look.paper { SettingsSheet.install(); Pages.install() }   // Settings; Home and a project's page
             FocusGuard.installIfTestInstance()
             DebugControl.startIfEnabled()
             BenchProbe.mark("launch.debugcontrol.end")
@@ -125,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { MainWindowController.existing?.releaseWhileClosed() }
             BenchProbe.mark("launch.present.end")
 
-            // After the first frame, one per turn. The terminal window's main menu comes first (Mochi
+            // After the first frame, one per turn. The terminal window's main menu comes first (Luar
             // turns into a regular app while the window is open and back into a menu bar app when it
             // closes); restored tabs were queued before it, so it goes to the front.
             // r4: built in one turn and installed in the next (together they were one 20–30 ms turn right
@@ -144,8 +144,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             LaunchPhase.afterFirstFrame("launch.deferred.watch") { store.startWatching() }
             // Test instances (--no-menu-bar) stay out of the menu bar next to the installed app. The preview's lantern has
             // a mark of its own (StatusLantern).
-            if !args.contains("--no-menu-bar"), Look.akari || !AppCopy.isPreviewBundle {
-                LaunchPhase.afterFirstFrame("launch.deferred.menubar") { [weak self] in self?.panel = Look.akari ? PopoverPanel(store: store) : MenuPanel(store: store) }
+            if !args.contains("--no-menu-bar"), Look.paper || !AppCopy.isPreviewBundle {
+                LaunchPhase.afterFirstFrame("launch.deferred.menubar") { [weak self] in self?.panel = Look.paper ? PopoverPanel(store: store) : MenuPanel(store: store) }
             }
             LaunchPhase.afterFirstFrame("launch.deferred.welcome") { Welcome.atLaunch() }
             LaunchPhase.afterFirstFrame("launch.deferred.permissions") {
@@ -156,7 +156,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             #endif
             LaunchPhase.afterFirstFrame("launch.deferred.moved") {
                 if args.contains("--open-at-login") { store.launchAtLogin = true }
-                MoveFromMochi.afterLaunch()
                 SelfPlacement.offerLater()
             }
             LaunchPhase.onSettled {
@@ -192,8 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Quitting ends the sessions that run inside Mochi (spec 7.1), so ask while Claude is mid-turn in one.
-    /// Sessions in the mochi-ptyd helper (M6) keep running and don't count. build.sh sends SIGTERM and
+    /// Quitting ends the sessions that run inside Luar (spec 7.1), so ask while Claude is mid-turn in one.
+    /// Sessions in the luar-ptyd helper (M6) keep running and don't count. SIGTERM
     /// doesn't come through here.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
@@ -210,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // Shell menu items still work when another Mochi window (the access card) is key.
+    // Shell menu items still work when another Luar window (the access card) is key.
     @objc func newSession(_ sender: Any?) { MainActor.assumeIsolated { MainWindowController.shared.showLauncher() } }
     @objc func newShellTab(_ sender: Any?) { MainActor.assumeIsolated { MainWindowController.shared.startShell() } }
 
@@ -219,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainWindowController.existing?.finishClosing()
             TabRestore.finish()   // the last 0.3 s may still be unsaved
         }
-        // Never leave the Mac unable to sleep once Mochi is gone.
+        // Never leave the Mac unable to sleep once Luar is gone.
         MainActor.assumeIsolated { store?.awake.shutDown() }
     }
 }

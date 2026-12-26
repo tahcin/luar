@@ -29,8 +29,8 @@ final class ActivityPage: MainPage {
     private var lastLoad = Date.distantPast
     private var reloadScheduled = false
     private var shownAt: Date?
-    private let loadQueue = DispatchQueue(label: "mochi.activity.page", qos: .userInitiated)
-    private let log = ProcessInfo.processInfo.environment["MOCHI_ACTIVITY_LOG"] != nil
+    private let loadQueue = DispatchQueue(label: "luar.activity.page", qos: .userInitiated)
+    private let log = ProcessInfo.processInfo.environment["LUAR_ACTIVITY_LOG"] != nil
     /// The last result, kept for the app's life: the page is built fresh on every open, and this paints its
     /// first frame with the real cards at their real heights (updated in place when the reload lands)
     /// instead of "Nothing yet" rows that all grow at once. Keyed by what produced it.
@@ -830,7 +830,7 @@ private class ACard: MCard {
             if v.isHidden {
                 v.isHidden = false
                 MMotion.appear(v)
-            } else if v.layer?.animation(forKey: "mochi.opacity") != nil {
+            } else if v.layer?.animation(forKey: "luar.opacity") != nil {
                 MMotion.appear(v)   // it was fading out: back from where it is
             }
         } else if !v.isHidden {

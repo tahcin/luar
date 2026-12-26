@@ -149,7 +149,7 @@ extension Commands {
                     choose(r, from: view, alignTrailing: alignTrailing)
                 }
                 if !r.isOn { m.leading = .view(MMenuRow.picture(r.icon, enabled: r.isEnabled)) }
-                if Look.akari, !r.choices.isEmpty { m.more = { choices(r) } }
+                if Look.paper, !r.choices.isEmpty { m.more = { choices(r) } }
                 explain(m, r.why)
                 return .row(m)
             }
@@ -162,7 +162,7 @@ extension Commands {
         let rows: [MMenu.Item] = r.choices.map { c in
             let m = MMenuRow(c.title, checked: c.isOn, enabled: c.why == nil) { r.run(c) }
             // the chosen one keeps its picture where the tick stands at the end
-            if !c.isOn || Look.akari {
+            if !c.isOn || Look.paper {
                 if let a = c.account { m.leading = .avatar(a) } else if let icon = c.icon { m.leading = .view(MMenuRow.picture(icon, enabled: c.why == nil)) }
             }
             // An account that can't be used is worth a glance, not a wait.

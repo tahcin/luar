@@ -272,7 +272,7 @@ private final class PopoverStrip: NSView {
         init(_ go: @escaping () -> Void) { super.init(frame: .zero); onClick = go; isFocusable = false; setAccessibilityElement(false) }
         required init?(coder: NSCoder) { fatalError() }
         override func isAccessibilityElement() -> Bool { false }
-        override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+        override func resetCursorRects() { if !isShutAway { addCursorRect(bounds, cursor: .pointingHand) } }
     }
 }
 

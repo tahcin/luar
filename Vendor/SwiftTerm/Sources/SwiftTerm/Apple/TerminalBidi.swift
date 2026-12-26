@@ -177,7 +177,7 @@ enum TerminalBidi {
                 }
             } else if !ch.isSimpleRune {
                 let character = ch.getCharacter()
-                // Mochi patch (kitty-placeholder-bidi): a Kitty image cell carries its row and
+                // Luar patch (kitty-placeholder-bidi): a Kitty image cell carries its row and
                 // column as combining marks. From row 53 on those are Hebrew, Arabic and Syriac
                 // points, which must not make the row right-to-left (the picture drew mirrored).
                 if character.unicodeScalars.first?.value == KittyPlaceholder.baseScalar {
@@ -237,7 +237,7 @@ enum TerminalBidi {
         guard let first = text.unicodeScalars.first else { return 0x20 }
         let v = first.value
         if v == KittyPlaceholder.baseScalar {
-            // Mochi patch (kitty-placeholder-bidi): image cells are strong left-to-right, so a
+            // Luar patch (kitty-placeholder-bidi): image cells are strong left-to-right, so a
             // picture keeps its column order even in a right-to-left paragraph.
             return 0x0041
         }
@@ -633,7 +633,7 @@ enum TerminalBidi {
 
     private static func detectedBaseDirection(cells: [Cell], fallback: BidiDirection) -> BidiDirection {
         for cell in cells {
-            // Mochi patch (kitty-placeholder-bidi): an image cell's diacritics are coordinates.
+            // Luar patch (kitty-placeholder-bidi): an image cell's diacritics are coordinates.
             if cell.text.unicodeScalars.first?.value == KittyPlaceholder.baseScalar { continue }
             for scalar in cell.text.unicodeScalars {
                 let value = scalar.value

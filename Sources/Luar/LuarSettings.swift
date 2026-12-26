@@ -1,13 +1,13 @@
 import AppKit
 
-/// Mochi's own settings (spec 9a R11), UserDefaults-backed and typed. Plain statics, safe from any
+/// Luar's own settings (spec 9a R11), UserDefaults-backed and typed. Plain statics, safe from any
 /// thread (UserDefaults is thread-safe), so non-main-actor code such as PtyHost can read them.
 ///
-/// Every setter posts `.mochiSettingsChanged` on the main queue with `userInfo["key"]` = the key's raw
+/// Every setter posts `.settingsChanged` on the main queue with `userInfo["key"]` = the key's raw
 /// value, so a consumer that caches a value can observe just the keys it cares about. Settings that
 /// live in someone else's file are read there; see the integration hooks listed in the R11 report.
-enum MochiSettings {
-    /// Every key Mochi's Settings page defines. All live under the `settings.` prefix.
+enum LuarSettings {
+    /// Every key Luar's Settings page defines. All live under the `settings.` prefix.
     enum Key: String, CaseIterable {
         case theme = "settings.theme"
         case uiTextSize = "settings.uiTextSize"
@@ -18,7 +18,7 @@ enum MochiSettings {
         case asksFirst = "settings.asksFirst"
         case linkOpener = "settings.linkOpener"
         case restoreOnLaunch = "settings.restoreOnLaunch"
-        /// M6: new sessions run in mochi-ptyd and keep running when Mochi quits, crashes or is reinstalled.
+        /// M6: new sessions run in luar-ptyd and keep running when Luar quits, crashes or is reinstalled.
         case keepSessionsRunning = "settings.keepSessionsRunning"
         case warnBeforeClosingBusy = "settings.warnBeforeClosingBusy"
         case scrollbackLines = "settings.scrollbackLines"
@@ -29,7 +29,7 @@ enum MochiSettings {
         case dockBadge = "settings.dockBadge"
         case preferMetal = "settings.preferMetal"
         // V8 (spec 9b.5): run many sessions cheaply. (Hibernation was removed: no idle-minutes or
-        // keep-awake keys; Mochi never closes a session to save memory.)
+        // keep-awake keys; Luar never closes a session to save memory.)
         case backgroundPriority = "settings.backgroundPriority"
         case memoryGovernor = "settings.memoryGovernor"
         case keepUsageFresh = "settings.keepUsageFresh"
@@ -40,7 +40,7 @@ enum MochiSettings {
         case awakeWhileWorking = "settings.awakeWhileWorking"
         /// Claude session ids pinned "Full speed" (a string array, SessionPins).
         case fullSpeedSessions = "settings.fullSpeedSessions"
-        // Akari (read by the new look only, except the sound and the display, which both looks follow)
+        // On paper (read by the new look only, except the sound and the display, which both looks follow)
         case movement = "settings.movement"          // Calm.key
         case ownColours = "settings.ownColours"      // OwnColour
         case terminalFont = "settings.terminalFont"
@@ -48,11 +48,11 @@ enum MochiSettings {
         case notifySound = "settings.notifySound"
         case awakeDisplay = "settings.awakeDisplay"
         case menuBar = "settings.menuBar"            // MenuBarShows
-        case backdrop = "akari.backdrop"
-        case sidebarStyle = "akari.sidebar.style"
+        case backdrop = "luar.backdrop"
+        case sidebarStyle = "luar.sidebar.style"
     }
 
-    /// Keys owned by other files that "Reset Mochi settings" also clears. Only user preferences:
+    /// Keys owned by other files that "Reset Luar settings" also clears. Only user preferences:
     /// never `keepAwake` (AwakeController's safety flag) or first-run markers.
     static let foreignResetKeys = ["terminalFontSize"]
 
@@ -65,7 +65,7 @@ enum MochiSettings {
     }
 
     static func changed(_ key: String) {
-        let post = { NotificationCenter.default.post(name: .mochiSettingsChanged, object: nil, userInfo: ["key": key]) }
+        let post = { NotificationCenter.default.post(name: .settingsChanged, object: nil, userInfo: ["key": key]) }
         if Thread.isMainThread { post() } else { DispatchQueue.main.async(execute: post) }
     }
 
@@ -119,7 +119,7 @@ enum MochiSettings {
         get { DT.terminalFontSize }
         set {
             DT.terminalFontSize = newValue
-            NotificationCenter.default.post(name: .mochiTerminalFontChanged, object: nil)
+            NotificationCenter.default.post(name: .terminalFontChanged, object: nil)
             changed("terminalFontSize")
         }
     }
@@ -130,7 +130,7 @@ enum MochiSettings {
         set { set(.defaultAccount, newValue) }
     }
 
-    private static let startsNewKey = "akari.startsOnLast"
+    private static let startsNewKey = "luar.startsOnLast"
     /// Without a choice: the project's last account for who began with it (`settleNewcomer`), else most usage left.
     static var startRule: StartAccount.Rule {
         get { d.string(forKey: Key.startRule.rawValue).flatMap(StartAccount.Rule.init) ?? (isNewcomer && d.bool(forKey: startsNewKey) ? .last : .most) }
@@ -145,7 +145,7 @@ enum MochiSettings {
 
     /// Launch Claude with `--dangerously-skip-permissions`. Only ever because it is written down that somebody wants it:
     /// without a readable value Claude asks, whoever it is and whatever copy this is. (Until 25 December 2026 it was on
-    /// unless switched off; for those who had it, MoveFromMochi.keepWhatTheyHad wrote it down.)
+    /// unless switched off; for those who had it, it was written down.)
     static var skipPermissions: Bool {
         get { bool(.skipPermissions, false) }
         set { set(.skipPermissions, newValue) }
@@ -161,7 +161,7 @@ enum MochiSettings {
     /// takes that word, the other one only from 2.1.200 on.
     static var permissionFlags: [String] { skipPermissions ? ["--dangerously-skip-permissions"] : asksFirst ? ["--permission-mode", "default"] : [] }
 
-    private static let newcomerKey = "akari.newcomer"
+    private static let newcomerKey = "luar.newcomer"
     /// Came to the app after asking became the default. Written down at the first launch, before there is anything of
     /// theirs on disk, and never changed after that (not by Reset either).
     static var isNewcomer: Bool { d.object(forKey: newcomerKey) as? Bool ?? !hasBeenUsed }
@@ -214,8 +214,8 @@ enum MochiSettings {
         set { set(.restoreOnLaunch, newValue) }
     }
 
-    /// M6 (spec 7.1): new sessions start in the mochi-ptyd helper, so quitting or rebuilding Mochi leaves
-    /// them running; Mochi reattaches on launch. Sessions already open keep running where they are.
+    /// M6 (spec 7.1): new sessions start in the luar-ptyd helper, so quitting or rebuilding Luar leaves
+    /// them running; Luar reattaches on launch. Sessions already open keep running where they are.
     static var keepSessionsRunning: Bool {
         get { bool(.keepSessionsRunning, true) }
         set { set(.keepSessionsRunning, newValue) }
@@ -283,20 +283,20 @@ enum MochiSettings {
     // MARK: Performance
 
     /// Metal for the one visible pane (CoreGraphics while detached). Off = CoreGraphics everywhere.
-    /// The MOCHI_NO_METAL environment variable still wins.
+    /// The LUAR_NO_METAL environment variable still wins.
     static var preferMetal: Bool {
         get { bool(.preferMetal, true) }
         set { set(.preferMetal, newValue) }
     }
 
-    static var metalDisabledByEnvironment: Bool { ProcessInfo.processInfo.environment["MOCHI_NO_METAL"] != nil }
+    static var metalDisabledByEnvironment: Bool { ProcessInfo.processInfo.environment["LUAR_NO_METAL"] != nil }
 
     /// What SwiftTermCore.useMetal should be.
     static var useMetal: Bool { preferMetal && !metalDisabledByEnvironment }
 
     // MARK: Keep awake
 
-    /// Hold off idle sleep while a session in Mochi works (Awake.swift, AutoAwake). Doesn't cover a closed lid.
+    /// Hold off idle sleep while a session in Luar works (Awake.swift, AutoAwake). Doesn't cover a closed lid.
     static var awakeWhileWorking: Bool {
         get { bool(.awakeWhileWorking, true) }
         set { set(.awakeWhileWorking, newValue) }
@@ -322,14 +322,14 @@ enum MochiSettings {
         set { set(.tellNewVersions, newValue) }
     }
 
-    /// Under memory pressure, drop Mochi's own caches, trim hidden tabs' scrollback and pause Activity
+    /// Under memory pressure, drop Luar's own caches, trim hidden tabs' scrollback and pause Activity
     /// indexing (MemoryGovernor.swift). Never touches a Claude process.
     static var memoryGovernor: Bool {
         get { bool(.memoryGovernor, true) }
         set { set(.memoryGovernor, newValue) }
     }
 
-    // MARK: Akari
+    // MARK: On paper
 
     /// The painted paper behind the window: "dawn", "moss" or "dusk"; nil is plain.
     static var backdrop: String? {
@@ -357,7 +357,7 @@ enum MochiSettings {
         get { d.string(forKey: Key.terminalFont.rawValue) }
         set {
             set(.terminalFont, newValue)
-            NotificationCenter.default.post(name: .mochiTerminalFontChanged, object: nil)
+            NotificationCenter.default.post(name: .terminalFontChanged, object: nil)
         }
     }
 
@@ -396,15 +396,15 @@ enum MochiSettings {
         for k in foreignResetKeys { d.removeObject(forKey: k) }
         You.name = nil   // and nobody asks again
         applyTheme()
-        NotificationCenter.default.post(name: .mochiTerminalFontChanged, object: nil)
+        NotificationCenter.default.post(name: .terminalFontChanged, object: nil)
         for k in Key.allCases { changed(k.rawValue) }
         changed("terminalFontSize")
     }
 }
 
 extension Notification.Name {
-    /// A Mochi setting changed. `userInfo["key"]` is the UserDefaults key.
-    static let mochiSettingsChanged = Notification.Name("MochiSettingsChanged")
+    /// A Luar setting changed. `userInfo["key"]` is the UserDefaults key.
+    static let settingsChanged = Notification.Name("LuarSettingsChanged")
     /// DT.terminalFontSize changed from Settings: re-apply the terminal theme to every tab.
-    static let mochiTerminalFontChanged = Notification.Name("MochiTerminalFontChanged")
+    static let terminalFontChanged = Notification.Name("LuarTerminalFontChanged")
 }

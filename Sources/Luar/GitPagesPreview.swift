@@ -1,15 +1,15 @@
 import AppKit
 
-/// `MOCHI_LOOK=akari Luar --component-png git <folder> [--light] [--size 518x800] [--only name,name]`: the Changes and
+/// `LUAR_LOOK=paper Luar --component-png git <folder> [--light] [--size 518x800] [--only name,name]`: the Changes and
 /// Pull request pages in every state with the prototype's sample data, on the panel's paper, one picture each.
 /// `--check`: the engine's own checks (GitPagesCheck.swift). `--live <repository>`: the real page on a throwaway one.
 @MainActor enum GitPagesSheet {
     static func run(to path: String, _ args: [String]) {
-        #if MOCHI_LEAN
+        #if LUAR_LEAN
         print("Dev builds only."); exit(2)
         #else
         if args.contains("--check") { GitPagesCheck.run(path) }
-        guard Look.akari else { print("The new look: run it with MOCHI_LOOK=akari."); exit(2) }
+        guard Look.paper else { print("The new look: run it with LUAR_LOOK=paper."); exit(2) }
         func value(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
         let dark = !args.contains("--light"), size = (value("--size") ?? "518x800").split(separator: "x").compactMap { Double($0) }
         let only = value("--only").map { Set($0.split(separator: ",").map(String.init)) }
@@ -42,7 +42,7 @@ import AppKit
         #endif
     }
 
-    #if !MOCHI_LEAN
+    #if !LUAR_LEAN
     private static let shots: [(String, () -> NSView)] = [
         ("changes", { changes(csv()) }), ("commit", { changes(commit()) }), ("drafting", { changes(drafting()) }), ("part", { changes(part()) }),
         ("working", { changes(working()) }), ("undo", { changes(undo()) }), ("undone", { changes(undone()) }), ("push", { changes(toPush()) }),

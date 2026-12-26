@@ -3,11 +3,11 @@ import AppKit
 
 /// Every plan meter at every fill, and the checks of its colour (UsageWarmth.swift).
 ///
-///     MOCHI_LOOK=akari <copy> --component-png meters <file.png> [--light]
+///     LUAR_LOOK=paper <copy> --component-png meters <file.png> [--light]
 ///     … --component-png meters <folder> --check
 @MainActor enum MetersPreview {
     static func run(to path: String, _ args: [String]) {
-        guard Look.akari else { print("This shows the new look: run it with MOCHI_LOOK=akari."); exit(2) }
+        guard Look.paper else { print("This shows the new look: run it with LUAR_LOOK=paper."); exit(2) }
         if args.contains("--check") { check() }
         MOverlayPaint.forceDraw = false
         Calm.pretend = .reduced

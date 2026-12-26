@@ -64,10 +64,16 @@ struct Travel {
     }
     /// The same for a layer that comes from `d` beside its place, added to what still runs. It starts at rest, so turned
     /// round halfway nothing changes its speed at once.
-    static func soft(_ path: String, from d: Double, _ time: Double) -> CAKeyframeAnimation {
-        let a = CAKeyframeAnimation(keyPath: path), n = max(12, Int((time * 120).rounded(.up)))
-        a.values = (0...n).map { d * (1 - softly(Double($0) / Double(n))) }
-        a.calculationMode = .linear
+    static func soft(_ path: String, from d: Double, _ time: Double) -> CAKeyframeAnimation { soft(path, time) { d * $0 } }
+    /// Sideways and up or down in one.
+    static func soft(from p: NSPoint, _ time: Double) -> CAKeyframeAnimation { soft("position", time) { NSValue(point: NSPoint(x: p.x * $0, y: p.y * $0)) } }
+    /// 24 places on the way with a curve through them, never more than a fifth of a percent beside it: many of these go off
+    /// at once as the sidebar folds.
+    private static let left: [Double] = (0...24).map { 1 - softly(Double($0) / 24) }
+    private static func soft(_ path: String, _ time: Double, _ value: (Double) -> Any) -> CAKeyframeAnimation {
+        let a = CAKeyframeAnimation(keyPath: path)
+        a.values = left.map(value)
+        a.calculationMode = .cubic
         a.duration = time
         return a
     }
@@ -89,7 +95,7 @@ struct Score {
 @MainActor final class Traveller {
     private var run: Travel?, score: Score?
     private weak var clock: CALayer?
-    private static let mark = "akari.play.clock"
+    private static let mark = "luar.play.clock"
 
     /// Where its numbers are on the screen now, and how fast they change; nil when it rests.
     var now: (at: [Double], speed: [Double])? {
@@ -117,7 +123,7 @@ struct Score {
         let s = Score(over: time, begin: at > 0 ? clock.convertTime(at, from: nil) : 0, holds: holds)
         run = t; score = s; self.clock = clock
         play(t.frames, s)
-        let m = CABasicAnimation(keyPath: "akariClock")
+        let m = CABasicAnimation(keyPath: "luarClock")
         m.fromValue = 0; m.toValue = 1
         clock.add(m.timed(s), forKey: Self.mark)
     }
@@ -148,11 +154,11 @@ extension CALayer {
         a.values = values
         a.calculationMode = .linear
         a.timingFunction = CAMediaTimingFunction(name: .linear)
-        add(a.timed(s), forKey: "akari.play." + path)
+        add(a.timed(s), forKey: "luar.play." + path)
     }
     /// How strong it is on the screen right now.
     var strength: Double { Double(presentation()?.opacity ?? opacity) }
-    func stopPlaying() { for k in animationKeys() ?? [] where k.hasPrefix("akari.play.") { removeAnimation(forKey: k) } }
+    func stopPlaying() { for k in animationKeys() ?? [] where k.hasPrefix("luar.play.") { removeAnimation(forKey: k) } }
 
     /// A view's own layer covers `rects` (in its superview, y down) one after the other. `still`: what is inside keeps its
     /// place on the screen, and only more or less of it is seen.

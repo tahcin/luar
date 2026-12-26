@@ -5,7 +5,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/AppleTerminalView.swift b/Sources/SwiftTerm/
              }
  
              if !lineInfo.kittyPlaceholders.isEmpty {
-+                // Mochi patch (kitty-render-speed): one clipped draw per run of adjacent
++                // Luar patch (kitty-render-speed): one clipped draw per run of adjacent
 +                // cells of the same picture row, not one per cell (see the Metal renderer).
 +                var runs: [(record: KittyGraphicsRenderPlacement, image: TTImage, placeholderRow: Int,
 +                            firstCol: Int, firstPlaceholderCol: Int, count: Int)] = []
@@ -64,7 +64,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
          }
  
          if !lineInfo.kittyPlaceholders.isEmpty {
-+            // Mochi patch (kitty-render-speed): one quad per run of adjacent cells of
++            // Luar patch (kitty-render-speed): one quad per run of adjacent cells of
 +            // the same picture row, not one per cell. Each image draw is its own vertex
 +            // buffer and draw call every frame, so a 100 x 30 picture cost 3,000 of
 +            // them per frame and slowed typing next to it. A run's cells share the
@@ -135,7 +135,7 @@ diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/
  
 +    /// Straight-alpha RGBA to premultiplied, optionally with the rows reversed.
 +    ///
-+    /// Mochi patch (kitty-render-speed): this runs on the main thread in the
++    /// Luar patch (kitty-render-speed): this runs on the main thread in the
 +    /// first frame after a terminal is shown, once per picture on screen. The
 +    /// per-byte version (an index division per pixel, bounds checks) took 7-12 ms
 +    /// for a 1600 x 960 answer page in a release build, inside session switching;
@@ -205,7 +205,7 @@ diff -ruN a/Tests/SwiftTermTests/KittyRenderSpeedTests.swift b/Tests/SwiftTermTe
 +//
 +//  KittyRenderSpeedTests.swift
 +//
-+//  Mochi patch (kitty-render-speed): the faster texture upload gives the same
++//  Luar patch (kitty-render-speed): the faster texture upload gives the same
 +//  bytes as the straightforward per-pixel version, and one quad for a run of
 +//  placeholder cells covers exactly what the per-cell quads covered, with the
 +//  same texture coordinates.

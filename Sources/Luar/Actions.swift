@@ -1,6 +1,6 @@
 import AppKit
 
-/// Starting sessions from the menu bar. They open in Mochi's own terminal window (spec 5.1); the
+/// Starting sessions from the menu bar. They open in Luar's own terminal window (spec 5.1); the
 /// Terminal.app path stays as a fallback (spec 8.4): hold Option, or turn on "Open sessions in
 /// Terminal" in the … menu. Terminal commands run through `zsh -i` so the `claude` picker function
 /// from ~/.claude-switch.zsh is loaded (it adds --dangerously-skip-permissions).
@@ -26,8 +26,8 @@ enum Actions {
         MainActor.assumeIsolated { MainWindowController.shared.startSession(account: account, folder: folder) }
     }
 
-    /// Terminal.app is the app macOS checks here, not Mochi, so Mochi's Full Disk Access doesn't
-    /// help; runInTerminal's folder check covers it. Sessions Mochi hosts use Permissions.ensureAccess.
+    /// Terminal.app is the app macOS checks here, not Luar, so Luar's Full Disk Access doesn't
+    /// help; runInTerminal's folder check covers it. Sessions Luar hosts use Permissions.ensureAccess.
     static func newSessionInTerminal(_ account: Account, in folder: String) {
         runInTerminal("claude -a \(quote(account.name))", cwd: folder)
     }

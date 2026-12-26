@@ -1,6 +1,6 @@
 import AppKit
 
-/// What the Markdown page of the new look needs beside the names both looks share (Resources/Markdown/akari.css).
+/// What the Markdown page of the new look needs beside the names both looks share (Resources/Markdown/paper.css).
 @MainActor enum PreviewInk {
     /// The page lies on the panel's sheet, so `panel` and `bg` are the sheet's colour here, not a card's.
     static func colours(dark: Bool) -> [String: NSColor] {
