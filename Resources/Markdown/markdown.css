@@ -1,0 +1,142 @@
+/* Mochi's Markdown page, on the design system (docs/DESIGN.md).
+   Colours and type sizes arrive from DesignTokens.swift through mochi.setTheme(name, vars) before every
+   render; the values below are only fallbacks with the same tokens (dark first, light by class).
+   Scales used, and nothing else:
+     type    caption 11 · footnote 12 · body 13 · headline 15 · title 22 (New York) · mono 12 · mono caption 11
+     space   4 · 8 · 12 · 16 · 24 · 32
+     radius  mark 2 · small 4 (inline code, key caps, checkboxes) · control 8 (images) · card 12 (code blocks)
+   System fonts only. */
+
+:root {
+  --bg: #262624; --panel: #30302E; --raised: #1F1E1D; --deep: #141413;
+  --line: rgba(222, 220, 209, .15); --line2: rgba(222, 220, 209, .24);
+  --text: #FAF9F5; --text2: #C2C0B6; --muted: #9C9A92; --link: #2C84DB; --accent: #D97757;
+  --accent-wash: rgba(217, 119, 87, .14); --ink: #FAF9F5; --paper: #1F1E1D; --on-accent: #FFFFFF;
+  --hover: rgba(250, 249, 245, .04); --wash: rgba(250, 249, 245, .075); --selection: rgba(44, 132, 219, .36);
+  --k: #C08AD6; --s: #8DBF78; --n: #E3A34B; --c: #9C9A92; --f: #62A4E8; --t: #63BBBE; --a: #E5615C;
+
+  --fs-caption: 11px; --fs-footnote: 12px; --fs-body: 13px; --fs-headline: 15px; --fs-title: 22px;
+  --fs-mono: 12px; --fs-mono-caption: 11px;
+  --s4: 4px; --s8: 8px; --s12: 12px; --s16: 16px; --s24: 24px; --s32: 32px;
+  --r-mark: 2px; --r-small: 4px; --r-control: 8px; --r-card: 12px;
+  --keycap: 18px; --checkbox: 16px;
+
+  --sans: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --serif: ui-serif, "New York", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+:root.light {
+  --bg: #FAF9F5; --panel: #FFFFFF; --raised: #F5F4ED; --deep: #F0EEE6;
+  --line: rgba(31, 30, 29, .15); --line2: rgba(31, 30, 29, .24);
+  --text: #141413; --text2: #3D3D3A; --muted: #73726C; --ink: #141413; --paper: #FFFFFF;
+  --hover: rgba(20, 20, 19, .035); --wash: rgba(20, 20, 19, .06); --selection: rgba(44, 132, 219, .20);
+  --k: #8A4A9C; --s: #3B7A34; --n: #9A600B; --c: #73726C; --f: #2369B8; --t: #1F767C; --a: #B53333;
+  color-scheme: light;
+}
+
+html { background: var(--panel); -webkit-text-size-adjust: none; }
+/* The card's content sits 4 inside it, so 8 here puts text 12 from the card edge (side-panel card padding).
+   Right: 12, so text ends before WebKit's overlay scrollbar (DESIGN.md §3 "Scroller": nothing under the knob). */
+body {
+  margin: 0; padding: var(--s8) var(--s12) var(--s32) var(--s8); background: var(--panel); color: var(--text);
+  font: 400 var(--fs-body)/1.54 var(--sans);
+  -webkit-font-smoothing: antialiased; overflow-wrap: break-word;
+}
+#doc > :first-child { margin-top: 0; }
+::selection { background: var(--selection); }
+
+/* Headings: title (New York) · headline · body semibold · body medium · footnote medium muted. */
+h1, h2, h3, h4, h5, h6 { margin: var(--s24) 0 var(--s8); line-height: 1.3; }
+h1 { font: 500 var(--fs-title)/1.27 var(--serif); padding-bottom: var(--s8); border-bottom: 1px solid var(--line); margin-bottom: var(--s12); }
+h2 { font-size: var(--fs-headline); font-weight: 600; padding-bottom: var(--s4); border-bottom: 1px solid var(--line); }
+h3 { font-size: var(--fs-body); font-weight: 600; margin-top: var(--s16); }
+h4 { font-size: var(--fs-body); font-weight: 500; margin-top: var(--s16); }
+h5, h6 { font-size: var(--fs-footnote); font-weight: 500; color: var(--muted); margin-top: var(--s16); }
+
+p, ul, ol, blockquote, table, pre, details, dl { margin: 0 0 var(--s12); }
+ul, ol { padding-left: var(--s24); }
+li + li { margin-top: var(--s4); }
+li > ul, li > ol { margin: var(--s4) 0 0; }
+li > p { margin-bottom: var(--s4); }
+strong, b { font-weight: 600; }
+small { font-size: var(--fs-footnote); }
+hr { border: 0; border-top: 1px solid var(--line); margin: var(--s24) 0; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; border-radius: var(--r-control); }
+
+/* A web image that isn't loaded: its alt text, and the site it would come from, muted. One line, however
+   long the text; it does nothing, so no hover (in a link it is part of the link). */
+.mochi-img {
+  display: inline-flex; box-sizing: border-box; max-width: 100%; height: var(--keycap); gap: var(--s4); padding: 0 var(--s4);
+  vertical-align: middle; font: 400 var(--fs-footnote)/calc(var(--keycap) - 2px) var(--sans); color: var(--text2);
+  border: 1px solid var(--line); border-radius: var(--r-small); background: var(--wash);
+}
+.mochi-img > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mochi-img > .site { color: var(--muted); }
+.mochi-img > span::before { content: attr(data-t); }
+
+/* Key cap (MKeyCap): 18 tall, small corners, line2 outline, caption medium muted. */
+kbd {
+  display: inline-block; box-sizing: border-box; min-width: var(--keycap); height: var(--keycap);
+  padding: 0 var(--s4); vertical-align: 1px; text-align: center;
+  font: 500 var(--fs-caption)/calc(var(--keycap) - 2px) var(--sans); color: var(--muted);
+  border: 1px solid var(--line2); border-radius: var(--r-small);
+}
+
+blockquote { margin-left: 0; color: var(--text2); }
+:root:not([data-look]) blockquote { padding: 0 0 0 var(--s12); border-left: 2px solid var(--line2); } /* design-lint:allow today's look only: it stays as it is until it goes. The new look's quotes have no bar (akari.css) */
+blockquote > :last-child { margin-bottom: 0; }
+
+code, pre, samp { font: var(--fs-mono)/1.5 var(--mono); }
+:not(pre) > code { padding: 0 var(--s4); border-radius: var(--r-small); background: var(--deep); border: 1px solid var(--line); }
+pre { padding: var(--s12); overflow-x: auto; border-radius: var(--r-card); background: var(--deep); border: 1px solid var(--line); }
+pre code { white-space: pre; }
+
+table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
+th, td { padding: var(--s4) var(--s8); border: 0; border-bottom: 1px solid var(--line); text-align: left; }
+th { font-weight: 600; background: var(--wash); }
+tr:nth-child(2n) td { background: var(--hover); }
+
+/* Task lists (MCheckbox): 16, small corners; unchecked panel + line2, checked ink with a paper tick
+   (white on light ink, near-black on dark ink). */
+.contains-task-list { padding-left: var(--s4); list-style: none; }
+.task-list-item { list-style: none; }
+.task-list-item input {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box;
+  width: var(--checkbox); height: var(--checkbox); margin: 0 var(--s8) 0 0; vertical-align: -3px;
+  border: 1px solid var(--line2); border-radius: var(--r-small); background: var(--panel);
+}
+.task-list-item input:checked {
+  border-color: var(--ink); background-color: var(--ink);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.3l2.3 2.3 4.7-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: center; background-repeat: no-repeat;
+}
+:root:not(.light) .task-list-item input:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.3l2.3 2.3 4.7-5' fill='none' stroke='%231F1E1D' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.task-list-item label { cursor: default; }
+
+/* Find in page (⌘F). */
+mark.mochi-find { background: var(--accent-wash); color: inherit; border-radius: var(--r-mark); }
+mark.mochi-find.current { background: var(--accent); color: var(--on-accent); }
+
+/* highlight.js tokens: the terminal's ANSI palette, as in the code view. */
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-meta .hljs-keyword { color: var(--k); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-string, .hljs-symbol { color: var(--s); }
+.hljs-number, .hljs-variable.constant_ { color: var(--n); }
+.hljs-comment, .hljs-quote { color: var(--c); font-style: italic; }
+.hljs-title, .hljs-title.function_, .hljs-section { color: var(--f); }
+.hljs-type, .hljs-built_in, .hljs-title.class_, .hljs-class .hljs-title { color: var(--t); }
+.hljs-attr, .hljs-attribute, .hljs-meta, .hljs-name, .hljs-tag, .hljs-selector-class, .hljs-selector-id, .hljs-deletion, .hljs-property { color: var(--a); }
+.hljs-addition { background: color-mix(in srgb, var(--s) 12%, transparent); }
+.hljs-deletion { background: color-mix(in srgb, var(--a) 12%, transparent); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 600; }
+
+/* Math (KaTeX, loaded only when a document has math). Display math scrolls sideways in a narrow panel
+   instead of overflowing; KaTeX's errors use the danger ink. */
+.math-display { display: block; margin: 0 0 var(--s12); overflow-x: auto; overflow-y: hidden; padding: var(--s4) 0; }
+.math-display .katex-display { margin: 0; }
+.katex { font-size: 1.1em; }
+.katex .katex-error, .katex-error { color: var(--a) !important; }
+code.math-source { white-space: pre-wrap; }

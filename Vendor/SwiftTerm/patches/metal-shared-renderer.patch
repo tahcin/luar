@@ -1,0 +1,1891 @@
+diff -ruN a/Sources/SwiftTerm/Apple/Metal/GlyphAtlas.swift b/Sources/SwiftTerm/Apple/Metal/GlyphAtlas.swift
+--- a/Sources/SwiftTerm/Apple/Metal/GlyphAtlas.swift
++++ b/Sources/SwiftTerm/Apple/Metal/GlyphAtlas.swift
+@@ -62,7 +62,6 @@
+     private let maxSize: Int
+     private(set) var size: Int
+     private(set) var texture: MTLTexture
+-    private var data: [UInt8]
+     private var nextX = 0
+     private var nextY = 0
+     private var rowHeight = 0
+@@ -89,8 +88,7 @@
+     }
+ 
+     /// The maximum atlas size to use for a given device and format, balancing
+-    /// CJK-sized glyph working sets against memory (the atlas keeps a CPU
+-    /// shadow copy, so cost is 2 * size^2 * bytesPerPixel).
++    /// CJK-sized glyph working sets against memory (size^2 * bytesPerPixel).
+     /// `SWIFTTERM_ATLAS_MAX` overrides the cap for testing.
+     static func recommendedMaxSize(device: MTLDevice, format: GlyphAtlasFormat) -> Int {
+         if let raw = ProcessInfo.processInfo.environment["SWIFTTERM_ATLAS_MAX"], let value = Int(raw) {
+@@ -118,7 +116,6 @@
+             return nil
+         }
+         self.texture = texture
+-        self.data = Array(repeating: UInt8(0), count: self.size * self.size * bytesPerPixel)
+     }
+ 
+     func ensureRegion(width: Int, height: Int) -> AtlasRegion? {
+@@ -165,83 +162,62 @@
+         }
+     }
+ 
++    /// Mochi patch (metal-shared-renderer): the padded bitmap is put together in a
++    /// buffer of its own size and copied into the texture, which is the only copy
++    /// of the atlas. The region is unused until now, so a frame of another
++    /// terminal still being drawn from this texture never reads it.
+     func write(region: AtlasRegion, pixels: [UInt8], width: Int, height: Int) {
+-        guard width == region.width, height == region.height else {
++        guard width == region.width, height == region.height, width > 0, height > 0 else {
+             return
+         }
+-        let atlasStride = size * bytesPerPixel
+-        let srcStride = width * 4
+-        let padding = Self.glyphPadding
+-
+         // ensureRegion guarantees `padding` of slack on every side; the
+         // clamps below are defensive against direct misuse.
+-        let paddedX = max(0, region.x - padding)
+-        let paddedY = max(0, region.y - padding)
+-        let paddedRight = min(size, region.x + width + padding)
+-        let paddedBottom = min(size, region.y + height + padding)
+-        let paddedWidth = paddedRight - paddedX
+-        let paddedHeight = paddedBottom - paddedY
++        let padding = Self.glyphPadding
++        let left = min(padding, region.x)
++        let top = min(padding, region.y)
++        let right = min(padding, size - region.x - width)
++        let bottom = min(padding, size - region.y - height)
++        guard right >= 0, bottom >= 0 else { return }
++        let paddedWidth = left + width + right
++        let paddedHeight = top + height + bottom
++        let stride = paddedWidth * bytesPerPixel
++        let format = format
++        let bytesPerPixel = bytesPerPixel
+ 
+-        // 1) Bulk-copy the content rows. This is the hot path for color
+-        //    glyphs and matches the pre-padding behavior.
+-        for row in 0..<height {
+-            let srcRow = height - 1 - row
+-            let srcOffset = srcRow * srcStride
+-            let dstOffset = ((region.y + row) * atlasStride) + (region.x * bytesPerPixel)
+-            switch format {
+-            case .bgra:
+-                data[dstOffset..<dstOffset + srcStride] = pixels[srcOffset..<srcOffset + srcStride]
+-            case .grayscale:
+-                for col in 0..<width {
+-                    data[dstOffset + col] = pixels[srcOffset + col * 4 + 3]
++        let padded = [UInt8](unsafeUninitializedCapacity: stride * paddedHeight) { out, count in
++            pixels.withUnsafeBufferPointer { source in
++                // Content rows (the source is bottom-up), each with its first and
++                // last pixel repeated across the side padding.
++                for row in 0..<height {
++                    let src = (height - 1 - row) * width * 4
++                    let dst = (top + row) * stride
++                    let content = dst + left * bytesPerPixel
++                    switch format {
++                    case .bgra:
++                        for i in 0..<(width * 4) { out[content + i] = source[src + i] }
++                    case .grayscale:
++                        for col in 0..<width { out[content + col] = source[src + col * 4 + 3] }
++                    }
++                    let last = content + (width - 1) * bytesPerPixel
++                    for i in 0..<(left * bytesPerPixel) { out[dst + i] = out[content + i % bytesPerPixel] }
++                    for i in 0..<(right * bytesPerPixel) { out[last + bytesPerPixel + i] = out[last + i % bytesPerPixel] }
+                 }
+-            }
+-        }
+-
+-        // 2) Replicate the first/last content rows into the top/bottom
+-        //    padding strips.
+-        let contentRowBytes = width * bytesPerPixel
+-        let firstRowOffset = (region.y * atlasStride) + (region.x * bytesPerPixel)
+-        let lastRowOffset = ((region.y + height - 1) * atlasStride) + (region.x * bytesPerPixel)
+-        for row in paddedY..<region.y {
+-            let dst = (row * atlasStride) + (region.x * bytesPerPixel)
+-            for i in 0..<contentRowBytes {
+-                data[dst + i] = data[firstRowOffset + i]
+-            }
+-        }
+-        for row in (region.y + height)..<paddedBottom {
+-            let dst = (row * atlasStride) + (region.x * bytesPerPixel)
+-            for i in 0..<contentRowBytes {
+-                data[dst + i] = data[lastRowOffset + i]
+-            }
+-        }
+-
+-        // 3) Replicate the left/right edge pixels across the full padded
+-        //    height. Step 2 already filled column `region.x` of the top
+-        //    and bottom rows, so the four corners come out correctly.
+-        for row in paddedY..<paddedBottom {
+-            let rowBase = row * atlasStride
+-            let leftSrc = rowBase + (region.x * bytesPerPixel)
+-            let rightSrc = rowBase + ((region.x + width - 1) * bytesPerPixel)
+-            for col in paddedX..<region.x {
+-                let dst = rowBase + (col * bytesPerPixel)
+-                for b in 0..<bytesPerPixel {
+-                    data[dst + b] = data[leftSrc + b]
++                // First and last rows repeated above and below, corners included.
++                for row in 0..<top {
++                    for i in 0..<stride { out[row * stride + i] = out[top * stride + i] }
+                 }
+-            }
+-            for col in (region.x + width)..<paddedRight {
+-                let dst = rowBase + (col * bytesPerPixel)
+-                for b in 0..<bytesPerPixel {
+-                    data[dst + b] = data[rightSrc + b]
++                let lastRow = (top + height - 1) * stride
++                for row in 0..<bottom {
++                    for i in 0..<stride { out[lastRow + (row + 1) * stride + i] = out[lastRow + i] }
+                 }
+             }
++            count = stride * paddedHeight
+         }
+-
+-        let regionMTL = MTLRegionMake2D(paddedX, paddedY, paddedWidth, paddedHeight)
+-        let offset = (paddedY * atlasStride) + (paddedX * bytesPerPixel)
+-        data.withUnsafeBytes { raw in
+-            let base = raw.baseAddress!.advanced(by: offset)
+-            texture.replace(region: regionMTL, mipmapLevel: 0, withBytes: base, bytesPerRow: atlasStride)
++        padded.withUnsafeBytes { raw in
++            texture.replace(region: MTLRegionMake2D(region.x - left, region.y - top, paddedWidth, paddedHeight),
++                            mipmapLevel: 0,
++                            withBytes: raw.baseAddress!,
++                            bytesPerRow: stride)
+         }
+     }
+ 
+@@ -291,40 +267,33 @@
+             return
+         }
+         Self.log.info("glyph atlas (\(self.format.label, privacy: .public)) grow: \(self.size) -> \(newSize)")
+-        let newData = Array(repeating: UInt8(0), count: newSize * newSize * bytesPerPixel)
+-        var updatedData = newData
+-        let oldStride = size * bytesPerPixel
+-        let newStride = newSize * bytesPerPixel
+-        for row in 0..<size {
+-            let srcOffset = row * oldStride
+-            let dstOffset = row * newStride
+-            updatedData[dstOffset..<dstOffset + oldStride] = data[srcOffset..<srcOffset + oldStride]
++        // Only the shelves in use. The old texture stays as it is for the frames
++        // still drawing from it.
++        let usedHeight = min(size, nextY + rowHeight)
++        if usedHeight > 0 {
++            let stride = size * bytesPerPixel
++            let used = MTLRegionMake2D(0, 0, size, usedHeight)
++            withUnsafeTemporaryAllocation(byteCount: stride * usedHeight, alignment: 16) { raw in
++                texture.getBytes(raw.baseAddress!, bytesPerRow: stride, from: used, mipmapLevel: 0)
++                newTexture.replace(region: used, mipmapLevel: 0, withBytes: raw.baseAddress!, bytesPerRow: stride)
++            }
+         }
+         size = newSize
+-        data = updatedData
+         texture = newTexture
+         // Capacity actually increased: re-arm the overflow diagnostics so a
+         // later, genuinely-new overflow episode is logged once more.
+         loggedFrozenMiss = false
+         loggedResetOverflow = false
+-        data.withUnsafeBytes { raw in
+-            texture.replace(region: MTLRegionMake2D(0, 0, size, size),
+-                            mipmapLevel: 0,
+-                            withBytes: raw.baseAddress!,
+-                            bytesPerRow: size * bytesPerPixel)
+-        }
+     }
+ 
++    /// Starts over in a new texture: frames of other terminals may still be
++    /// drawing from the old one.
+     private func reset() {
+         nextX = 0
+         nextY = 0
+         rowHeight = 0
+-        data = Array(repeating: UInt8(0), count: size * size * bytesPerPixel)
+-        data.withUnsafeBytes { raw in
+-            texture.replace(region: MTLRegionMake2D(0, 0, size, size),
+-                            mipmapLevel: 0,
+-                            withBytes: raw.baseAddress!,
+-                            bytesPerRow: size * bytesPerPixel)
++        if let fresh = GlyphAtlas.makeTexture(device: device, size: size, format: format) {
++            texture = fresh
+         }
+     }
+ 
+diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalShaderSource.swift b/Sources/SwiftTerm/Apple/Metal/MetalShaderSource.swift
+--- a/Sources/SwiftTerm/Apple/Metal/MetalShaderSource.swift
++++ b/Sources/SwiftTerm/Apple/Metal/MetalShaderSource.swift
+@@ -43,10 +43,10 @@
+ 
+ vertex GlyphOut terminal_text_vertex(uint vid [[vertex_id]],
+                                      const device GlyphVertex *vertices [[buffer(0)]],
+-                                     constant float2 &viewport [[buffer(1)]]) {
++                                     constant float4 &viewport [[buffer(1)]]) {
+     GlyphVertex v = vertices[vid];
+     float2 ndc = float2((v.position.x / viewport.x) * 2.0 - 1.0,
+-                        (v.position.y / viewport.y) * 2.0 - 1.0);
++                        ((v.position.y + viewport.w) / viewport.y) * 2.0 - 1.0);
+     GlyphOut out;
+     out.position = float4(ndc, 0.0, 1.0);
+     out.texCoord = v.texCoord;
+@@ -56,14 +56,14 @@
+ 
+ vertex GlyphOut terminal_cell_text_vertex(uint vid [[vertex_id]],
+                                           const device TextCell *cells [[buffer(0)]],
+-                                          constant float2 &viewport [[buffer(1)]]) {
++                                          constant float4 &viewport [[buffer(1)]]) {
+     uint cellIndex = vid / 6;
+     uint cornerIndex = vid % 6;
+     TextCell cell = cells[cellIndex];
+     float2 corner = kQuadCorners[cornerIndex];
+     float2 position = cell.position + cell.size * corner;
+     float2 ndc = float2((position.x / viewport.x) * 2.0 - 1.0,
+-                        (position.y / viewport.y) * 2.0 - 1.0);
++                        ((position.y + viewport.w) / viewport.y) * 2.0 - 1.0);
+     GlyphOut out;
+     out.position = float4(ndc, 0.0, 1.0);
+     out.texCoord = cell.texOrigin + cell.texSize * corner;
+@@ -97,10 +97,10 @@
+ 
+ vertex ColorOut terminal_color_vertex(uint vid [[vertex_id]],
+                                       const device ColorVertex *vertices [[buffer(0)]],
+-                                      constant float2 &viewport [[buffer(1)]]) {
++                                      constant float4 &viewport [[buffer(1)]]) {
+     ColorVertex v = vertices[vid];
+     float2 ndc = float2((v.position.x / viewport.x) * 2.0 - 1.0,
+-                        (v.position.y / viewport.y) * 2.0 - 1.0);
++                        ((v.position.y + viewport.w) / viewport.y) * 2.0 - 1.0);
+     ColorOut out;
+     out.position = float4(ndc, 0.0, 1.0);
+     out.color = v.color;
+@@ -109,14 +109,14 @@
+ 
+ vertex ColorOut terminal_cell_color_vertex(uint vid [[vertex_id]],
+                                            const device ColorCell *cells [[buffer(0)]],
+-                                           constant float2 &viewport [[buffer(1)]]) {
++                                           constant float4 &viewport [[buffer(1)]]) {
+     uint cellIndex = vid / 6;
+     uint cornerIndex = vid % 6;
+     ColorCell cell = cells[cellIndex];
+     float2 corner = kQuadCorners[cornerIndex];
+     float2 position = cell.position + cell.size * corner;
+     float2 ndc = float2((position.x / viewport.x) * 2.0 - 1.0,
+-                        (position.y / viewport.y) * 2.0 - 1.0);
++                        ((position.y + viewport.w) / viewport.y) * 2.0 - 1.0);
+     ColorOut out;
+     out.position = float4(ndc, 0.0, 1.0);
+     out.color = cell.color;
+diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalSurfaceDiagnostics.swift b/Sources/SwiftTerm/Apple/Metal/MetalSurfaceDiagnostics.swift
+--- a/Sources/SwiftTerm/Apple/Metal/MetalSurfaceDiagnostics.swift
++++ b/Sources/SwiftTerm/Apple/Metal/MetalSurfaceDiagnostics.swift
+@@ -35,6 +35,8 @@
+         public let nonUniformPixels: Int
+         /// Set when the comparison could not run; both counts are zero then.
+         public let unavailableReason: String?
++        /// Mochi patch (metal-shared-renderer): rows built from their text for each frame of the kept renderer.
++        public var rowsBuilt: [Int] = []
+ 
+         /// True only when the surfaces agree *and* they actually drew
+         /// something.
+@@ -111,12 +113,118 @@
+                                       unavailableReason: nil)
+     }
+ 
++    /// Mochi patch (metal-shared-renderer): draws a terminal that scrolls, rewrites its screen and shares its
++    /// glyph atlas with another one with a renderer kept throughout, and with a new one each time. The pixels must
++    /// be the same. Counts add up over all steps; `saveLast` gets the last frame of the kept one as a PNG.
++    public static func compareReusedMetalRows(width: Int = 640, height: Int = 320, saveLast path: String? = nil) -> MetalSurfaceComparison {
++        guard let device = MTLCreateSystemDefaultDevice() else {
++            return MetalSurfaceComparison(differingPixels: 0, totalPixels: 0, nonUniformPixels: 0, unavailableReason: "no Metal device")
++        }
++        let frame = CGRect(x: 0, y: 0, width: width, height: height)
++        func surface() -> TerminalMetalLayerView {
++            let v = TerminalMetalLayerView(frame: frame)
++            v.renderDevice = device
++            v.metalLayer.framebufferOnly = false
++            return v
++        }
++        let source = TerminalView(frame: frame), other = TerminalView(frame: frame)
++        for i in 0..<40 {
++            source.feed(text: "\u{1b}[3\(i % 8)mline \(i)\u{1b}[0m \u{1b}[4munder\u{1b}[0m \u{1b}[7minverse\u{1b}[0m ─│┌ █▀ é 中文 🙂 gjpqy\r\n")
++        }
++        // The whole screen, at the scale the view draws in.
++        let scale = Int(source.metalRenderingScaleFactor().rounded()), size = CGSize(width: width * scale, height: height * scale)
++        let kept = surface(), theirs = surface()
++        guard let renderer = try? MetalTerminalRenderer(target: kept), let second = try? MetalTerminalRenderer(target: theirs) else {
++            return MetalSurfaceComparison(differingPixels: 0, totalPixels: 0, nonUniformPixels: 0, unavailableReason: "no renderer")
++        }
++        let steps = ["", "one more\r\n", "and another gjpqy\r\n", "\r\n\r\n\r\n", "\u{1b}[5;1H\u{1b}[31mchanged\u{1b}[0m",
++                     "\u{1b}[H\u{1b}[2JA gjpqy ─── 中文\r\nB\r\n", "\u{1b}[H\u{1b}[2JB\r\nA gjpqy ─── 中文\r\n", "C\r\n"]
++        var differing = 0, total = 0, nonUniform = 0, built: [Int] = []
++        for (n, step) in steps.enumerated() {
++            let before = renderer.rowsBuilt
++            source.feed(text: step)
++            // Someone else's glyphs, enough to make the shared atlas grow on the way.
++            let glyphs = (0..<600).compactMap { UnicodeScalar(0x4E00 + n * 600 + $0) }.map(String.init).joined()
++            other.feed(text: "\u{1b}[H\u{1b}[2J" + glyphs)
++            _ = renderPixels(source: other, target: theirs, size: size, renderer: second)
++            guard let a = renderPixels(source: source, target: kept, size: size, renderer: renderer),
++                  let b = renderPixels(source: source, target: surface(), size: size), a.count == b.count else {
++                return MetalSurfaceComparison(differingPixels: 0, totalPixels: 0, nonUniformPixels: 0, unavailableReason: "no drawable")
++            }
++            built.append(renderer.rowsBuilt - before)
++            total += a.count / 4
++            for i in stride(from: 0, to: a.count, by: 4) {
++                if a[i] != b[i] || a[i + 1] != b[i + 1] || a[i + 2] != b[i + 2] { differing += 1 }
++                if a[i] != a[0] || a[i + 1] != a[1] || a[i + 2] != a[2] { nonUniform += 1 }
++            }
++            if n == 4, let path { savePNG(a, width: width * scale, height: height * scale, to: path) }
++        }
++        return MetalSurfaceComparison(differingPixels: differing, totalPixels: total, nonUniformPixels: nonUniform, unavailableReason: nil, rowsBuilt: built)
++    }
++
++    /// Mochi patch (metal-shared-renderer): two terminals take turns in a window that is off every screen, handing
++    /// one surface back and forth. What went wrong, or nothing.
++    public static func checkMetalSurfaceHandover() -> [String] {
++        var wrong: [String] = []
++        func expect(_ ok: Bool, _ what: String) { if !ok { wrong.append(what) } }
++        let window = NSWindow(contentRect: NSRect(x: -30_000, y: -30_000, width: 640, height: 320), styleMask: [.borderless],
++                              backing: .buffered, defer: false)
++        window.isReleasedWhenClosed = false
++        guard let root = window.contentView else { return ["no content view"] }
++        let views = (0..<3).map { i -> TerminalView in
++            let v = TerminalView(frame: root.bounds)
++            v.feed(text: "terminal \(i)\r\n")
++            return v
++        }
++        var surface: ObjectIdentifier?
++        for (turn, i) in [0, 1, 2, 0, 1, 0].enumerated() {
++            let v = views[i]
++            root.addSubview(v)
++            do { try v.setUseMetal(true) } catch { return ["Metal unavailable: \(error)"] }
++            expect(v.metalView != nil && !v.isMetalSurfaceParked, "turn \(turn): no surface")
++            expect(v.metalView?.frame == v.bounds, "turn \(turn): the surface has another size")
++            let before = v.diagnostics.renders
++            v.drawMetalFrameNow()
++            expect(v.diagnostics.renders > before, "turn \(turn): nothing drawn")
++            let now = v.metalView.map { ObjectIdentifier($0) }
++            if turn > 0 { expect(now == surface, "turn \(turn): a new surface, not the one handed over") }
++            surface = now
++            v.removeFromSuperview()
++            v.parkMetalSurface()
++            expect(v.isMetalSurfaceParked && v.isUsingMetalRenderer, "turn \(turn): not parked")
++            v.feed(text: "more\r\n")
++            v.prepareMetalRowsWhileHidden()
++        }
++        // Freed in between: the next one makes its own.
++        releaseParkedMetalSurface()
++        root.addSubview(views[2])
++        expect(views[2].metalView != nil, "no surface after the parked one was freed")
++        // Two at once, as in a split.
++        root.addSubview(views[1])
++        expect(views[1].metalView != nil && views[1].metalView !== views[2].metalView, "two shown terminals share a surface")
++        for v in views { v.removeFromSuperview(); try? v.setUseMetal(false); expect(!v.isUsingMetalRenderer, "Metal stayed on") }
++        releaseParkedMetalSurface()
++        window.close()
++        return wrong
++    }
++
++    private static func savePNG(_ bgra: [UInt8], width: Int, height: Int, to path: String) {
++        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
++                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: width * 4, bitsPerPixel: 32),
++              let out = rep.bitmapData else { return }
++        for i in stride(from: 0, to: min(bgra.count, width * height * 4), by: 4) {
++            out[i] = bgra[i + 2]; out[i + 1] = bgra[i + 1]; out[i + 2] = bgra[i]; out[i + 3] = 255
++        }
++        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
++    }
++
+     private static func renderPixels(source: TerminalView,
+                                      target: any MetalRenderTarget,
+-                                     size: CGSize) -> [UInt8]? {
++                                     size: CGSize,
++                                     renderer kept: MetalTerminalRenderer? = nil) -> [UInt8]? {
+         target.renderContentsScale = 1
+         target.renderDrawableSize = size
+-        guard let renderer = try? MetalTerminalRenderer(target: target) else {
++        guard let renderer = kept ?? (try? MetalTerminalRenderer(target: target)) else {
+             return nil
+         }
+         renderer.waitForCompletionAfterCommit = true
+diff -ruN a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift b/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift
+--- a/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift
++++ b/Sources/SwiftTerm/Apple/Metal/MetalTerminalRenderer.swift
+@@ -358,9 +358,25 @@
+     var placeholderImageDraws: [ImageDraw]
+     var overImageDraws: [ImageDraw]
+     var otherImageDraws: [ImageDraw]
++    // Mochi patch (metal-shared-renderer): the row was built this many pixels lower on the screen.
++    var shiftUp: Float = 0
++
++    /// The cells where they belong (rows with images are never moved).
++    func moved() -> RowDrawData {
++        var r = self
++        let by = SIMD2<Float>(0, shiftUp)
++        for i in r.backgroundCells.indices { r.backgroundCells[i].position += by }
++        for i in r.powerlineJoinCells.indices { r.powerlineJoinCells[i].position += by }
++        for i in r.glyphCellsGray.indices { r.glyphCellsGray[i].position += by }
++        for i in r.glyphCellsColor.indices { r.glyphCellsColor[i].position += by }
++        for i in r.decorationCells.indices { r.decorationCells[i].position += by }
++        r.shiftUp = 0
++        return r
++    }
+ }
+ 
+ struct RowDrawBuffers {
++    var shiftUp: Float = 0
+     var backgroundBuffer: MTLBuffer?
+     var backgroundCount: Int
+     var powerlineJoinBuffer: MTLBuffer?
+@@ -378,6 +394,82 @@
+     var otherImageBuffers: [ImageDrawBuffer]
+ }
+ 
++// Mochi patch (metal-shared-renderer)
++//
++// `rowCache` knows a row by its line and position, so scrolling by one line, or
++// a program that writes its whole screen again (Claude Code does both, all the
++// time it works), built every row from nothing: attributed strings, shaping, a
++// lookup per glyph, about 0.1 ms a row. This knows a row by its cells: 64 bits
++// each, holding the character, the style's number and the width.
++
++struct RowContentKey: Hashable {
++    /// What the numbers in the cells refer to. `RowContentCache.Entry` keeps it alive.
++    let arena: ObjectIdentifier
++    let cells: [PackedCell]
++    let options: UInt8
++    private let hash: Int
++
++    init(arena: CellArena, cells: [PackedCell], options: UInt8) {
++        self.arena = ObjectIdentifier(arena)
++        self.cells = cells
++        self.options = options
++        var h: UInt64 = 0xcbf2_9ce4_8422_2325 ^ UInt64(options)
++        for c in cells {
++            h = (h ^ c.rawValue) &* 0x9E37_79B9_7F4A_7C15
++            h ^= h >> 32
++        }
++        hash = Int(truncatingIfNeeded: h)
++    }
++
++    static func == (a: RowContentKey, b: RowContentKey) -> Bool {
++        a.hash == b.hash && a.arena == b.arena && a.options == b.options && a.cells == b.cells
++    }
++
++    func hash(into hasher: inout Hasher) { hasher.combine(hash) }
++}
++
++struct RowContentCache {
++    struct Entry {
++        /// One of the two, by `MetalBufferingMode`.
++        var data: RowDrawData?
++        var buffers: RowDrawBuffers?
++        /// Where on the screen it was built.
++        let screenRow: Int
++        let arena: CellArena
++        var lastFrame: UInt64
++    }
++    private var entries: [RowContentKey: Entry] = [:]
++    private var frame: UInt64 = 0
++
++    var count: Int { entries.count }
++
++    /// Over two and a half screens of rows, back to one and a half: the rows used last, always the last frame's.
++    mutating func beginFrame(visibleRows: Int) {
++        frame &+= 1
++        guard entries.count > max(48, visibleRows * 5 / 2) else { return }
++        let ages = entries.values.map(\.lastFrame).sorted(by: >)
++        let oldest = min(ages[max(24, visibleRows * 3 / 2)], frame &- 2)
++        entries = entries.filter { $0.value.lastFrame > oldest }
++    }
++
++    mutating func find(_ key: RowContentKey) -> Entry? {
++        guard let i = entries.index(forKey: key) else { return nil }
++        entries.values[i].lastFrame = frame
++        return entries.values[i]
++    }
++
++    /// The row is on screen and wasn't looked up.
++    mutating func touch(_ key: RowContentKey) {
++        if let i = entries.index(forKey: key) { entries.values[i].lastFrame = frame }
++    }
++
++    mutating func store(_ data: RowDrawData?, _ buffers: RowDrawBuffers?, screenRow: Int, arena: CellArena, for key: RowContentKey) {
++        entries[key] = Entry(data: data, buffers: buffers, screenRow: screenRow, arena: arena, lastFrame: frame)
++    }
++
++    mutating func removeAll() { entries.removeAll(keepingCapacity: true) }
++}
++
+ struct RowCacheEntry {
+     var sourceIdentity: ObjectIdentifier
+     // Both are needed: snapshot Row.revision counters are per-Row-object, and
+@@ -388,6 +480,7 @@
+     var revision: UInt64
+     var data: RowDrawData?
+     var buffers: RowDrawBuffers?
++    var contentKey: RowContentKey?
+ }
+ 
+ struct FrameDrawData {
+@@ -458,7 +551,7 @@
+     let cellHeight: Double
+     let viewWidth: Double
+     let viewHeight: Double
+-    let yDisp: Int
++    var yDisp: Int
+     let rows: Int
+     let cols: Int
+     let fontName: String
+@@ -468,6 +561,12 @@
+     let bidiHostPolicy: BidiHostPolicy
+     let attributeContextIdentity: UInt64
+     let glyphFallbackIdentity: UInt64
++
++    func scrolled(to yDisp: Int) -> CacheSignature {
++        var s = self
++        s.yDisp = yDisp
++        return s
++    }
+ }
+ 
+ struct MetalProfileCounters {
+@@ -859,24 +958,36 @@
+     private static let profileLog = OSLog(subsystem: "org.tirania.SwiftTerm", category: "MetalProfile")
+     private static let profileEnabled = ProcessInfo.processInfo.environment["SWIFTTERM_PROFILE"] == "1"
+ #endif
+-    private let renderSurface: (any MetalRenderSurface)?
++    // Mochi patch (metal-shared-renderer): nil while the view has given its surface away. Changed only by the
++    // render owner, between frames.
++    var renderSurface: (any MetalRenderSurface)?
+     private let device: MTLDevice
+-    private let commandQueue: MTLCommandQueue
+-    private let textPipeline: MTLRenderPipelineState
+-    private let textGrayPipeline: MTLRenderPipelineState
+-    private let colorPipeline: MTLRenderPipelineState
+-    private let cellTextPipeline: MTLRenderPipelineState
+-    private let cellTextGrayPipeline: MTLRenderPipelineState
+-    private let cellColorPipeline: MTLRenderPipelineState
+-    private let sampler: MTLSamplerState
++    // Mochi patch (metal-shared-renderer): one queue and one set of pipelines for all renderers.
++    private let pipelines: SharedMetalPipelines
++    private var commandQueue: MTLCommandQueue { pipelines.commandQueue }
++    private var textPipeline: MTLRenderPipelineState { pipelines.text }
++    private var textGrayPipeline: MTLRenderPipelineState { pipelines.textGray }
++    private var colorPipeline: MTLRenderPipelineState { pipelines.color }
++    private var cellTextPipeline: MTLRenderPipelineState { pipelines.cellText }
++    private var cellTextGrayPipeline: MTLRenderPipelineState { pipelines.cellTextGray }
++    private var cellColorPipeline: MTLRenderPipelineState { pipelines.cellColor }
++    private var sampler: MTLSamplerState { pipelines.sampler }
+     private let textureLoader: MTKTextureLoader
+     private let bufferPool: BufferPool
+-    private let shaperCache = ShaperCache(maxEntries: 2048)
+-    private let grayscaleAtlas: GlyphAtlas
+-    private let colorAtlas: GlyphAtlas
++    // Mochi patch (metal-shared-renderer): the atlases and their caches are shared. Touch them only
++    // inside `buildDrawData`, which holds `glyphs.lock`.
++    private var glyphs: SharedGlyphStore
++    private var shaperCache: ShaperCache { glyphs.shaper }
++    private var grayscaleAtlas: GlyphAtlas { glyphs.grayscaleAtlas }
++    private var colorAtlas: GlyphAtlas { glyphs.colorAtlas }
++    private var glyphBitmapResultCache: GlyphBitmapResultCache { glyphs.bitmaps }
++    private var rasterFontRegistry: RasterFontRegistry { glyphs.fonts }
++    /// `glyphs.generation` this renderer's cached rows were built in.
++    private var glyphGeneration: UInt64 = 0
++    /// The textures the frame being drawn refers to.
++    private var frameGrayscaleTexture: MTLTexture
++    private var frameColorTexture: MTLTexture
+     private let rasterizer = CoreTextGlyphRasterizer()
+-    private let glyphBitmapResultCache = GlyphBitmapResultCache()
+-    private let rasterFontRegistry = RasterFontRegistry()
+     private let glyphMetricsCache = GlyphMetricsCache()
+     private let colorSIMDCache = MetalColorSIMDCache()
+     // Profiling-only identity comparison. These maps stay empty when
+@@ -889,10 +1000,13 @@
+     private var nextProfileFullFontToken: UInt32 = 1
+     private var metricsCacheGeneration: UInt64 = 1
+     private var scaledFontCache: [ScaledFontKey: CTFont] = [:]
+-    private var customGlyphCache: [CustomGlyphKey: CustomGlyphEntry] = [:]
+     private let imageTextureCache = NSMapTable<AnyObject, MTLTexture>(keyOptions: .weakMemory, valueOptions: .strongMemory)
+     private var kittyTextureCache: [UInt32: (signature: KittyImageSignature, texture: MTLTexture)] = [:]
+     private var rowCache: [Int: RowCacheEntry] = [:]
++    // Mochi patch (metal-shared-renderer)
++    private var rowContents = RowContentCache()
++    /// Rows built from their text so far, not moved into place. For checks.
++    private(set) var rowsBuilt = 0
+     private var cacheBufferingMode: MetalBufferingMode?
+     private var cacheSignature: CacheSignature?
+     private var atlasInvalidatedDuringBuild = false
+@@ -1011,69 +1125,16 @@
+         renderSurface = target.detachedRenderSurface
+         self.textureLoader = MTKTextureLoader(device: device)
+         self.bufferPool = BufferPool(device: device)
+-        guard let commandQueue = device.makeCommandQueue() else {
+-            throw MetalError.commandQueueUnavailable
+-        }
+-        self.commandQueue = commandQueue
+-        guard let grayscaleAtlas = GlyphAtlas(device: device,
+-                                              maxSize: GlyphAtlas.recommendedMaxSize(device: device, format: .grayscale),
+-                                              format: .grayscale),
+-              let colorAtlas = GlyphAtlas(device: device,
+-                                          maxSize: GlyphAtlas.recommendedMaxSize(device: device, format: .bgra),
+-                                          format: .bgra) else {
++        guard let glyphs = SharedGlyphStore.shared(device: device, fontSmoothing: true,
++                                                   fallbackIdentity: 0) else {
+             throw MetalError.atlasUnavailable
+         }
+-        self.grayscaleAtlas = grayscaleAtlas
+-        self.colorAtlas = colorAtlas
+-        let library = try MetalTerminalRenderer.makeLibrary(device: device)
++        self.glyphs = glyphs
++        (frameGrayscaleTexture, frameColorTexture) = glyphs.lock.withLock { (glyphs.grayscaleAtlas.texture, glyphs.colorAtlas.texture) }
+         let pixelFormat = target.renderPixelFormat
+-        guard let textPipeline = MetalTerminalRenderer.makeTextPipeline(device: device,
+-                                                                        library: library,
+-                                                                        pixelFormat: pixelFormat,
+-                                                                        vertexName: "terminal_text_vertex",
+-                                                                        fragmentName: "terminal_text_fragment"),
+-              let textGrayPipeline = MetalTerminalRenderer.makeTextPipeline(device: device,
+-                                                                            library: library,
+-                                                                            pixelFormat: pixelFormat,
+-                                                                            vertexName: "terminal_text_vertex",
+-                                                                            fragmentName: "terminal_text_fragment_gray"),
+-              let cellTextPipeline = MetalTerminalRenderer.makeTextPipeline(device: device,
+-                                                                            library: library,
+-                                                                            pixelFormat: pixelFormat,
+-                                                                            vertexName: "terminal_cell_text_vertex",
+-                                                                            fragmentName: "terminal_text_fragment"),
+-              let cellTextGrayPipeline = MetalTerminalRenderer.makeTextPipeline(device: device,
+-                                                                                library: library,
+-                                                                                pixelFormat: pixelFormat,
+-                                                                                vertexName: "terminal_cell_text_vertex",
+-                                                                                fragmentName: "terminal_text_fragment_gray"),
+-              let colorPipeline = MetalTerminalRenderer.makeColorPipeline(device: device,
+-                                                                          library: library,
+-                                                                          pixelFormat: pixelFormat,
+-                                                                          vertexName: "terminal_color_vertex",
+-                                                                          fragmentName: "terminal_color_fragment"),
+-              let cellColorPipeline = MetalTerminalRenderer.makeColorPipeline(device: device,
+-                                                                              library: library,
+-                                                                              pixelFormat: pixelFormat,
+-                                                                              vertexName: "terminal_cell_color_vertex",
+-                                                                              fragmentName: "terminal_color_fragment") else {
+-            throw MetalError.pipelineCreationFailed("text/color/cell")
++        pipelines = try SharedMetalPipelines.shared(device: device, pixelFormat: pixelFormat) {
++            try Self.makePipelines(device: device, pixelFormat: pixelFormat)
+         }
+-        self.textPipeline = textPipeline
+-        self.textGrayPipeline = textGrayPipeline
+-        self.colorPipeline = colorPipeline
+-        self.cellTextPipeline = cellTextPipeline
+-        self.cellTextGrayPipeline = cellTextGrayPipeline
+-        self.cellColorPipeline = cellColorPipeline
+-        let samplerDesc = MTLSamplerDescriptor()
+-        samplerDesc.minFilter = .linear
+-        samplerDesc.magFilter = .linear
+-        samplerDesc.sAddressMode = .clampToEdge
+-        samplerDesc.tAddressMode = .clampToEdge
+-        guard let sampler = device.makeSamplerState(descriptor: samplerDesc) else {
+-            throw MetalError.samplerUnavailable
+-        }
+-        self.sampler = sampler
+ #if DEBUG
+         // This fault models a command buffer that does not release the frame
+         // permit. Every draw then uses the real semaphore refusal path.
+@@ -1086,11 +1147,53 @@
+ #endif
+     }
+ 
++    private static func makePipelines(device: MTLDevice, pixelFormat: MTLPixelFormat) throws -> SharedMetalPipelines {
++        guard let commandQueue = device.makeCommandQueue() else {
++            throw MetalError.commandQueueUnavailable
++        }
++        let library = try makeLibrary(device: device)
++        func text(_ vertex: String, _ fragment: String) -> MTLRenderPipelineState? {
++            makeTextPipeline(device: device, library: library, pixelFormat: pixelFormat, vertexName: vertex, fragmentName: fragment)
++        }
++        func color(_ vertex: String) -> MTLRenderPipelineState? {
++            makeColorPipeline(device: device, library: library, pixelFormat: pixelFormat, vertexName: vertex, fragmentName: "terminal_color_fragment")
++        }
++        guard let textPipeline = text("terminal_text_vertex", "terminal_text_fragment"),
++              let textGray = text("terminal_text_vertex", "terminal_text_fragment_gray"),
++              let cellText = text("terminal_cell_text_vertex", "terminal_text_fragment"),
++              let cellTextGray = text("terminal_cell_text_vertex", "terminal_text_fragment_gray"),
++              let colorPipeline = color("terminal_color_vertex"),
++              let cellColor = color("terminal_cell_color_vertex") else {
++            throw MetalError.pipelineCreationFailed("text/color/cell")
++        }
++        let samplerDesc = MTLSamplerDescriptor()
++        samplerDesc.minFilter = .linear
++        samplerDesc.magFilter = .linear
++        samplerDesc.sAddressMode = .clampToEdge
++        samplerDesc.tAddressMode = .clampToEdge
++        guard let sampler = device.makeSamplerState(descriptor: samplerDesc) else {
++            throw MetalError.samplerUnavailable
++        }
++        return SharedMetalPipelines(commandQueue: commandQueue, text: textPipeline, textGray: textGray,
++                                    color: colorPipeline, cellText: cellText, cellTextGray: cellTextGray,
++                                    cellColor: cellColor, sampler: sampler)
++    }
++
+     func prepareSnapshotForImmediateDraw(snapshot: TerminalSnapshot,
+                                          context: SnapshotRenderContext) {
+         preparedSnapshot = (snapshot, context)
+     }
+ 
++    /// Mochi patch (metal-shared-renderer): builds the prepared snapshot's rows and glyphs without drawing
++    /// them, so the frame that shows the terminal again finds them. Needs no surface.
++    func buildPreparedRows() {
++        guard let prepared = preparedSnapshot else { return }
++        preparedSnapshot = nil
++        // A frame still on the GPU refers to buffers and textures it holds itself: nothing to wait for.
++        rasterizer.fontSmoothing = prepared.context.fontSmoothing
++        _ = buildDrawData(snapshot: prepared.snapshot, context: prepared.context)
++    }
++
+     var hasPreparedSnapshot: Bool {
+         preparedSnapshot != nil
+     }
+@@ -1245,7 +1348,7 @@
+             }
+         }
+         bufferPool.beginFrame()
+-        let viewport = SIMD2<Float>(Float(drawableSize.width), Float(drawableSize.height))
++        let viewport = SIMD4<Float>(Float(drawableSize.width), Float(drawableSize.height), 0, 0)
+ 
+         if let frame = drawData.frame {
+             drawFrameData(frame, encoder: encoder, viewport: viewport)
+@@ -1281,7 +1384,7 @@
+                               bufferKey: \.glyphGrayBuffer,
+                               countKey: \.glyphGrayCount,
+                               pipeline: cellTextGrayPipeline,
+-                              texture: grayscaleAtlas.texture,
++                              texture: frameGrayscaleTexture,
+                               encoder: encoder,
+                               viewport: viewport)
+ 
+@@ -1289,7 +1392,7 @@
+                               bufferKey: \.glyphColorBuffer,
+                               countKey: \.glyphColorCount,
+                               pipeline: cellTextPipeline,
+-                              texture: colorAtlas.texture,
++                              texture: frameColorTexture,
+                               encoder: encoder,
+                               viewport: viewport)
+ 
+@@ -1320,7 +1423,7 @@
+                 encoder.setRenderPipelineState(colorPipeline)
+                 encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+                 var viewportVar = viewport
+-                encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
++                encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: drawData.cursorColorVertices.count)
+             }
+         }
+@@ -1330,8 +1433,8 @@
+                 encoder.setRenderPipelineState(textGrayPipeline)
+                 encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+                 var viewportVar = viewport
+-                encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
+-                encoder.setFragmentTexture(grayscaleAtlas.texture, index: 0)
++                encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
++                encoder.setFragmentTexture(frameGrayscaleTexture, index: 0)
+                 encoder.setFragmentSamplerState(sampler, index: 0)
+                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: drawData.cursorGlyphVerticesGray.count)
+             }
+@@ -1342,8 +1445,8 @@
+                 encoder.setRenderPipelineState(textPipeline)
+                 encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+                 var viewportVar = viewport
+-                encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
+-                encoder.setFragmentTexture(colorAtlas.texture, index: 0)
++                encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
++                encoder.setFragmentTexture(frameColorTexture, index: 0)
+                 encoder.setFragmentSamplerState(sampler, index: 0)
+                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: drawData.cursorGlyphVerticesColor.count)
+             }
+@@ -1407,10 +1510,31 @@
+     private func buildDrawData(snapshot: TerminalSnapshot,
+                                context: SnapshotRenderContext) -> DrawData {
+         let profileGeneration = beginProfileBuild()
++        // Mochi patch (metal-shared-renderer): the store for this frame's font smoothing and fallback font, held
++        // until its textures are noted for the encoder.
++        let fallbackIdentity = context.glyphFallbackProvider?.cacheIdentity ?? 0
++        if glyphs.key.fontSmoothing != context.fontSmoothing || glyphs.key.fallbackIdentity != fallbackIdentity,
++           let other = SharedGlyphStore.shared(device: device, fontSmoothing: context.fontSmoothing,
++                                               fallbackIdentity: fallbackIdentity) {
++            glyphs = other
++            glyphGeneration = 0
++        }
++        let glyphs = glyphs
++        glyphs.lock.lock()
++        if glyphGeneration != glyphs.generation {
++            // Another renderer's glyphs grew or restarted an atlas.
++            rowCache.removeAll()
++            rowContents.removeAll()
++            glyphGeneration = glyphs.generation
++        }
+         defer {
+             commitProfileBuild(generation: profileGeneration)
+             grayscaleAtlas.frozen = false
+             colorAtlas.frozen = false
++            glyphGeneration = glyphs.generation
++            frameGrayscaleTexture = glyphs.grayscaleAtlas.texture
++            frameColorTexture = glyphs.colorAtlas.texture
++            glyphs.lock.unlock()
+         }
+         var attempt = 0
+         while true {
+@@ -1432,6 +1556,7 @@
+             // was cached after the flush along with the rows that followed.
+             // Drop them all so the retry pass rebuilds every row.
+             rowCache.removeAll()
++            rowContents.removeAll()
+             attempt += 1
+             if ProfilingStats.enabled {
+                 activeProfileCounters.atlasInvalidationBuildAttempts += 1
+@@ -1463,12 +1588,9 @@
+         }
+         let bufferingMode = context.metalBufferingMode
+         if cacheBufferingMode != bufferingMode {
+-            if bufferingMode == .perFrameAggregated {
+-                for (key, var entry) in rowCache {
+-                    entry.buffers = nil
+-                    rowCache[key] = entry
+-                }
+-            }
++            // Each mode keeps only what it draws from.
++            rowCache.removeAll()
++            rowContents.removeAll()
+             cacheBufferingMode = bufferingMode
+         }
+         let kittyStamp = KittyCacheStamp(
+@@ -1494,15 +1616,16 @@
+         if signatureChanged {
+             if signature.glyphFallbackIdentity != cacheSignature?.glyphFallbackIdentity {
+                 // A replaced host fallback font can be CFEqual to its
+-                // predecessor (same PostScript name and size), which would
+-                // rebind the predecessor's raster token and serve its atlas
+-                // bitmaps. Tear the registry down, as rasterFontToken does,
+-                // so tokens are never rebound to another font.
+-                glyphBitmapResultCache.removeAll()
+-                rasterFontRegistry.removeAll()
++                // predecessor (same PostScript name and size). Its bitmaps are
++                // in another store (`buildDrawData`), so a raster token is
++                // never rebound to it.
+                 scaledFontCache.removeAll()
+             }
+             rowCache.removeAll()
++            // Mochi patch (metal-shared-renderer): scrolling keeps the rows' contents.
++            if cacheSignature.map({ $0.scrolled(to: signature.yDisp) != signature }) ?? true {
++                rowContents.removeAll()
++            }
+             cacheSignature = signature
+         }
+ 
+@@ -1530,71 +1653,71 @@
+ 
+         var rebuiltRows = 0
+         var cachedRows = 0
++        var builtRows = 0
++        rowContents.beginFrame(visibleRows: visibleRange.count)
+         for absoluteRow in visibleRange {
+             guard let snapshotRow = snapshot.row(atAbsolute: absoluteRow) else {
+                 continue
+             }
+             let sourceIdentity = snapshotRow.sourceIdentity!
+-            var entry = rowCache[absoluteRow]
++            let entry = rowCache[absoluteRow]
+             let cacheValid = entry?.sourceIdentity == sourceIdentity &&
+                 entry?.sourceGeneration == snapshotRow.sourceGeneration &&
+                 entry?.revision == snapshotRow.revision
+             let needsRebuild = needsFullRebuild ||
+                 !cacheValid ||
+-                (bufferingMode == .perFrameAggregated && entry?.data == nil)
++                (bufferingMode == .perFrameAggregated ? entry?.data == nil : entry?.buffers == nil)
+             let rowBuffers: RowDrawBuffers?
+-            let rowData: RowDrawData
++            // Only for `.perFrameAggregated`; the other mode keeps the buffers alone.
++            let rowData: RowDrawData?
+             if needsRebuild {
+-                let rowInterval = Profiling.begin(.metalRowBuild)
+-                defer { rowInterval.end() }
+-                rowData = buildRowDrawData(row: snapshotRow,
+-                                           absoluteRow: absoluteRow,
+-                                           snapshot: snapshot,
+-                                           context: context,
+-                                           yDisp: visibleDisp,
+-                                           cellWidth: cellWidth,
+-                                           cellHeight: cellHeight,
+-                                           yOffset: yOffset,
+-                                           viewWidthPx: viewWidthPx,
+-                                           scale: scale)
+-                let buffers = bufferingMode == .perRowPersistent ? makeRowBuffers(from: rowData) : nil
+-                entry = RowCacheEntry(sourceIdentity: sourceIdentity,
+-                                      sourceGeneration: snapshotRow.sourceGeneration,
+-                                      revision: snapshotRow.revision,
+-                                      data: rowData, buffers: buffers)
+-                rowCache[absoluteRow] = entry
+-                rowBuffers = buffers
+-                rebuiltRows += 1
+-            } else if let cached = entry {
+-                rowData = cached.data ?? buildRowDrawData(row: snapshotRow,
+-                                                          absoluteRow: absoluteRow,
+-                                                          snapshot: snapshot,
+-                                                          context: context,
+-                                                          yDisp: visibleDisp,
+-                                                          cellWidth: cellWidth,
+-                                                          cellHeight: cellHeight,
+-                                                          yOffset: yOffset,
+-                                                          viewWidthPx: viewWidthPx,
+-                                                          scale: scale)
+-                if cached.data == nil {
+-                    entry = RowCacheEntry(sourceIdentity: sourceIdentity,
+-                                          sourceGeneration: snapshotRow.sourceGeneration,
+-                                          revision: snapshotRow.revision,
+-                                          data: rowData, buffers: cached.buffers)
+-                    rowCache[absoluteRow] = entry
+-                }
+-                if bufferingMode == .perRowPersistent {
+-                    if let buffers = cached.buffers {
+-                        rowBuffers = buffers
++                // Mochi patch (metal-shared-renderer): the same cells drawn before, on whatever line, are moved
++                // into place instead of built again.
++                let screenRow = absoluteRow - visibleDisp
++                let contentKey = rowContentKey(snapshotRow, absoluteRow: absoluteRow, snapshot: snapshot,
++                                               context: context, cellHeightPx: cellHeight * scale)
++                if let contentKey, var known = rowContents.find(contentKey),
++                   bufferingMode == .perRowPersistent ? known.buffers != nil : known.data != nil {
++                    let up = Float((CGFloat(known.screenRow - screenRow) * cellHeight * scale).rounded())
++                    known.data?.shiftUp = up
++                    known.buffers?.shiftUp = up
++                    rowData = known.data
++                    rowBuffers = known.buffers
++                } else {
++                    let rowInterval = Profiling.begin(.metalRowBuild)
++                    defer { rowInterval.end() }
++                    let built = buildRowDrawData(row: snapshotRow,
++                                                 absoluteRow: absoluteRow,
++                                                 snapshot: snapshot,
++                                                 context: context,
++                                                 yDisp: visibleDisp,
++                                                 cellWidth: cellWidth,
++                                                 cellHeight: cellHeight,
++                                                 yOffset: yOffset,
++                                                 viewWidthPx: viewWidthPx,
++                                                 scale: scale)
++                    if bufferingMode == .perRowPersistent {
++                        rowData = nil
++                        rowBuffers = makeRowBuffers(from: built)
+                     } else {
+-                        let buffers = makeRowBuffers(from: rowData)
+-                        entry?.buffers = buffers
+-                        rowCache[absoluteRow] = entry
+-                        rowBuffers = buffers
++                        rowData = built
++                        rowBuffers = nil
+                     }
+-                } else {
+-                    rowBuffers = nil
++                    // Not a row that mixes coordinates of two atlas sizes, or misses glyphs for want of room.
++                    if let contentKey, !atlasInvalidatedDuringBuild, !grayscaleAtlas.frozen {
++                        rowContents.store(rowData, rowBuffers, screenRow: screenRow, arena: snapshotRow.line.cellArena, for: contentKey)
++                    }
++                    builtRows += 1
+                 }
++                rowCache[absoluteRow] = RowCacheEntry(sourceIdentity: sourceIdentity,
++                                                      sourceGeneration: snapshotRow.sourceGeneration,
++                                                      revision: snapshotRow.revision,
++                                                      data: rowData, buffers: rowBuffers, contentKey: contentKey)
++                rebuiltRows += 1
++            } else if let cached = entry {
++                rowData = cached.data
++                rowBuffers = cached.buffers
++                if let key = cached.contentKey { rowContents.touch(key) }
+                 cachedRows += 1
+             } else {
+                 continue
+@@ -1603,7 +1726,7 @@
+                 rows.append(rowBuffers)
+             }
+             if bufferingMode == .perFrameAggregated {
+-                if var currentFrame = frameData {
++                if let rowData = rowData.map({ $0.shiftUp == 0 ? $0 : $0.moved() }), var currentFrame = frameData {
+                     currentFrame.backgroundCells.append(contentsOf: rowData.backgroundCells)
+                     currentFrame.powerlineJoinCells.append(contentsOf: rowData.powerlineJoinCells)
+                     currentFrame.glyphCellsGray.append(contentsOf: rowData.glyphCellsGray)
+@@ -1623,6 +1746,7 @@
+         debugRowsRebuilt = rebuiltRows
+         debugRowsCached = cachedRows
+ #endif
++        rowsBuilt += builtRows
+         if ProfilingStats.enabled {
+             activeProfileCounters.rowsRebuilt += rebuiltRows
+         }
+@@ -1643,6 +1767,30 @@
+                         cursorGlyphVerticesColor: cursorData.glyphVerticesColor)
+     }
+ 
++    /// What the row's drawing depends on besides `cacheSignature`, or nil for a row that also depends on its
++    /// place or its neighbours: a selection, a hovered link, pictures, bidirectional text, double-height lines,
++    /// or a line height that isn't whole pixels.
++    private func rowContentKey(_ row: TerminalSnapshot.Row, absoluteRow: Int, snapshot: TerminalSnapshot,
++                               context: SnapshotRenderContext, cellHeightPx: CGFloat) -> RowContentKey? {
++        guard row.line.renderMode == .single, row.bidiLayout == nil, row.images.isEmpty,
++              snapshot.kitty.renderSnapshot.placements.isEmpty,
++              context.selection.columns(forRow: absoluteRow) == nil,
++              context.linkHighlightRange?.contains(where: { $0.row == absoluteRow }) != true,
++              abs(cellHeightPx - cellHeightPx.rounded()) < 0.001 else { return nil }
++        var options: UInt8 = 0
++        if context.commandActive { options |= 1 }
++        if context.textBlinkVisible { options |= 2 }
++        if context.customBlockGlyphs { options |= 4 }
++        if context.antiAliasCustomBlockGlyphs { options |= 8 }
++        switch context.linkHighlightMode {
++        case .hover: break
++        case .hoverWithModifier: options |= 16
++        case .always: options |= 32
++        case .alwaysWithModifier: options |= 48
++        }
++        return RowContentKey(arena: row.line.cellArena, cells: row.line.packedCells(), options: options)
++    }
++
+     private func visibleRowRange(snapshot: TerminalSnapshot) -> (Int, Int, Int)? {
+         guard snapshot.linesCount > 0, snapshot.rowCount > 0,
+               !snapshot.rows.isEmpty else {
+@@ -2406,8 +2554,10 @@
+     private func handleAtlasChange(_ atlas: GlyphAtlas, previousSize: Int) {
+         if atlas.didReset {
+             glyphBitmapResultCache.removeDrawables()
+-            customGlyphCache.removeAll()
++            glyphs.customGlyphs.removeAll()
++            glyphs.generation &+= 1
+             rowCache.removeAll()
++            rowContents.removeAll()
+             atlasInvalidatedDuringBuild = true
+             if ProfilingStats.enabled {
+                 if atlas === colorAtlas {
+@@ -2417,7 +2567,9 @@
+                 }
+             }
+         } else if atlas.size != previousSize {
++            glyphs.generation &+= 1
+             rowCache.removeAll()
++            rowContents.removeAll()
+             atlasInvalidatedDuringBuild = true
+             if ProfilingStats.enabled {
+                 if atlas === colorAtlas {
+@@ -2760,7 +2912,7 @@
+                                  baseThicknessPx: baseThicknessPx,
+                                  scale: scaleInt,
+                                  antiAlias: antiAlias)
+-        if let cached = customGlyphCache[key] {
++        if let cached = glyphs.customGlyphs[key] {
+             return cached
+         }
+         guard let bitmap = renderCustomGlyphBitmap(codePoint: codePoint,
+@@ -2783,7 +2935,7 @@
+                              height: bitmap.height)
+         let entry = CustomGlyphEntry(region: region,
+                                      size: CGSize(width: bitmap.width, height: bitmap.height))
+-        customGlyphCache[key] = entry
++        glyphs.customGlyphs[key] = entry
+         return entry
+     }
+ 
+@@ -3075,28 +3227,6 @@
+         }
+     }
+ 
+-    private struct ShaperKey: Hashable {
+-        let fontName: String
+-        let fontSize: CGFloat
+-        let text: String
+-        /// Distinguishes host fallback fonts that share a PostScript name and
+-        /// size but are different fonts (for example after the host reloads
+-        /// its font and bumps the provider generation). 0 for ordinary runs.
+-        let fallbackTag: UInt64
+-    }
+-
+-    private struct ShaperGlyphRun {
+-        let font: CTFont
+-        let glyphs: [CGGlyph]
+-        let positions: [CGPoint]
+-        let stringIndices: [CFIndex]
+-    }
+-
+-    private struct ShaperRun {
+-        let glyphRuns: [ShaperGlyphRun]
+-        let glyphCount: Int
+-    }
+-
+     private struct ShapedRun {
+         let attributes: [NSAttributedString.Key: Any]
+         let utf16Offset: Int
+@@ -3110,86 +3240,6 @@
+         let runs: [ShapedRun]
+     }
+ 
+-    private final class ShaperCache {
+-        private let maxEntries: Int
+-        private var cache: [ShaperKey: ShaperRun] = [:]
+-        private var order: [ShaperKey] = []
+-
+-        init(maxEntries: Int) {
+-            self.maxEntries = maxEntries
+-        }
+-
+-        func shape(text: String, font: CTFont, fallbackTag: UInt64 = 0) -> ShaperRun? {
+-            guard !text.isEmpty else {
+-                return nil
+-            }
+-            let key = ShaperKey(fontName: CTFontCopyPostScriptName(font) as String,
+-                                fontSize: CTFontGetSize(font),
+-                                text: text,
+-                                fallbackTag: fallbackTag)
+-            if let cached = cache[key] {
+-                return cached
+-            }
+-
+-            // buildAttributedString supplies terminal cells in their final
+-            // screen order. Keep that order when CoreText shapes glyphs for
+-            // the Metal atlas; otherwise CoreText applies BiDi a second time.
+-            let writingDirectionKey = NSAttributedString.Key(kCTWritingDirectionAttributeName as String)
+-            let attributedString = NSAttributedString(string: text, attributes: [
+-                .font: font,
+-                writingDirectionKey: [NSNumber(value: 2)],
+-            ])
+-            let line = CTLineCreateWithAttributedString(attributedString)
+-            guard let runs = CTLineGetGlyphRuns(line) as? [CTRun], !runs.isEmpty else {
+-                return nil
+-            }
+-
+-            var glyphRuns: [ShaperGlyphRun] = []
+-            var glyphCount = 0
+-            for run in runs {
+-                let count = CTRunGetGlyphCount(run)
+-                if count == 0 {
+-                    continue
+-                }
+-                let attributes = CTRunGetAttributes(run) as? [NSAttributedString.Key: Any] ?? [:]
+-                let runFont: CTFont = {
+-                    if let runFont = attributes[.font] as? TTFont {
+-                        return runFont as CTFont
+-                    }
+-                    return font
+-                }()
+-                let glyphs = [CGGlyph](unsafeUninitializedCapacity: count) { bufferPointer, countOut in
+-                    CTRunGetGlyphs(run, CFRange(), bufferPointer.baseAddress!)
+-                    countOut = count
+-                }
+-                var runPositions = [CGPoint](repeating: .zero, count: count)
+-                CTRunGetPositions(run, CFRange(), &runPositions)
+-                var runStringIndices = [CFIndex](repeating: 0, count: count)
+-                CTRunGetStringIndices(run, CFRange(), &runStringIndices)
+-                glyphRuns.append(ShaperGlyphRun(font: runFont,
+-                                                glyphs: glyphs,
+-                                                positions: runPositions,
+-                                                stringIndices: runStringIndices))
+-                glyphCount += count
+-            }
+-
+-            let result = ShaperRun(glyphRuns: glyphRuns, glyphCount: glyphCount)
+-            insert(key: key, run: result)
+-            return result
+-        }
+-
+-        private func insert(key: ShaperKey, run: ShaperRun) {
+-            if cache[key] == nil {
+-                order.append(key)
+-            }
+-            cache[key] = run
+-            while order.count > maxEntries {
+-                let evicted = order.removeFirst()
+-                cache.removeValue(forKey: evicted)
+-            }
+-        }
+-    }
+-
+     @inline(__always)
+     private func colorToSIMD(_ color: TTColor) -> SIMD4<Float> {
+         colorSIMDCache.value(for: color)
+@@ -3258,14 +3308,14 @@
+                                    pipeline: MTLRenderPipelineState,
+                                    texture: MTLTexture?,
+                                    encoder: MTLRenderCommandEncoder,
+-                                   viewport: SIMD2<Float>) {
++                                   viewport: SIMD4<Float>) {
+         guard !cells.isEmpty, let buffer = makeBuffer(cells) else {
+             return
+         }
+         encoder.setRenderPipelineState(pipeline)
+         encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+         var viewportVar = viewport
+-        encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
++        encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+         if let texture {
+             encoder.setFragmentTexture(texture, index: 0)
+             encoder.setFragmentSamplerState(sampler, index: 0)
+@@ -3273,7 +3323,7 @@
+         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: cells.count * 6)
+     }
+ 
+-    private func drawFrameData(_ frame: FrameDrawData, encoder: MTLRenderCommandEncoder, viewport: SIMD2<Float>) {
++    private func drawFrameData(_ frame: FrameDrawData, encoder: MTLRenderCommandEncoder, viewport: SIMD4<Float>) {
+         drawImageBatches(frame.belowBackgroundImageDraws, encoder: encoder, viewport: viewport)
+ 
+         drawCellBuffer(frame.backgroundCells,
+@@ -3292,13 +3342,13 @@
+ 
+         drawCellBuffer(frame.glyphCellsGray,
+                        pipeline: cellTextGrayPipeline,
+-                       texture: grayscaleAtlas.texture,
++                       texture: frameGrayscaleTexture,
+                        encoder: encoder,
+                        viewport: viewport)
+ 
+         drawCellBuffer(frame.glyphCellsColor,
+                        pipeline: cellTextPipeline,
+-                       texture: colorAtlas.texture,
++                       texture: frameColorTexture,
+                        encoder: encoder,
+                        viewport: viewport)
+ 
+@@ -3313,14 +3363,14 @@
+         drawImageBatches(frame.otherImageDraws, encoder: encoder, viewport: viewport)
+     }
+ 
+-    private func drawImageBatches(_ draws: [ImageDraw], encoder: MTLRenderCommandEncoder, viewport: SIMD2<Float>) {
++    private func drawImageBatches(_ draws: [ImageDraw], encoder: MTLRenderCommandEncoder, viewport: SIMD4<Float>) {
+         guard !draws.isEmpty else {
+             return
+         }
+         encoder.setRenderPipelineState(textPipeline)
+         encoder.setFragmentSamplerState(sampler, index: 0)
+         var viewportVar = viewport
+-        encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
++        encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+         for draw in draws {
+             guard let buffer = makeBuffer(draw.vertices) else {
+                 continue
+@@ -3337,7 +3387,7 @@
+                                    pipeline: MTLRenderPipelineState,
+                                    texture: MTLTexture?,
+                                    encoder: MTLRenderCommandEncoder,
+-                                   viewport: SIMD2<Float>) {
++                                   viewport: SIMD4<Float>) {
+         var hasAny = false
+         for row in rows {
+             if row[keyPath: bufferKey] != nil {
+@@ -3350,7 +3400,7 @@
+         }
+         encoder.setRenderPipelineState(pipeline)
+         var viewportVar = viewport
+-        encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
++        encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+         if let texture {
+             encoder.setFragmentTexture(texture, index: 0)
+             encoder.setFragmentSamplerState(sampler, index: 0)
+@@ -3363,6 +3413,10 @@
+             if count == 0 {
+                 continue
+             }
++            if viewportVar.w != row.shiftUp {
++                viewportVar.w = row.shiftUp
++                encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
++            }
+             encoder.setVertexBuffer(buffer, offset: 0, index: 0)
+             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count * 6)
+         }
+@@ -3371,7 +3425,7 @@
+     private func drawImageRows(rows: [RowDrawBuffers],
+                                imageKey: KeyPath<RowDrawBuffers, [ImageDrawBuffer]>,
+                                encoder: MTLRenderCommandEncoder,
+-                               viewport: SIMD2<Float>) {
++                               viewport: SIMD4<Float>) {
+         var hasAny = false
+         for row in rows {
+             if !row[keyPath: imageKey].isEmpty {
+@@ -3385,7 +3439,7 @@
+         encoder.setRenderPipelineState(textPipeline)
+         encoder.setFragmentSamplerState(sampler, index: 0)
+         var viewportVar = viewport
+-        encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
++        encoder.setVertexBytes(&viewportVar, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+         for row in rows {
+             for draw in row[keyPath: imageKey] {
+                 encoder.setVertexBuffer(draw.buffer, offset: 0, index: 0)
+diff -ruN a/Sources/SwiftTerm/Apple/Metal/Shaders.metal b/Sources/SwiftTerm/Apple/Metal/Shaders.metal
+--- a/Sources/SwiftTerm/Apple/Metal/Shaders.metal
++++ b/Sources/SwiftTerm/Apple/Metal/Shaders.metal
+@@ -38,10 +38,10 @@
+ 
+ vertex GlyphOut terminal_text_vertex(uint vid [[vertex_id]],
+                                      const device GlyphVertex *vertices [[buffer(0)]],
+-                                     constant float2 &viewport [[buffer(1)]]) {
++                                     constant float4 &viewport [[buffer(1)]]) {
+     GlyphVertex v = vertices[vid];
+     float2 ndc = float2((v.position.x / viewport.x) * 2.0 - 1.0,
+-                        (v.position.y / viewport.y) * 2.0 - 1.0);
++                        ((v.position.y + viewport.w) / viewport.y) * 2.0 - 1.0);
+     GlyphOut out;
+     out.position = float4(ndc, 0.0, 1.0);
+     out.texCoord = v.texCoord;
+@@ -51,14 +51,14 @@
+ 
+ vertex GlyphOut terminal_cell_text_vertex(uint vid [[vertex_id]],
+                                           const device TextCell *cells [[buffer(0)]],
+-                                          constant float2 &viewport [[buffer(1)]]) {
++                                          constant float4 &viewport [[buffer(1)]]) {
+     uint cellIndex = vid / 6;
+     uint cornerIndex = vid % 6;
+     TextCell cell = cells[cellIndex];
+     float2 corner = kQuadCorners[cornerIndex];
+     float2 position = cell.position + cell.size * corner;
+     float2 ndc = float2((position.x / viewport.x) * 2.0 - 1.0,
+-                        (position.y / viewport.y) * 2.0 - 1.0);
++                        ((position.y + viewport.w) / viewport.y) * 2.0 - 1.0);
+     GlyphOut out;
+     out.position = float4(ndc, 0.0, 1.0);
+     out.texCoord = cell.texOrigin + cell.texSize * corner;
+@@ -92,10 +92,10 @@
+ 
+ vertex ColorOut terminal_color_vertex(uint vid [[vertex_id]],
+                                       const device ColorVertex *vertices [[buffer(0)]],
+-                                      constant float2 &viewport [[buffer(1)]]) {
++                                      constant float4 &viewport [[buffer(1)]]) {
+     ColorVertex v = vertices[vid];
+     float2 ndc = float2((v.position.x / viewport.x) * 2.0 - 1.0,
+-                        (v.position.y / viewport.y) * 2.0 - 1.0);
++                        ((v.position.y + viewport.w) / viewport.y) * 2.0 - 1.0);
+     ColorOut out;
+     out.position = float4(ndc, 0.0, 1.0);
+     out.color = v.color;
+@@ -104,14 +104,14 @@
+ 
+ vertex ColorOut terminal_cell_color_vertex(uint vid [[vertex_id]],
+                                            const device ColorCell *cells [[buffer(0)]],
+-                                           constant float2 &viewport [[buffer(1)]]) {
++                                           constant float4 &viewport [[buffer(1)]]) {
+     uint cellIndex = vid / 6;
+     uint cornerIndex = vid % 6;
+     ColorCell cell = cells[cellIndex];
+     float2 corner = kQuadCorners[cornerIndex];
+     float2 position = cell.position + cell.size * corner;
+     float2 ndc = float2((position.x / viewport.x) * 2.0 - 1.0,
+-                        (position.y / viewport.y) * 2.0 - 1.0);
++                        ((position.y + viewport.w) / viewport.y) * 2.0 - 1.0);
+     ColorOut out;
+     out.position = float4(ndc, 0.0, 1.0);
+     out.color = cell.color;
+diff -ruN a/Sources/SwiftTerm/Apple/Metal/SharedGlyphStore.swift b/Sources/SwiftTerm/Apple/Metal/SharedGlyphStore.swift
+--- a/Sources/SwiftTerm/Apple/Metal/SharedGlyphStore.swift
++++ b/Sources/SwiftTerm/Apple/Metal/SharedGlyphStore.swift
+@@ -0,0 +1,223 @@
++//
++//  SharedGlyphStore.swift
++//  SwiftTerm
++//
++//  Mochi patch (metal-shared-renderer): what every terminal's Metal renderer can
++//  share instead of holding its own.
++//
++
++#if !SWIFTTERM_EMBEDDED
++#if os(macOS) || os(iOS) || os(visionOS)
++import CoreGraphics
++import CoreText
++import Foundation
++import Metal
++
++/// Command queue, pipelines and sampler: the same for every renderer of a device
++/// and pixel format. Held weakly, so they go with the last renderer.
++final class SharedMetalPipelines: @unchecked Sendable {
++    let commandQueue: MTLCommandQueue
++    let text: MTLRenderPipelineState
++    let textGray: MTLRenderPipelineState
++    let color: MTLRenderPipelineState
++    let cellText: MTLRenderPipelineState
++    let cellTextGray: MTLRenderPipelineState
++    let cellColor: MTLRenderPipelineState
++    let sampler: MTLSamplerState
++
++    init(commandQueue: MTLCommandQueue, text: MTLRenderPipelineState, textGray: MTLRenderPipelineState,
++         color: MTLRenderPipelineState, cellText: MTLRenderPipelineState, cellTextGray: MTLRenderPipelineState,
++         cellColor: MTLRenderPipelineState, sampler: MTLSamplerState) {
++        self.commandQueue = commandQueue
++        self.text = text
++        self.textGray = textGray
++        self.color = color
++        self.cellText = cellText
++        self.cellTextGray = cellTextGray
++        self.cellColor = cellColor
++        self.sampler = sampler
++    }
++
++    private struct Key: Hashable { let device: UInt64; let format: UInt }
++    private struct Entry { weak var value: SharedMetalPipelines? }
++    private static let live = Locked<[Key: Entry]>([:])
++
++    static func shared(device: MTLDevice, pixelFormat: MTLPixelFormat,
++                       make: () throws -> SharedMetalPipelines) throws -> SharedMetalPipelines {
++        try live.withLock { live in
++            let key = Key(device: device.registryID, format: pixelFormat.rawValue)
++            if let found = live[key]?.value { return found }
++            let made = try make()
++            live[key] = Entry(value: made)
++            return made
++        }
++    }
++}
++
++/// The glyph atlases and everything that names a place in them, plus shaped
++/// text: one per device, font smoothing and host fallback font, whatever the
++/// number of terminals. Held weakly, so it goes with the last renderer.
++///
++/// `lock` guards all of it. A renderer holds it while it builds a frame's draw
++/// data, and takes the atlas textures it will draw from before letting go:
++/// regions in use are never written again and a full or outgrown atlas moves to
++/// a new texture, so a frame on its way to the GPU keeps what it refers to.
++final class SharedGlyphStore: @unchecked Sendable {
++    struct Key: Hashable {
++        let device: UInt64
++        let fontSmoothing: Bool
++        let fallbackIdentity: UInt64
++    }
++
++    let key: Key
++    let lock = NSLock()
++    let grayscaleAtlas: GlyphAtlas
++    let colorAtlas: GlyphAtlas
++    let bitmaps = GlyphBitmapResultCache()
++    let fonts = RasterFontRegistry()
++    var customGlyphs: [CustomGlyphKey: CustomGlyphEntry] = [:]
++    let shaper = ShaperCache()
++    /// Moves on when an atlas grew or started over: texture coordinates worked
++    /// out before that are wrong now, in every renderer.
++    var generation: UInt64 = 1
++
++    private struct Entry { weak var value: SharedGlyphStore? }
++    private static let live = Locked<[Key: Entry]>([:])
++
++    private init?(key: Key, device: MTLDevice) {
++        // Colour glyphs are mostly emoji: a quarter of the grey atlas's cells to start with.
++        guard let gray = GlyphAtlas(device: device,
++                                    maxSize: GlyphAtlas.recommendedMaxSize(device: device, format: .grayscale),
++                                    format: .grayscale),
++              let color = GlyphAtlas(device: device, size: 512,
++                                     maxSize: GlyphAtlas.recommendedMaxSize(device: device, format: .bgra),
++                                     format: .bgra) else { return nil }
++        self.key = key
++        grayscaleAtlas = gray
++        colorAtlas = color
++    }
++
++    static func shared(device: MTLDevice, fontSmoothing: Bool, fallbackIdentity: UInt64) -> SharedGlyphStore? {
++        let key = Key(device: device.registryID, fontSmoothing: fontSmoothing, fallbackIdentity: fallbackIdentity)
++        return live.withLock { live in
++            if let found = live[key]?.value { return found }
++            guard let made = SharedGlyphStore(key: key, device: device) else { return nil }
++            live = live.filter { $0.value.value != nil }
++            live[key] = Entry(value: made)
++            return made
++        }
++    }
++
++    /// Stores alive now, for tests.
++    static var count: Int { live.withLock { $0.values.filter { $0.value != nil }.count } }
++}
++
++struct ShaperGlyphRun {
++    let font: CTFont
++    let glyphs: [CGGlyph]
++    let positions: [CGPoint]
++    let stringIndices: [CFIndex]
++}
++
++struct ShaperRun {
++    let glyphRuns: [ShaperGlyphRun]
++    let glyphCount: Int
++}
++
++/// CoreText's glyphs for a run of text. Two halves: when the young one is full it
++/// becomes the old one and the previous old one goes, so what is still in use
++/// stays and nothing is ever shifted or searched to make room.
++final class ShaperCache {
++    private struct Key: Hashable {
++        let fontName: String
++        let fontSize: CGFloat
++        let text: String
++        /// Distinguishes host fallback fonts that share a PostScript name and
++        /// size but are different fonts (for example after the host reloads
++        /// its font and bumps the provider generation). 0 for ordinary runs.
++        let fallbackTag: UInt64
++    }
++
++    private let half: Int
++    private var young: [Key: ShaperRun] = [:]
++    private var old: [Key: ShaperRun] = [:]
++
++    init(maxEntries: Int = 2048) { half = max(1, maxEntries / 2) }
++
++    var count: Int { young.count + old.count }
++
++    func shape(text: String, font: CTFont, fallbackTag: UInt64 = 0) -> ShaperRun? {
++        guard !text.isEmpty else {
++            return nil
++        }
++        let key = Key(fontName: CTFontCopyPostScriptName(font) as String,
++                      fontSize: CTFontGetSize(font),
++                      text: text,
++                      fallbackTag: fallbackTag)
++        if let cached = young[key] {
++            return cached
++        }
++        if let cached = old.removeValue(forKey: key) {
++            insert(cached, for: key)
++            return cached
++        }
++
++        // buildAttributedString supplies terminal cells in their final
++        // screen order. Keep that order when CoreText shapes glyphs for
++        // the Metal atlas; otherwise CoreText applies BiDi a second time.
++        let writingDirectionKey = NSAttributedString.Key(kCTWritingDirectionAttributeName as String)
++        let attributedString = NSAttributedString(string: text, attributes: [
++            .font: font,
++            writingDirectionKey: [NSNumber(value: 2)],
++        ])
++        let line = CTLineCreateWithAttributedString(attributedString)
++        guard let runs = CTLineGetGlyphRuns(line) as? [CTRun], !runs.isEmpty else {
++            return nil
++        }
++
++        var glyphRuns: [ShaperGlyphRun] = []
++        var glyphCount = 0
++        for run in runs {
++            let count = CTRunGetGlyphCount(run)
++            if count == 0 {
++                continue
++            }
++            let attributes = CTRunGetAttributes(run) as? [NSAttributedString.Key: Any] ?? [:]
++            let runFont: CTFont = {
++                if let runFont = attributes[.font] as? TTFont {
++                    return runFont as CTFont
++                }
++                return font
++            }()
++            let glyphs = [CGGlyph](unsafeUninitializedCapacity: count) { bufferPointer, countOut in
++                CTRunGetGlyphs(run, CFRange(), bufferPointer.baseAddress!)
++                countOut = count
++            }
++            var runPositions = [CGPoint](repeating: .zero, count: count)
++            CTRunGetPositions(run, CFRange(), &runPositions)
++            var runStringIndices = [CFIndex](repeating: 0, count: count)
++            CTRunGetStringIndices(run, CFRange(), &runStringIndices)
++            glyphRuns.append(ShaperGlyphRun(font: runFont,
++                                            glyphs: glyphs,
++                                            positions: runPositions,
++                                            stringIndices: runStringIndices))
++            glyphCount += count
++        }
++
++        let result = ShaperRun(glyphRuns: glyphRuns, glyphCount: glyphCount)
++        insert(result, for: key)
++        return result
++    }
++
++    private func insert(_ run: ShaperRun, for key: Key) {
++        if young.count >= half {
++            old = young
++            young = [:]
++            young.reserveCapacity(half)
++        }
++        young[key] = run
++    }
++}
++#endif
++
++#endif // !SWIFTTERM_EMBEDDED
+diff -ruN a/Sources/SwiftTerm/Apple/Metal/TerminalMetalLayerView.swift b/Sources/SwiftTerm/Apple/Metal/TerminalMetalLayerView.swift
+--- a/Sources/SwiftTerm/Apple/Metal/TerminalMetalLayerView.swift
++++ b/Sources/SwiftTerm/Apple/Metal/TerminalMetalLayerView.swift
+@@ -190,7 +190,8 @@
+ extension TerminalMetalLayerView: MetalRenderTarget {
+     var renderDevice: MTLDevice? {
+         get { metalLayer.device }
+-        set { metalLayer.device = newValue }
++        // (Setting the same device again would drop a reused surface's images.)
++        set { if metalLayer.device !== newValue { metalLayer.device = newValue } }
+     }
+ 
+     var renderPixelFormat: MTLPixelFormat { metalLayer.pixelFormat }
+diff -ruN a/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift b/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift
+--- a/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift
++++ b/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift
+@@ -843,6 +843,20 @@
+         withRenderState { $0.renderer != nil }
+     }
+ 
++    /// Mochi patch (metal-shared-renderer): the renderer goes on without a surface, or with this one.
++    @MainActor
++    func setMetalSurface (_ surface: (any MetalRenderSurface)?) {
++        withRenderState { state in
++            state.renderer?.renderSurface = surface
++            state.needsExternalDraw = state.renderer != nil && surface != nil
++        }
++    }
++
++    /// Mochi patch (metal-shared-renderer): see `MetalTerminalRenderer.buildPreparedRows`.
++    func buildPreparedMetalRows () {
++        withRenderState { $0.renderer?.buildPreparedRows() }
++    }
++
+     var metalNeedsExternalDraw: Bool {
+         withRenderState { $0.renderer != nil && $0.needsExternalDraw }
+     }
+diff -ruN a/Sources/SwiftTerm/BufferLine.swift b/Sources/SwiftTerm/BufferLine.swift
+--- a/Sources/SwiftTerm/BufferLine.swift
++++ b/Sources/SwiftTerm/BufferLine.swift
+@@ -238,6 +238,9 @@
+         }
+     }
+ 
++    /// Mochi patch (metal-shared-renderer): all the cells, for comparing rows.
++    func packedCells() -> [PackedCell] { storage.packedCells() }
++
+     /// The 64-bit cell path used inside SwiftTerm. Public clients continue to
+     /// use the `CharData` subscript below.
+     @inline(__always)
+diff -ruN a/Sources/SwiftTerm/CellStorage.swift b/Sources/SwiftTerm/CellStorage.swift
+--- a/Sources/SwiftTerm/CellStorage.swift
++++ b/Sources/SwiftTerm/CellStorage.swift
+@@ -1029,6 +1029,8 @@
+         cells.deallocate()
+     }
+ 
++    func packedCells() -> [PackedCell] { Array(cells) }
++
+     @inline(__always)
+     func rawCell(at index: Int) -> PackedCell {
+         cells[index]
+diff -ruN a/Sources/SwiftTerm/Mac/MacTerminalView.swift b/Sources/SwiftTerm/Mac/MacTerminalView.swift
+--- a/Sources/SwiftTerm/Mac/MacTerminalView.swift
++++ b/Sources/SwiftTerm/Mac/MacTerminalView.swift
+@@ -661,7 +661,7 @@
+             guard let device = MTLCreateSystemDefaultDevice() else {
+                 throw MetalError.deviceUnavailable
+             }
+-            let surface = makeMetalView(frame: bounds, device: device)
++            let surface = takeParkedMetalSurface(device: device) ?? makeMetalView(frame: bounds, device: device)
+             let renderer = try MetalTerminalRenderer(target: surface)
+             let frameSignal = frameDriver.signal
+             renderer.requestRedraw = { frameSignal.markDirty() }
+@@ -686,6 +686,71 @@
+         }
+     }
+ 
++    // MARK: Mochi patch (metal-shared-renderer)
++    //
++    // A Metal surface is two or three images the size of the pane, 10 MB each on a large one. A host with
++    // many terminals and one pane needs one surface, not one per terminal: the terminal that leaves the
++    // window parks its surface, and the one that takes its place in the same window draws into it. That
++    // keeps the images (allocating one took a tenth of a session switch), and until the new terminal's
++    // first frame is out the pane shows the previous one, not an empty background. The renderer stays with
++    // its terminal, with the rows and glyphs it has built.
++
++    /// The surface nobody shows, for the next terminal in the same window. One at most.
++    private static var parkedMetalSurface: (view: TerminalMetalLayerView, window: ObjectIdentifier)?
++
++    /// Whether the view draws with Metal but has no surface now. It gets one when it joins a window.
++    public var isMetalSurfaceParked: Bool { useMetalRenderer && metalView == nil }
++
++    /// Gives up the surface of a view that has left its window. Call it right after the view was removed.
++    public func parkMetalSurface() {
++        guard useMetalRenderer, window == nil, let surface = metalView as? TerminalMetalLayerView else { return }
++        stopRenderLoop()
++        renderOwner.setMetalSurface(nil)
++        unbindSurface(surface)
++        surface.removeFromSuperview()
++        metalView = nil
++        let bound = metalBoundWindow
++        metalBoundWindow = nil
++        if let bound { Self.parkedMetalSurface = (surface, ObjectIdentifier(bound)) }
++    }
++
++    /// Frees the parked surface, if no terminal took it.
++    public static func releaseParkedMetalSurface() {
++        parkedMetalSurface = nil
++    }
++
++    private func takeParkedMetalSurface(device: MTLDevice) -> TerminalMetalLayerView? {
++        guard usesMetalLayerSurfaceSetting, let window, let parked = Self.parkedMetalSurface,
++              parked.window == ObjectIdentifier(window), parked.view.renderDevice === device else { return nil }
++        Self.parkedMetalSurface = nil
++        let surface = parked.view
++        surface.metalLayer.isOpaque = backgroundOpacity >= 1.0
++        surface.renderContentsScale = metalRenderingScaleFactor()
++        if surface.frame != bounds { surface.frame = bounds }
++        return surface
++    }
++
++    /// The view joined a window without a surface: it takes the parked one, or a new one.
++    private func resumeMetalSurface(in window: NSWindow) {
++        guard useMetalRenderer, metalView == nil, renderOwner.hasMetalRenderer,
++              let device = MTLCreateSystemDefaultDevice() else { return }
++        let surface = takeParkedMetalSurface(device: device) ?? makeMetalView(frame: bounds, device: device)
++        renderOwner.setMetalSurface(surface.detachedRenderSurface)
++        metalDrawDelegate = bindSurface(surface)
++        insertMetalView(surface, replacing: nil)
++        metalView = surface
++        metalBoundWindow = window
++        updateBackingLayerBackground()
++    }
++
++    /// Brings the rows and glyphs of a terminal that isn't shown up to date, without drawing: showing it then
++    /// costs a frame whose rows are all known.
++    public func prepareMetalRowsWhileHidden() {
++        guard isMetalSurfaceParked, renderOwner.hasMetalRenderer, refreshSnapshotForMetal() else { return }
++        renderOwner.buildPreparedMetalRows()
++        renderOwner.discardPreparedMetalSnapshot()
++    }
++
+     /// Detaches the Metal surface after the render owner has released it.
+     private func detachMetalRendererUI() {
+         unbindSurface(metalView)
+@@ -996,7 +1061,9 @@
+         }
+ #if canImport(MetalKit)
+         guard useMetalRenderer, let currentWindow = window else { return }
+-        if currentWindow !== metalBoundWindow {
++        if metalView == nil {
++            resumeMetalSurface(in: currentWindow)
++        } else if currentWindow !== metalBoundWindow {
+             rebindMetalRendererToWindow(currentWindow)
+         }
+         startRenderLoopIfNeeded()
+diff -ruN a/Tests/SwiftTermTests/MetalSharedRendererTests.swift b/Tests/SwiftTermTests/MetalSharedRendererTests.swift
+--- a/Tests/SwiftTermTests/MetalSharedRendererTests.swift
++++ b/Tests/SwiftTermTests/MetalSharedRendererTests.swift
+@@ -0,0 +1,124 @@
++//
++//  MetalSharedRendererTests.swift
++//  SwiftTermTests
++//
++//  Mochi patch (metal-shared-renderer): rows taken from the content cache and glyphs taken from the shared atlas
++//  must give the pixels a renderer that builds everything itself gives.
++//
++
++import Foundation
++import Testing
++@testable import SwiftTerm
++
++#if os(macOS) && canImport(MetalKit)
++import AppKit
++import Metal
++
++@Suite("MetalSharedRenderer", .enabled(if: MTLCreateSystemDefaultDevice() != nil))
++@MainActor
++struct MetalSharedRendererTests {
++    private static let size = CGSize(width: 480, height: 240)
++
++    @MainActor
++    private final class Pane {
++        let target = TerminalMetalLayerView(frame: CGRect(origin: .zero, size: MetalSharedRendererTests.size))
++        let renderer: MetalTerminalRenderer
++
++        init?() {
++            target.renderDevice = MTLCreateSystemDefaultDevice()
++            target.metalLayer.framebufferOnly = false   // read back
++            target.renderContentsScale = 1
++            // The whole view, at the scale it draws in.
++            let scale = NSScreen.main?.backingScaleFactor ?? 1, size = MetalSharedRendererTests.size
++            target.renderDrawableSize = CGSize(width: size.width * scale, height: size.height * scale)
++            guard let renderer = try? MetalTerminalRenderer(target: target) else { return nil }
++            self.renderer = renderer
++            renderer.waitForCompletionAfterCommit = true
++            renderer.capturesRenderedTexture = true
++        }
++
++        func pixels(of view: TerminalView) -> [UInt8]? {
++            guard view.renderSnapshotForMetal(renderer: renderer, target: target),
++                  let texture = renderer.lastRenderedTexture else { return nil }
++            let stride = texture.width * 4
++            var bytes = [UInt8](repeating: 0, count: stride * texture.height)
++            bytes.withUnsafeMutableBytes {
++                texture.getBytes($0.baseAddress!, bytesPerRow: stride,
++                                 from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
++            }
++            return bytes
++        }
++    }
++
++    private func makeView() -> TerminalView {
++        let view = TerminalView(frame: CGRect(origin: .zero, size: Self.size))
++        for i in 0..<40 {
++            view.feed(text: "\u{1b}[3\(i % 8)mline \(i)\u{1b}[0m \u{1b}[4munder\u{1b}[0m \u{1b}[7minverse\u{1b}[0m ─│┌ █▀ é 中文 gjpqy\r\n")
++        }
++        return view
++    }
++
++    /// Draws `view` after each step with one renderer, and compares with a new renderer every time.
++    private func check(_ view: TerminalView, _ steps: [String]) throws {
++        let kept = try #require(Pane())
++        _ = kept.pixels(of: view)
++        for step in steps {
++            view.feed(text: step)
++            let a = try #require(kept.pixels(of: view))
++            let b = try #require(try #require(Pane()).pixels(of: view))
++            #expect(a == b, "after \(step.debugDescription)")
++        }
++    }
++
++    @Test func scrollingMovesRowsExactly() throws {
++        try check(makeView(), ["one more\r\n", "and another gjpqy\r\n", "\r\n\r\n\r\n"])
++    }
++
++    @Test func rewritingTheScreenKeepsIt() throws {
++        try check(makeView(), ["\u{1b}[H\u{1b}[2Jline A gjpqy\r\nline B\r\n", "\u{1b}[H\u{1b}[2Jline B\r\nline A gjpqy\r\n",
++                               "\u{1b}[2;1H\u{1b}[31mline A\u{1b}[0m"])
++    }
++
++    /// Glyphs of a second terminal that make the shared atlas grow don't spoil the first one's rows.
++    @Test func growingTheSharedAtlasKeepsOtherTerminals() throws {
++        let first = makeView(), second = TerminalView(frame: CGRect(origin: .zero, size: Self.size))
++        let a = try #require(Pane()), b = try #require(Pane())
++        let before = try #require(a.pixels(of: first))
++        for block in 0..<40 {
++            let text = (0..<200).compactMap { UnicodeScalar(0x4E00 + block * 200 + $0) }.map(String.init).joined()
++            second.feed(text: "\u{1b}[H\u{1b}[2J" + text)
++            _ = b.pixels(of: second)
++        }
++        #expect(try #require(a.pixels(of: first)) == before)
++    }
++
++    @Test func renderersShareOneStore() throws {
++        let view = makeView()
++        let a = try #require(Pane()), b = try #require(Pane())
++        _ = a.pixels(of: view)
++        let count = SharedGlyphStore.count
++        _ = b.pixels(of: view)
++        #expect(SharedGlyphStore.count == count)
++    }
++
++    @Test func shaperCacheKeepsWhatIsUsed() {
++        let cache = ShaperCache(maxEntries: 8)
++        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular) as CTFont
++        for i in 0..<50 {
++            _ = cache.shape(text: "kept", font: font)
++            _ = cache.shape(text: "text \(i)", font: font)
++            #expect(cache.count <= 9)
++        }
++    }
++
++    @Test func contentKeysDifferByCellAndOption() {
++        let arena = CellArena()
++        let a = PackedCell(rawValue: 1 << 2), b = PackedCell(rawValue: 2 << 2)
++        let key = RowContentKey(arena: arena, cells: [a, b], options: 0)
++        #expect(key == RowContentKey(arena: arena, cells: [a, b], options: 0))
++        #expect(key != RowContentKey(arena: arena, cells: [b, a], options: 0))
++        #expect(key != RowContentKey(arena: arena, cells: [a, b], options: 1))
++        #expect(key != RowContentKey(arena: CellArena(), cells: [a, b], options: 0))
++    }
++}
++#endif

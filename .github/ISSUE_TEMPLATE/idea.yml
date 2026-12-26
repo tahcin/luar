@@ -1,0 +1,20 @@
+name: An idea
+description: Something Luar could do, or do better
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: I look after Luar beside other things, so an answer can take a while.
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: What you want to reach helps me more than how it should look.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+    validations:
+      required: false

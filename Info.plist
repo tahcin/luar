@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Luar</string>
+  <key>CFBundleDisplayName</key><string>Luar</string>
+  <key>CFBundleIdentifier</key><string>app.luar.mac</string>
+  <key>CFBundleExecutable</key><string>Luar</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>LSUIElement</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Claude Code sessions in Luar use the microphone for voice input.</string>
+  <!-- V15 footprint (spec 9b.8): no cache of freed large malloc blocks. Dropped Metal renderers free 4 MB
+       glyph-atlas copies; cached, their compressed pages kept counting in the app's memory (window closed
+       with 10 sessions: 135 MB cached, 62 MB without). Sessions don't inherit it (PtyHost builds a clean
+       environment). Bench children set the same (BenchParent.runChild). -->
+  <key>LSEnvironment</key><dict><key>MallocLargeCache</key><string>0</string></dict>
+</dict>
+</plist>

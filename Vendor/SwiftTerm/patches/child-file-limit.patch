@@ -1,0 +1,38 @@
+diff -ruN a/Sources/SwiftTerm/Pty.swift b/Sources/SwiftTerm/Pty.swift
+--- a/Sources/SwiftTerm/Pty.swift
++++ b/Sources/SwiftTerm/Pty.swift
+@@ -17,6 +17,10 @@
+  * `setWinSize` and `availableBytes`
+  */
+ public class PseudoTerminalHelpers {
++    // Mochi patch (child-file-limit): the soft RLIMIT_NOFILE a forked program starts with, for a host that
++    // raised its own. nil: the host's. Set once, before the first fork.
++    nonisolated(unsafe) public static var childFileLimit: UInt64?
++
+     private struct CStringArray {
+         let base: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>
+         let count: Int
+@@ -107,6 +111,13 @@
+         defaultAction.sa_flags = 0
+         var emptyMask = sigset_t()
+         sigemptyset(&emptyMask)
++        // Mochi patch (child-file-limit): prepared before the fork, applied in the child.
++        var fileLimit = rlimit()
++        var setsFileLimit = false
++        if let childFileLimit, getrlimit(RLIMIT_NOFILE, &fileLimit) == 0 {
++            fileLimit.rlim_cur = min(childFileLimit, fileLimit.rlim_max)
++            setsFileLimit = true
++        }
+         var master: Int32 = 0
+ 
+         let pid = forkpty(&master, nil, nil, &desiredWindowSize)
+@@ -130,6 +141,9 @@
+             if sigprocmask(SIG_SETMASK, &emptyMask, nil) != 0 {
+                 _exit(127)
+             }
++            if setsFileLimit {
++                _ = setrlimit(RLIMIT_NOFILE, &fileLimit)
++            }
+             if let cCurrentDirectory {
+                 _ = chdir(cCurrentDirectory)
+             }

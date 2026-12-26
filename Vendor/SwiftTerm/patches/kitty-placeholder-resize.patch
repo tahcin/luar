@@ -1,0 +1,261 @@
+diff -ruN a/Sources/SwiftTerm/Buffer.swift b/Sources/SwiftTerm/Buffer.swift
+--- a/Sources/SwiftTerm/Buffer.swift
++++ b/Sources/SwiftTerm/Buffer.swift
+@@ -1282,6 +1282,11 @@
+                 y += wrappedLines.count - 1
+                 continue
+             }
++            // Mochi patch (kitty-placeholder-resize): rows of Kitty image cells are never joined.
++            if wrappedLines.contains(where: Buffer.lineHasKittyPlaceholder) {
++                y += wrappedLines.count - 1
++                continue
++            }
+ 
+             // Copy buffer data to new locations
+             var destLineIndex = 0
+@@ -1516,6 +1521,13 @@
+             if absoluteY >= y && absoluteY < y + wrappedLines.count {
+                 continue
+             }
++            // Mochi patch (kitty-placeholder-resize): rows of Kitty image cells are never re-wrapped.
++            // A picture row split over two lines restarts its columns on the second (duplicated
++            // slices); cut at the right edge instead (the resize below trims the line), so each
++            // cell still shows its own slice and the rows below keep their places.
++            if wrappedLines.contains(where: Buffer.lineHasKittyPlaceholder) {
++                continue
++            }
+ 
+             let lastLineLength = wrappedLines [wrappedLines.count - 1].getTrimmedLength ()
+             let destLineLengths = getNewLineLengths (wrappedLines: wrappedLines, oldCols: oldCols, newCols: newCols)
+@@ -1680,6 +1692,20 @@
+         }
+     }
+     
++    /// Mochi patch (kitty-placeholder-resize): true when the line holds a Kitty Unicode
++    /// placeholder cell (U+10EEEE), a slice of a virtual image placement.
++    static func lineHasKittyPlaceholder(_ line: BufferLine) -> Bool {
++        let count = min(line.count, line.getTrimmedLength())
++        var col = 0
++        while col < count {
++            if line.packedView(at: col).code == 0x10EEEE {
++                return true
++            }
++            col += 1
++        }
++        return false
++    }
++
+     func reflow (_ newCols: Int, _ newRows: Int)
+     {
+         if cols == newCols {
+diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraphics.swift
+--- a/Sources/SwiftTerm/KittyGraphics.swift
++++ b/Sources/SwiftTerm/KittyGraphics.swift
+@@ -1978,6 +1978,39 @@
+         }
+     }
+ 
++    /// Mochi patch (kitty-placeholder-resize): sets each root placement's line after a
++    /// resize, or removes it (and its relative descendants) when its line is gone.
++    func kittyGraphicsMoveAnchors(store: KittyGraphicsScreenState, isAlternate: Bool,
++                                  rows: [(KittyPlacementKey, Int?)]) {
++        var changed = false
++        var removed = false
++        for (key, row) in rows {
++            guard var record = store.placementsByKey[key] else { continue }
++            if let row {
++                if record.row != row {
++                    record.row = row
++                    store.placementsByKey[key] = record
++                    changed = true
++                }
++            } else {
++                store.placementsByKey.removeValue(forKey: key)
++                removed = true
++            }
++        }
++        guard changed || removed else { return }
++        // Relative descendants of a removed placement go with it. That pass works on the
++        // active screen; on the other one they no longer resolve, so they never draw.
++        if removed && isAlternate == isCurrentBufferAlternate {
++            kittyGraphicsState.activeIsAlternate = isAlternate
++            _ = removeOrphanedKittyPlacements()
++        }
++        let generation = kittyGraphicsState.nextGeneration
++        kittyGraphicsState.nextGeneration &+= 1
++        if kittyGraphicsState.nextGeneration == 0 { kittyGraphicsState.nextGeneration = 1 }
++        store.generation = generation
++        updateHasKittyPlacements()
++    }
++
+     func registerKittyPlacement(imageId: UInt32,
+                                 placementId: UInt32,
+                                 parentImageId: UInt32?,
+diff -ruN a/Sources/SwiftTerm/Terminal.swift b/Sources/SwiftTerm/Terminal.swift
+--- a/Sources/SwiftTerm/Terminal.swift
++++ b/Sources/SwiftTerm/Terminal.swift
+@@ -1317,7 +1317,9 @@
+ 
+         let oldCols = normalBuffer.cols
+         let dy = normalBuffer.savedY - normalBuffer.y
+-        normalBuffer.resize(newCols: cols, newRows: rows)
++        resizeKeepingKittyAnchors(normalBuffer, isAlternate: false) {
++            normalBuffer.resize(newCols: cols, newRows: rows)
++        }
+         normalBuffer.savedY = normalBuffer.y + dy
+         normalBuffer.setupTabStops(index: oldCols, tabStopWidth: tabStopWidth)
+     }
+@@ -1333,11 +1335,48 @@
+             // Correct the savedY cursor to follow changes to y. When the alternate buffer is
+             // active, defer this potentially large normal-buffer reflow until it is visible.
+             let dy = normalBuffer.savedY - normalBuffer.y
+-            normalBuffer.resize(newCols: newColumns, newRows: newRows)
++            resizeKeepingKittyAnchors(normalBuffer, isAlternate: false) {
++                normalBuffer.resize(newCols: newColumns, newRows: newRows)
++            }
+             normalBuffer.savedY = normalBuffer.y + dy
+         }
+-        altBuffer.resize (newCols: newColumns, newRows: newRows)
++        resizeKeepingKittyAnchors(altBuffer, isAlternate: true) {
++            altBuffer.resize (newCols: newColumns, newRows: newRows)
++        }
+     }
++
++    /// Mochi patch (kitty-placeholder-resize): direct Kitty placements are anchored to an
++    /// absolute line index, which reflow and trimming change. Follow each root placement's
++    /// line through the resize; a placement whose line is gone is removed.
++    func resizeKeepingKittyAnchors(_ target: Buffer, isAlternate: Bool, _ body: () -> Void) {
++        #if SWIFTTERM_EMBEDDED
++        body()
++        #else
++        let store = isAlternate ? kittyGraphicsState.alternate : kittyGraphicsState.primary
++        var anchors: [(key: KittyPlacementKey, line: BufferLine)] = []
++        for (key, record) in store.placementsByKey where !record.isVirtual && record.parentImageId == nil {
++            if record.row >= 0 && record.row < target.lines.count {
++                anchors.append((key, target.lines[record.row]))
++            }
++        }
++        body()
++        guard !anchors.isEmpty else { return }
++        // `anchors` holds the lines, so no identifier below can belong to a new line.
++        var wanted = Set(anchors.map { ObjectIdentifier($0.line) })
++        var rowOf: [ObjectIdentifier: Int] = [:]
++        var index = target.lines.count - 1
++        while index >= 0 && !wanted.isEmpty {
++            let id = ObjectIdentifier(target.lines[index])
++            if wanted.remove(id) != nil {
++                rowOf[id] = index
++            }
++            index -= 1
++        }
++        kittyGraphicsMoveAnchors(store: store, isAlternate: isAlternate, rows: anchors.map {
++            ($0.key, rowOf[ObjectIdentifier($0.line)])
++        })
++        #endif
++    }
+     public func setup (isReset: Bool = false)
+     {
+         // Sadly a duplicate of much of what lives in init() due to Swift not allowing me to
+@@ -4371,7 +4410,12 @@
+             updateRange (0)
+         case 2:
+             eraseEntireDisplay ()
+-            clearAllKittyImages()
++            // Mochi patch (kitty-placeholder-resize): as Ghostty and kitty do, only the
++            // placements on the screen go, then images left with no placement. Virtual
++            // placements stay: Claude Code clears and redraws its placeholder rows on every
++            // resize and never sends the picture again, so removing them (and the other
++            // screen's images, as before) left blank rows.
++            clearKittyImagesOnScreen()
+         case 3:
+             // Clear scrollback (everything not in viewport)
+             let scrollBackSize = buffer.lines.count - rows
+diff -ruN a/Tests/SwiftTermTests/KittyPlaceholderResizeTests.swift b/Tests/SwiftTermTests/KittyPlaceholderResizeTests.swift
+--- a/Tests/SwiftTermTests/KittyPlaceholderResizeTests.swift
++++ b/Tests/SwiftTermTests/KittyPlaceholderResizeTests.swift
+@@ -0,0 +1,85 @@
++//
++//  KittyPlaceholderResizeTests.swift
++//
++//  Mochi patch (kitty-placeholder-resize): reflow never re-wraps or joins rows
++//  of Kitty placeholder cells (a split row restarts its columns and draws
++//  duplicate slices); they are cut at the right edge instead. Direct
++//  placements follow their line through a resize. A full-screen erase (ED 2)
++//  keeps virtual placements, as Ghostty and kitty do.
++//
++#if os(macOS)
++import Foundation
++import Testing
++
++@testable import SwiftTerm
++
++final class KittyPlaceholderResizeTests {
++    func placeholderRow(_ row: Int, cols: Int) -> String {
++        let base = "\u{10EEEE}"
++        let mark = String(UnicodeScalar(KittyPlaceholder.diacritics[row])!)
++        let first = base + mark + String(UnicodeScalar(KittyPlaceholder.diacritics[0])!)
++        return "\u{1b}[38;2;0;0;7m" + first + String(repeating: base + mark, count: cols - 1) + "\u{1b}[39m"
++    }
++
++    func lineIndex(_ t: Terminal, containing text: String) -> Int? {
++        (0..<t.buffer.lines.count).first { index in
++            let line = t.buffer.lines[index]
++            let chars = (0..<line.count).map { t.getCharacter(for: line[$0]) }
++            return String(chars).contains(text)
++        }
++    }
++
++    @Test func narrowingCutsPlaceholderRowsInsteadOfWrapping() {
++        let (t, _) = TerminalTestHarness.makeTerminal(cols: 20, rows: 10, scrollback: 100)
++        t.feed(text: "top\r\n")
++        for row in 0..<3 { t.feed(text: placeholderRow(row, cols: 16) + "\r\n") }
++        t.feed(text: "below\r\n")
++        let before = lineIndex(t, containing: "below")
++        t.resize(cols: 10, rows: 10)
++        #expect(lineIndex(t, containing: "below") == before)
++        for line in 1...3 {
++            #expect(!t.buffer.lines[line].isWrapped)
++            #expect(t.buffer.lines[line].packedView(at: 0).code == 0x10EEEE)
++            #expect(t.buffer.lines[line].packedView(at: 9).code == 0x10EEEE)
++        }
++        // Text still reflows as before.
++        t.feed(text: String(repeating: "x", count: 15) + "\r\n")
++        #expect(lineIndex(t, containing: "below") == before)
++    }
++
++    @Test func wideningNeverJoinsPlaceholderRows() {
++        let (t, _) = TerminalTestHarness.makeTerminal(cols: 10, rows: 10, scrollback: 100)
++        // Ten cells with autowrap: the second row continues the first as a wrapped line.
++        t.feed(text: placeholderRow(0, cols: 10) + placeholderRow(1, cols: 10) + "\r\nbelow\r\n")
++        #expect(t.buffer.lines[1].isWrapped)
++        let before = lineIndex(t, containing: "below")
++        t.resize(cols: 30, rows: 10)
++        #expect(lineIndex(t, containing: "below") == before)
++        #expect(t.buffer.lines[1].packedView(at: 0).code == 0x10EEEE)
++    }
++
++    @Test func eraseDisplayKeepsVirtualPlacements() {
++        let (t, _) = TerminalTestHarness.makeTerminal(cols: 20, rows: 10, scrollback: 100)
++        let pixel = Data([255, 0, 0, 255]).base64EncodedString()
++        t.feed(text: "\u{1b}_Ga=T,U=1,q=2,f=32,s=1,v=1,i=5,c=4,r=2;\(pixel)\u{1b}\\")   // virtual
++        t.feed(text: "\u{1b}_Ga=T,q=2,f=32,s=1,v=1,i=6;\(pixel)\u{1b}\\")              // on screen
++        t.feed(text: "\u{1b}[2J")
++        #expect(t.kittyGraphicsState.imagesById[5] != nil)
++        #expect(t.kittyGraphicsState.placementsByKey.values.contains { $0.imageId == 5 && $0.isVirtual })
++        #expect(t.kittyGraphicsState.imagesById[6] == nil)
++    }
++
++    @Test func directPlacementFollowsItsLine() {
++        let (t, _) = TerminalTestHarness.makeTerminal(cols: 20, rows: 10, scrollback: 100)
++        t.feed(text: String(repeating: "w", count: 18) + "\r\nanchor\r\n")
++        guard let anchor = lineIndex(t, containing: "anchor") else { Issue.record("no anchor"); return }
++        t.registerKittyPlacement(imageId: 1, placementId: 1, parentImageId: nil, parentPlacementId: nil,
++                                 parentOffsetH: 0, parentOffsetV: 0, pixelOffsetX: 0, pixelOffsetY: 0,
++                                 col: 0, row: anchor, cols: 2, rows: 1, zIndex: 0, isVirtual: false)
++        t.resize(cols: 6, rows: 10)   // the 18-column line becomes three lines
++        let moved = lineIndex(t, containing: "anchor")
++        #expect(moved == anchor + 2)
++        #expect(t.kittyGraphicsState.placementsByKey[KittyPlacementKey(imageId: 1, placementId: 1)]?.row == moved)
++    }
++}
++#endif

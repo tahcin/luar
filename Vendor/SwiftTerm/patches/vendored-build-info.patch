@@ -1,0 +1,53 @@
+diff -ruN a/Plugins/SwiftTermBuildInfoPlugin/plugin.swift b/Plugins/SwiftTermBuildInfoPlugin/plugin.swift
+--- a/Plugins/SwiftTermBuildInfoPlugin/plugin.swift
++++ b/Plugins/SwiftTermBuildInfoPlugin/plugin.swift
+@@ -60,6 +60,11 @@
+             repositoryURL.appendingPathComponent("swifterm-terminfo"),
+             to: &filesByPath
+         )
++        // A vendored copy's upstream commit (see BuildInfoGenerator).
++        addFileIfPresent(
++            repositoryURL.appendingPathComponent("VENDORED_COMMIT"),
++            to: &filesByPath
++        )
+         addGitStateFiles(at: repositoryURL, to: &filesByPath)
+ 
+         return filesByPath.values.sorted { $0.path < $1.path }
+diff -ruN a/Sources/SwiftTermBuildInfoGenerator/BuildInfoGenerator.swift b/Sources/SwiftTermBuildInfoGenerator/BuildInfoGenerator.swift
+--- a/Sources/SwiftTermBuildInfoGenerator/BuildInfoGenerator.swift
++++ b/Sources/SwiftTermBuildInfoGenerator/BuildInfoGenerator.swift
+@@ -15,16 +15,23 @@
+         let repository = GitRepository(repositoryPath: repositoryPath)
+         let git = GitCommand(repositoryPath: repositoryPath)
+ 
++        // A vendored copy (Mochi's Vendor/SwiftTerm) has no .git of its own: git would answer for
++        // the enclosing repository. VENDORED_COMMIT names the upstream commit it was imported from,
++        // so the build info (and the XTVERSION reply built from it) stays what the pinned checkout gave.
++        let vendoredCommit = (try? String(
++            contentsOfFile: (repositoryPath as NSString).appendingPathComponent("VENDORED_COMMIT"),
++            encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
++        let vendored = vendoredCommit?.isEmpty == false
+         let branch = environment.nonemptyValue(for: "SWIFTTERM_BUILD_BRANCH")
+-            ?? repository.branch
+-            ?? git.nonemptyOutput(for: ["branch", "--show-current"])
++            ?? (vendored ? nil : repository.branch
++                ?? git.nonemptyOutput(for: ["branch", "--show-current"]))
+         let tag = environment.nonemptyValue(for: "SWIFTTERM_BUILD_TAG")
+-            ?? git.nonemptyOutput(for: ["describe", "--exact-match", "--tags"])
++            ?? (vendored ? nil : git.nonemptyOutput(for: ["describe", "--exact-match", "--tags"]))
+         let commit = environment.nonemptyValue(for: "SWIFTTERM_BUILD_COMMIT")
+-            ?? repository.commit
+-            ?? git.nonemptyOutput(for: ["rev-parse", "HEAD"])
++            ?? (vendored ? vendoredCommit : repository.commit
++                ?? git.nonemptyOutput(for: ["rev-parse", "HEAD"]))
+         let hasUncommittedChanges = environment.booleanValue(for: "SWIFTTERM_BUILD_DIRTY")
+-            ?? git.output(for: ["status", "--porcelain"]).map { !$0.isEmpty }
++            ?? (vendored ? false : git.output(for: ["status", "--porcelain"]).map { !$0.isEmpty })
+ 
+         let source = sourceFile(
+             branch: branch,
+diff -ruN a/VENDORED_COMMIT b/VENDORED_COMMIT
+--- a/VENDORED_COMMIT
++++ b/VENDORED_COMMIT
+@@ -0,0 +1 @@
++c563232839f95a421ada0f882844adbe31287e3c

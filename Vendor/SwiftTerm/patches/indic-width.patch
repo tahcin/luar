@@ -1,0 +1,209 @@
+diff -ruN a/Sources/SwiftTerm/Terminal.swift b/Sources/SwiftTerm/Terminal.swift
+--- a/Sources/SwiftTerm/Terminal.swift
++++ b/Sources/SwiftTerm/Terminal.swift
+@@ -2379,7 +2379,20 @@
+                     }
+                 }
+ 
+-                if let target, let newScalars = combinedScalars {
++                // Indic clusters take the sum of their scalars' cells, the way Claude Code's
++                // segmenter (Bun.stringWidth rules) and wcswidth-style apps measure them:
++                // a conjunct consonant after a virama and a cell-taking spacing mark each add
++                // one. A cell holds at most two columns, so what would make the cluster
++                // wider than two starts a cell of its own instead of joining.
++                var spillIndic = false
++                if let target, combinedScalars != nil,
++                   (indicBreak == .consonant && chWidth > 0) ||
++                    UnicodeUtil.spacingMarkTakesCell(firstScalarValue),
++                   buffer.lines[target.y].packedView(at: target.x).width == 2 {
++                    spillIndic = true
++                    chWidth = 1
++                }
++                if !spillIndic, let target, let newScalars = combinedScalars {
+                     // Fetch the glyph before the cursor, and attempt to combine it.
+                     let existingLine = buffer.lines[target.y]
+                     let lastx = target.x
+@@ -2430,9 +2443,7 @@
+                             existingLine.setPackedCell(updated, at: lastx)
+                         }
+                     } else if (chWidth > 0 ||
+-                               (UnicodeUtil.isSpacingMarkWidth(firstScalarValue) &&
+-                                indicBreak != .linker &&
+-                                !UnicodeUtil.isVirama(firstScalarValue))) &&
++                               UnicodeUtil.spacingMarkTakesCell(firstScalarValue)) &&
+                               oldSize != 2 {
+                         if !widenCombinedCell(
+                             lineIndex: target.y, x: lastx, cell: cell,
+diff -ruN a/Sources/SwiftTerm/Utilities.swift b/Sources/SwiftTerm/Utilities.swift
+--- a/Sources/SwiftTerm/Utilities.swift
++++ b/Sources/SwiftTerm/Utilities.swift
+@@ -407,6 +407,28 @@
+         return bisearch(rune: value, table: table, max: table.count - 1) != 0
+     }
+ 
++    /// The Indic dependent vowel signs (and a few anusvaras) that are General_Category=Mc but
++    /// take no cell of their own: Claude Code's segmenter, Bun.stringWidth and macOS wcwidth()
++    /// keep "कि", "का", "की" one cell wide. Measured from Claude Code 2.1.308
++    /// (Bun.ant.CellSegmenter); every other Mc adds one cell to its cluster.
++    static let spacingMarkNoCell: [UnicodeUtil.LH] = [
++        LH(lo: 0x093B, hi: 0x093B), LH(lo: 0x093E, hi: 0x0940), LH(lo: 0x0949, hi: 0x094C), LH(lo: 0x0982, hi: 0x0982),
++        LH(lo: 0x09BE, hi: 0x09C0), LH(lo: 0x09C7, hi: 0x09C8), LH(lo: 0x09CB, hi: 0x09CC), LH(lo: 0x09D7, hi: 0x09D7),
++        LH(lo: 0x0A3E, hi: 0x0A40), LH(lo: 0x0ABE, hi: 0x0AC0), LH(lo: 0x0AC9, hi: 0x0AC9), LH(lo: 0x0ACB, hi: 0x0ACC),
++        LH(lo: 0x0B02, hi: 0x0B02), LH(lo: 0x0B3E, hi: 0x0B3E), LH(lo: 0x0B40, hi: 0x0B40), LH(lo: 0x0B47, hi: 0x0B48),
++        LH(lo: 0x0B4B, hi: 0x0B4C), LH(lo: 0x0B57, hi: 0x0B57), LH(lo: 0x0BBE, hi: 0x0BBF), LH(lo: 0x0BC1, hi: 0x0BC2),
++        LH(lo: 0x0BC6, hi: 0x0BC8), LH(lo: 0x0BCA, hi: 0x0BCC), LH(lo: 0x0BD7, hi: 0x0BD7), LH(lo: 0x0C01, hi: 0x0C02),
++        LH(lo: 0x0C41, hi: 0x0C44), LH(lo: 0x0C82, hi: 0x0C82), LH(lo: 0x0CBE, hi: 0x0CBE), LH(lo: 0x0CC0, hi: 0x0CC4),
++        LH(lo: 0x0CC7, hi: 0x0CC8), LH(lo: 0x0CCA, hi: 0x0CCB), LH(lo: 0x0CD5, hi: 0x0CD6), LH(lo: 0x0D02, hi: 0x0D02),
++        LH(lo: 0x0D3E, hi: 0x0D40), LH(lo: 0x0D46, hi: 0x0D48), LH(lo: 0x0D4A, hi: 0x0D4C),
++    ]
++
++    /// True for a spacing mark (Mc) that adds a cell to the cluster it joins.
++    static func spacingMarkTakesCell (_ value: UInt32) -> Bool {
++        guard isSpacingMarkWidth(value) else { return false }
++        return bisearch(rune: value, table: spacingMarkNoCell, max: spacingMarkNoCell.count - 1) == 0
++    }
++
+     /// True for canonical combining class 9.
+     static func isVirama (_ value: UInt32) -> Bool {
+         let table = UnicodeWidthData.virama
+diff -ruN a/Tests/SwiftTermTests/UnicodeTests.swift b/Tests/SwiftTermTests/UnicodeTests.swift
+--- a/Tests/SwiftTermTests/UnicodeTests.swift
++++ b/Tests/SwiftTermTests/UnicodeTests.swift
+@@ -289,7 +289,9 @@
+         #expect(t.buffer.x == 3)
+     }
+ 
+-    @Test func testBengaliSpacingMarkWidensGrapheme() {
++    // Mochi (patches/indic-width.patch): the common Indic dependent vowel signs are Mc but take no
++    // cell, as Claude Code's segmenter, Bun.stringWidth and macOS wcwidth() measure them.
++    @Test func testBengaliVowelSignKeepsGraphemeOneCell() {
+         let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }
+         let t = h.terminal!
+         let grapheme = "\u{0995}\u{09BE}"
+@@ -298,19 +300,20 @@
+         t.feed(text: "x")
+ 
+         #expect(t.getCharacter(col: 0, row: 0) == Character(grapheme))
+-        #expect(t.getCharData(col: 0, row: 0)?.width == 2)
+-        #expect(t.getCharacter(col: 1, row: 0) == "\u{0}")
+-        #expect(t.getCharacter(col: 2, row: 0) == "x")
+-        #expect(t.buffer.x == 3)
++        #expect(t.getCharData(col: 0, row: 0)?.width == 1)
++        #expect(t.getCharacter(col: 1, row: 0) == "x")
++        #expect(t.buffer.x == 2)
+     }
+ 
+     @Test func testSpacingMarkWideningAtRightMarginWrapsWholeGrapheme() {
+         let harness = TerminalTestHarness.makeTerminal(cols: 4, rows: 3)
+         let t = harness.terminal
+-        let grapheme = "\u{0995}\u{09BE}"
++        // Mochi: the visarga is a spacing mark that still takes a cell (the Bengali vowel sign
++        // upstream used here no longer widens).
++        let grapheme = "\u{0915}\u{0903}"
+ 
+-        t.feed(text: "xxx\u{0995}")
+-        t.feed(text: "\u{09BE}x")
++        t.feed(text: "xxx\u{0915}")
++        t.feed(text: "\u{0903}x")
+ 
+         #expect(t.getCharacter(col: 3, row: 0) == "\0")
+         #expect(t.getCharData(col: 3, row: 0)?.width == 1)
+@@ -323,7 +326,9 @@
+         #expect(t.buffer.x == 3)
+     }
+ 
+-    @Test func testBengaliViramaConjunctStaysTwoCellsWide() {
++    // Mochi: an Indic cluster takes the sum of its consonants' cells (Claude Code measures
++    // ক্ষ্য as 3). A cell holds two columns, so the third consonant starts a cell of its own.
++    @Test func testBengaliThreeConsonantConjunctTakesThreeCells() {
+         let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }
+         let t = h.terminal!
+         let grapheme = "\u{0995}\u{09CD}\u{09B7}\u{09CD}\u{09AF}"
+@@ -333,13 +338,19 @@
+         }
+         t.feed(text: "x")
+ 
+-        #expect(t.getCharacter(col: 0, row: 0) == Character(grapheme))
++        #expect(t.getCharData(col: 0, row: 0)?.getText() == "\u{0995}\u{09CD}\u{09B7}\u{09CD}")
+         #expect(t.getCharData(col: 0, row: 0)?.width == 2)
+         #expect(t.getCharacter(col: 1, row: 0) == "\u{0}")
+-        #expect(t.getCharacter(col: 2, row: 0) == "x")
+-        #expect(t.buffer.x == 3)
++        #expect(t.getCharacter(col: 2, row: 0) == "\u{09AF}")
++        #expect(t.getCharData(col: 2, row: 0)?.width == 1)
++        #expect(t.getCharacter(col: 3, row: 0) == "x")
++        #expect(t.buffer.x == 4)
+     }
+ 
++    // Mochi: the Javanese pangkon (U+A9C0) is a spacing mark that takes a cell, and the
++    // conjunct's consonant adds one more (Claude Code measures ꦏ꧀ as 2 and ꦏ꧀ꦔꦸ as 3). The
++    // consonant that would make the cluster wider than two cells starts its own cell; the
++    // line's text is unchanged.
+     @Test func testIndicConjunctBreakLinkerAndConsonantStayInOneGrapheme() {
+         let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }
+         let t = h.terminal!
+@@ -348,8 +359,8 @@
+ 
+         t.feed(text: javaneseLinker)
+         #expect(t.getCharData(col: 0, row: 0)?.getText() == javaneseLinker)
+-        #expect(t.getCharData(col: 0, row: 0)?.width == 1)
+-        #expect(t.buffer.x == 1)
++        #expect(t.getCharData(col: 0, row: 0)?.width == 2)
++        #expect(t.buffer.x == 2)
+ 
+         t.feed(text: "\r\n")
+         for scalar in javaneseConjunct.unicodeScalars {
+@@ -357,17 +368,19 @@
+         }
+         t.feed(text: "x")
+ 
+-        #expect(t.getCharData(col: 0, row: 1)?.getText() == javaneseConjunct)
++        #expect(t.getCharData(col: 0, row: 1)?.getText() == javaneseLinker)
+         #expect(t.getCharData(col: 0, row: 1)?.width == 2)
+         #expect(t.getCharacter(col: 1, row: 1) == "\u{0}")
+-        #expect(t.getCharacter(col: 2, row: 1) == "x")
+-        #expect(t.buffer.x == 3)
++        #expect(t.getCharData(col: 2, row: 1)?.getText() == "\u{A994}\u{A9B8}")
++        #expect(t.getCharacter(col: 3, row: 1) == "x")
++        #expect(t.buffer.x == 4)
+         #expect(t.buffer.translateBufferLineToString(
+             lineIndex: 1, trimRight: true,
+             skipNullCellsFollowingWide: true) == "\(javaneseConjunct)x")
+     }
+ 
+-    @Test func testRepeatedIndicConjunctBreakSequenceStaysTwoCellsWide() {
++    // Mochi: three Khmer consonants take three cells (Claude Code measures this as 3).
++    @Test func testRepeatedIndicConjunctBreakSequenceTakesThreeCells() {
+         let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }
+         let t = h.terminal!
+         let khmer = "\u{179F}\u{17D2}\u{178A}\u{17D2}\u{179A}\u{17B8}"
+@@ -376,12 +389,15 @@
+             t.feed(text: String(scalar))
+         }
+ 
+-        #expect(t.getCharData(col: 0, row: 0)?.getText() == khmer)
++        #expect(t.getCharData(col: 0, row: 0)?.getText() == "\u{179F}\u{17D2}\u{178A}\u{17D2}")
+         #expect(t.getCharData(col: 0, row: 0)?.width == 2)
+-        #expect(t.buffer.x == 2)
++        #expect(t.getCharData(col: 2, row: 0)?.getText() == "\u{179A}\u{17B8}")
++        #expect(t.buffer.x == 3)
+     }
+ 
+-    @Test func testSpacingMarkViramaDoesNotWidenBase() {
++    // Mochi: a spacing-mark virama takes a cell like any other cell-taking spacing mark
++    // (Claude Code measures this as 2).
++    @Test func testSpacingMarkViramaWidensBase() {
+         let h = HeadlessTerminal(queue: SwiftTermTests.queue) { _ in }
+         let t = h.terminal!
+         let grantha = "\u{11315}\u{1134D}"
+@@ -389,8 +405,8 @@
+         t.feed(text: grantha)
+ 
+         #expect(t.getCharData(col: 0, row: 0)?.getText() == grantha)
+-        #expect(t.getCharData(col: 0, row: 0)?.width == 1)
+-        #expect(t.buffer.x == 1)
++        #expect(t.getCharData(col: 0, row: 0)?.width == 2)
++        #expect(t.buffer.x == 2)
+     }
+ 
+     @Test func testGraphemePrependAndStandaloneEmojiModifierWidths() {

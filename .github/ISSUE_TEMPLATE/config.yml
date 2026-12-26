@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/tahcin/luar/security/advisories/new
+    about: Only I can read it.

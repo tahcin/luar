@@ -1,0 +1,104 @@
+diff -ruN a/Sources/SwiftTerm/Apple/TerminalBidi.swift b/Sources/SwiftTerm/Apple/TerminalBidi.swift
+--- a/Sources/SwiftTerm/Apple/TerminalBidi.swift
++++ b/Sources/SwiftTerm/Apple/TerminalBidi.swift
+@@ -177,6 +177,13 @@
+                 }
+             } else if !ch.isSimpleRune {
+                 let character = ch.getCharacter()
++                // Mochi patch (kitty-placeholder-bidi): a Kitty image cell carries its row and
++                // column as combining marks. From row 53 on those are Hebrew, Arabic and Syriac
++                // points, which must not make the row right-to-left (the picture drew mirrored).
++                if character.unicodeScalars.first?.value == KittyPlaceholder.baseScalar {
++                    col += width
++                    continue
++                }
+                 for scalar in character.unicodeScalars where isRTLTrigger(scalar.value) {
+                     return true
+                 }
+@@ -229,6 +236,11 @@
+     static func probeScalar(for text: Character) -> unichar {
+         guard let first = text.unicodeScalars.first else { return 0x20 }
+         let v = first.value
++        if v == KittyPlaceholder.baseScalar {
++            // Mochi patch (kitty-placeholder-bidi): image cells are strong left-to-right, so a
++            // picture keeps its column order even in a right-to-left paragraph.
++            return 0x0041
++        }
+         if first.properties.canonicalCombiningClass != .notReordered
+             || first.properties.generalCategory == .nonspacingMark
+             || first.properties.generalCategory == .enclosingMark {
+@@ -621,6 +633,8 @@
+ 
+     private static func detectedBaseDirection(cells: [Cell], fallback: BidiDirection) -> BidiDirection {
+         for cell in cells {
++            // Mochi patch (kitty-placeholder-bidi): an image cell's diacritics are coordinates.
++            if cell.text.unicodeScalars.first?.value == KittyPlaceholder.baseScalar { continue }
+             for scalar in cell.text.unicodeScalars {
+                 let value = scalar.value
+                 if value == 0x200F {
+diff -ruN a/Tests/SwiftTermTests/KittyPlaceholderBidiTests.swift b/Tests/SwiftTermTests/KittyPlaceholderBidiTests.swift
+--- a/Tests/SwiftTermTests/KittyPlaceholderBidiTests.swift
++++ b/Tests/SwiftTermTests/KittyPlaceholderBidiTests.swift
+@@ -0,0 +1,62 @@
++//
++//  KittyPlaceholderBidiTests.swift
++//
++//  Mochi patch (kitty-placeholder-bidi): a Kitty Unicode placeholder cell
++//  (U+10EEEE) carries its image row and column as combining marks. From row 53
++//  on those marks are Hebrew, Arabic and Syriac points; they must not make the
++//  row right-to-left, which drew the lower part of tall pictures mirrored.
++//
++#if os(macOS)
++import Foundation
++import AppKit
++import Testing
++
++@testable import SwiftTerm
++
++final class KittyPlaceholderBidiTests: TerminalDelegate {
++    func send(source: Terminal, data: ArraySlice<UInt8>) {}
++
++    let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
++
++    /// One row of `cols` placeholder cells for image row `row`, the way Claude Code writes it.
++    func placeholderRow(_ row: Int, cols: Int) -> String {
++        let base = "\u{10EEEE}"
++        let mark = String(UnicodeScalar(KittyPlaceholder.diacritics[row])!)
++        let first = base + mark + String(UnicodeScalar(KittyPlaceholder.diacritics[0])!)
++        return "\u{1b}[38;2;0;0;7m" + first + String(repeating: base + mark, count: cols - 1) + "\u{1b}[39m"
++    }
++
++    func layoutRow0(cols: Int, _ text: String) -> (Terminal, BidiRowLayout?) {
++        let terminal = Terminal(delegate: self, options: TerminalOptions(cols: cols, rows: 4))
++        terminal.feed(text: text)
++        let layout = TerminalBidi.layout(row: 0, buffer: terminal.buffer, cols: cols,
++                                         terminal: terminal, font: font,
++                                         hostPolicy: .respectTerminal)
++        return (terminal, layout)
++    }
++
++    @Test func placeholderRowsNeverNeedBidi() {
++        // Rows 35-52 use Hebrew accents, 53 a Hebrew point, 54+ Arabic and Syriac marks.
++        for row in [0, 35, 52, 53, 54, 63, 85, 100, 120] {
++            let (terminal, layout) = layoutRow0(cols: 12, placeholderRow(row, cols: 10))
++            #expect(!TerminalBidi.mayNeedBidi(line: terminal.buffer.lines[0], cols: 12))
++            #expect(layout == nil)
++        }
++    }
++
++    @Test func placeholderProbeIsStrongLeftToRight() {
++        let cell: Character = "\u{10EEEE}\u{0610}"
++        #expect(TerminalBidi.probeScalar(for: cell) == 0x0041)
++    }
++
++    @Test func placeholdersKeepColumnOrderInRightToLeftRow() throws {
++        // Real Hebrew text first, then picture cells: the row is RTL, but the
++        // picture's own cells stay in left-to-right order.
++        let (_, layout) = layoutRow0(cols: 12, "שלום " + placeholderRow(60, cols: 4))
++        let l = try #require(layout)
++        let picture = (5..<9).map { l.logicalToVisualCol[$0] }
++        #expect(picture == picture.sorted())
++        #expect(zip(picture, picture.dropFirst()).allSatisfy { $1 == $0 + 1 })
++    }
++}
++#endif

@@ -1,0 +1,1145 @@
+diff -ruN a/Sources/SwiftTerm/Apple/AppleTerminalView.swift b/Sources/SwiftTerm/Apple/AppleTerminalView.swift
+--- a/Sources/SwiftTerm/Apple/AppleTerminalView.swift
++++ b/Sources/SwiftTerm/Apple/AppleTerminalView.swift
+@@ -4144,6 +4144,16 @@
+         frameSignal.markDirty()
+     }
+ 
++    /// Mochi patch (kitty-image-memory): lets go of this view's copies of Kitty
++    /// image pixels: the last frame's image snapshot and the cropped bitmaps.
++    /// Call it while the view is hidden, after
++    /// ``Terminal/kittyGraphicsReleaseImageMemory(keepVisible:)``, so released
++    /// pixels are really freed. The next frame rebuilds what it needs.
++    public func releaseKittyImageReferences() {
++        renderOwner.releaseKittyImageReferences()
++        kittyPlacementImageCache.withLock { $0.removeAll() }
++    }
++
+     /// Asks for a frame ahead of the display cadence. Safe from any thread.
+     ///
+     /// With a render loop running this signals the loop directly instead of
+diff -ruN a/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift b/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift
+--- a/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift
++++ b/Sources/SwiftTerm/Apple/TerminalRenderOwner.swift
+@@ -914,6 +914,18 @@
+             context: context)
+     }
+ 
++    /// Mochi patch (kitty-image-memory): drops the last frame's Kitty images from the
++    /// retained snapshot, which otherwise keeps their pixel arrays alive after the
++    /// terminal released them. The next frame takes a fresh Kitty snapshot.
++    func releaseKittyImageReferences() {
++        withRenderState { _ in
++            guard let session = currentSession() else { return }
++            session.terminal.terminalLock.withLock {
++                session.snapshot.kitty = SnapshotKitty()
++            }
++        }
++    }
++
+     func renderMetal (frame: MetalDrawableFrame? = nil) {
+         withRenderState { $0.renderer?.render(frame: frame) }
+     }
+diff -ruN a/Sources/SwiftTerm/KittyGraphics.swift b/Sources/SwiftTerm/KittyGraphics.swift
+--- a/Sources/SwiftTerm/KittyGraphics.swift
++++ b/Sources/SwiftTerm/KittyGraphics.swift
+@@ -147,8 +147,52 @@
+     var contentGeneration: UInt64
+     var transient: Bool
+     var animation: KittyGraphicsAnimation?
++    // Mochi patch (kitty-image-memory). While `resident` is false the payload
++    // keeps its width and height but no bytes.
++    var source: KittyImageSource = .none
++    /// The image's own pixel size, which placements and crops refer to. The
++    /// payload can be smaller when it was decoded to fit its placement.
++    var logicalWidth: Int = 0
++    var logicalHeight: Int = 0
++    /// The size to decode to again, when the payload was downscaled.
++    var decodeTarget: KittyDecodeTarget?
++    var resident = true
++    var decoding = false
++    var decodeSerial: UInt64 = 0
++    /// The source is gone or changed: a placeholder is drawn instead.
++    var unavailable = false
++    var placeholder: [UInt8]?
++    var lastVisibleNanoseconds: UInt64 = 0
++
++    var canRelease: Bool { resident && animation == nil && source.isReloadable }
+ }
+ 
++/// Mochi patch (kitty-image-memory): where an image's pixels can be decoded
++/// from again.
++enum KittyImageSource: Sendable {
++    case none
++    /// The PNG or JPEG bytes of a direct transmission.
++    case encoded(Data)
++    /// A `t=f` file, used again only while it is the same file, unchanged.
++    case file(path: String, device: UInt64, inode: UInt64, size: Int64, modified: Int64, offset: Int, length: Int)
++
++    var isReloadable: Bool {
++        if case .none = self { return false }
++        return true
++    }
++
++    var encodedByteCount: Int {
++        if case .encoded(let data) = self { return data.count }
++        return 0
++    }
++}
++
++/// Mochi patch (kitty-image-memory): the pixel box an image is decoded to fit.
++struct KittyDecodeTarget: Sendable, Equatable {
++    var width: Int
++    var height: Int
++}
++
+ struct KittyGraphicsAnimationFrame {
+     var rgba: [UInt8]
+     var gapMilliseconds: UInt32
+@@ -176,6 +220,8 @@
+ 
+ final class KittyGraphicsScreenState {
+     var imagesById: [UInt32: KittyGraphicsImage] = [:]
++    /// Mochi patch (kitty-image-memory): images the last snapshot found on screen.
++    var visibleImageIds = Set<UInt32>()
+     var imageNumbers: [UInt32: UInt32] = [:]
+     var nextImplicitImageId: UInt32 = 0x8000_0000
+     var nextPlacementId: UInt32 = 1
+@@ -200,6 +246,15 @@
+     /// screen and leave these behind, to be prepended to an unrelated
+     /// transmission when the application comes back.
+     var pending: KittyGraphicsPending?
++    // Mochi patch (kitty-image-memory): set around one `t`/`T` transmission.
++    var decodeTarget: KittyDecodeTarget?
++    var loadedSource: KittyImageSource = .none
++    var loadedLogicalSize: (width: Int, height: Int)?
++    var nextDecodeSerial: UInt64 = 1
++    var releaseCheckPending = false
++    /// Called, outside the terminal lock, when an image decoded in the
++    /// background is ready to draw.
++    var decodeFinished: (@Sendable () -> Void)?
+ 
+     var active: KittyGraphicsScreenState {
+         activeIsAlternate ? alternate : primary
+@@ -522,12 +577,18 @@
+     }
+ 
+     private func handleKittyAnimationFrame(control: KittyGraphicsControl, base64Payload: [UInt8]) {
+-        guard let resolved = resolveExistingKittyImage(control: control) else {
++        guard var resolved = resolveExistingKittyImage(control: control) else {
+             sendKittyError(control: control, message: control.imageId == nil && control.imageNumber == nil
+                 ? "EINVAL: image ID or number required"
+                 : "ENOENT: image not found")
+             return
+         }
++        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
++        guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
++            sendKittyError(control: control, message: "ENOENT: image data unavailable")
++            return
++        }
++        resolved.image = editable
+         let loaded = loadKittyPayload(control: control, base64Payload: base64Payload)
+         guard let payload = loaded.payload else {
+             sendKittyError(control: control, message: loaded.errorMessage ?? "EINVAL: invalid data")
+@@ -641,12 +702,18 @@
+     }
+ 
+     private func handleKittyAnimationControl(control: KittyGraphicsControl) {
+-        guard let resolved = resolveExistingKittyImage(control: control) else {
++        guard var resolved = resolveExistingKittyImage(control: control) else {
+             sendKittyError(control: control, message: control.imageId == nil && control.imageNumber == nil
+                 ? "EINVAL: image ID or number required"
+                 : "ENOENT: image not found")
+             return
+         }
++        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
++        guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
++            sendKittyError(control: control, message: "ENOENT: image data unavailable")
++            return
++        }
++        resolved.image = editable
+         var image = resolved.image
+         guard case .rgba(let rootBytes, _, _) = image.payload else { return }
+         var animation = image.animation ?? KittyGraphicsAnimation(frames: [
+@@ -692,12 +759,18 @@
+     }
+ 
+     private func handleKittyAnimationComposition(control: KittyGraphicsControl) {
+-        guard let resolved = resolveExistingKittyImage(control: control) else {
++        guard var resolved = resolveExistingKittyImage(control: control) else {
+             sendKittyError(control: control, message: control.imageId == nil && control.imageNumber == nil
+                 ? "EINVAL: image ID or number required"
+                 : "ENOENT: image not found")
+             return
+         }
++        // Mochi patch (kitty-image-memory): full-size pixels before an edit.
++        guard let editable = prepareKittyImageForEditing(imageId: resolved.imageId) else {
++            sendKittyError(control: control, message: "ENOENT: image data unavailable")
++            return
++        }
++        resolved.image = editable
+         guard case .rgba(let rootBytes, let imageWidth, let imageHeight) = resolved.image.payload else {
+             sendKittyError(control: control, message: "EINVAL: image data incomplete")
+             return
+@@ -791,7 +864,11 @@
+         if let imageId = control.imageId {
+             removeKittyImage(imageId: imageId)
+         }
++        kittyGraphicsState.loadedSource = .none
++        kittyGraphicsState.loadedLogicalSize = nil
++        kittyGraphicsState.decodeTarget = kittyDecodeTarget(control: control)
+         let payloadResult = loadKittyPayload(control: control, base64Payload: base64Payload)
++        kittyGraphicsState.decodeTarget = nil
+         if let errorMessage = payloadResult.errorMessage {
+             sendKittyError(control: control, message: errorMessage)
+             return
+@@ -811,11 +888,17 @@
+         }
+ 
+         if let id = resolved.imageId {
++            let source = kittyGraphicsState.loadedSource
++            let logical = kittyGraphicsState.loadedLogicalSize
++            kittyGraphicsState.loadedSource = .none
++            kittyGraphicsState.loadedLogicalSize = nil
+             guard storeKittyImage(
+                 payload: payload,
+                 imageId: id,
+                 imageNumber: resolved.imageNumber,
+-                transient: (control.usage & 1) != 0) else {
++                transient: (control.usage & 1) != 0,
++                source: source,
++                logicalSize: logical) else {
+                 sendKittyError(control: control, message: "ENOMEM: out of memory")
+                 return
+             }
+@@ -1027,6 +1110,12 @@
+         guard let payload = decodeKittyPayloadData(control: control, rawData: rawData) else {
+             return (nil, "EINVAL: invalid data")
+         }
++        // Mochi patch (kitty-image-memory): PNG/JPEG bytes can be decoded again.
++        if options.kittyGraphics.imageMemory != nil,
++           control.format == 100, control.action == "t" || control.action == "T",
++           rawData.count <= (options.kittyGraphics.imageMemory?.encodedSourceLimitBytes ?? 0) {
++            kittyGraphicsState.loadedSource = .encoded(rawData)
++        }
+         return (payload, nil)
+     }
+ 
+@@ -1189,6 +1278,17 @@
+ 
+         switch control.format {
+         case 100:
++            #if canImport(ImageIO) && canImport(CoreGraphics)
++            // Mochi patch (kitty-image-memory): decode no larger than the placement.
++            if let target = kittyGraphicsState.decodeTarget {
++                if rawData.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]), !validateKittyPNGHeader(rawData) {
++                    return nil
++                }
++                guard let decoded = Terminal.decodeKittyImageData(rawData, target: target) else { return nil }
++                kittyGraphicsState.loadedLogicalSize = (decoded.logicalWidth, decoded.logicalHeight)
++                return .rgba(bytes: decoded.bytes, width: decoded.width, height: decoded.height)
++            }
++            #endif
+             guard let decoded = decodePngToRgba(rawData) else { return nil }
+             return .rgba(bytes: decoded.bytes, width: decoded.width, height: decoded.height)
+         case 24:
+@@ -1355,15 +1455,19 @@
+               let path = String(data: pathData, encoding: .utf8), path.hasPrefix("/"),
+               let resolved = resolveKittyRealPath(path),
+               isKittySafePath(resolved),
+-              let data = readKittyRegularImageFile(
++              let file = Terminal.readKittyRegularImageFile(
+                 path: resolved,
+                 offset: control.dataOffset,
+                 size: control.dataSize,
+                 limit: options.kittyGraphics.regularFileImageLimitBytes),
+-              Terminal.isKittyPNGOrJPEG(data),
+-              let payload = decodeKittyPayloadData(control: control, rawData: data) else {
++              Terminal.isKittyPNGOrJPEG(file.data),
++              let payload = decodeKittyPayloadData(control: control, rawData: file.data) else {
+             return refused
+         }
++        // Mochi patch (kitty-image-memory): the file can be read again while unchanged.
++        if options.kittyGraphics.imageMemory != nil, control.action == "t" || control.action == "T" {
++            kittyGraphicsState.loadedSource = file.source
++        }
+         return (payload, nil)
+         #endif
+     }
+@@ -1381,7 +1485,8 @@
+     /// only, so a directory, FIFO, socket or device is refused before it is
+     /// opened), then `open` with `O_NOFOLLOW | O_NONBLOCK`, then `fstat` must
+     /// name the same regular file. `path` is already resolved by `realpath`.
+-    private func readKittyRegularImageFile(path: String, offset: Int, size: Int, limit: Int) -> Data? {
++    static func readKittyRegularImageFile(path: String, offset: Int, size: Int, limit: Int,
++                                          expected: KittyImageSource? = nil) -> (data: Data, source: KittyImageSource)? {
+         guard offset >= 0, size >= 0, limit > 0 else { return nil }
+         var before = stat()
+         guard path.withCString({ lstat($0, &before) }) == 0,
+@@ -1393,6 +1498,19 @@
+         var st = stat()
+         guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG,
+               st.st_dev == before.st_dev, st.st_ino == before.st_ino else { return nil }
++        #if canImport(Darwin)
++        let mtime = st.st_mtimespec
++        #else
++        let mtime = st.st_mtim
++        #endif
++        let modified = Int64(mtime.tv_sec) * 1_000_000_000 + Int64(mtime.tv_nsec)
++        let source = KittyImageSource.file(path: path, device: UInt64(st.st_dev), inode: UInt64(st.st_ino),
++                                           size: Int64(st.st_size), modified: modified, offset: offset, length: size)
++        if let expected, case .file(_, let device, let inode, let expectedSize, let expectedModified, _, _) = expected {
++            // Mochi patch (kitty-image-memory): decode again only from the same, unchanged file.
++            guard device == UInt64(st.st_dev), inode == UInt64(st.st_ino),
++                  expectedSize == Int64(st.st_size), expectedModified == modified else { return nil }
++        }
+         let fileSize = Int64(st.st_size)
+         guard fileSize > 0, fileSize <= Int64(limit), Int64(offset) < fileSize else { return nil }
+         if size > 0, Int64(size) > fileSize - Int64(offset) { return nil }
+@@ -1409,7 +1527,7 @@
+             }
+             return true
+         }
+-        return ok ? data : nil
++        return ok ? (data, source) : nil
+     }
+     #endif
+ 
+@@ -1670,11 +1788,15 @@
+             removeKittyPlacement(imageId: imageId, placementId: placementId)
+         }
+ 
+-        let imageSize: (width: Int, height: Int)
++        var imageSize: (width: Int, height: Int)
+         switch payload {
+         case .rgba(_, let width, let height):
+             imageSize = (width, height)
+         }
++        // Mochi patch (kitty-image-memory): geometry uses the image's own size.
++        if let stored = kittyGraphicsState.imagesById[imageId], stored.logicalWidth > 0, stored.logicalHeight > 0 {
++            imageSize = (stored.logicalWidth, stored.logicalHeight)
++        }
+ 
+         let sourceX = max(0, min(control.cropX, imageSize.width))
+         let sourceY = max(0, min(control.cropY, imageSize.height))
+@@ -2383,7 +2505,9 @@
+         payload: KittyGraphicsPayload,
+         imageId: UInt32,
+         imageNumber: UInt32?,
+-        transient: Bool
++        transient: Bool,
++        source: KittyImageSource = .none,
++        logicalSize: (width: Int, height: Int)? = nil
+     ) -> Bool {
+         let byteSize = kittyPayloadByteSize(payload)
+         guard reserveKittyStorageBytes(byteSize, excludingImageId: imageId) else {
+@@ -2403,6 +2527,29 @@
+                                                                    contentGeneration: contentGeneration,
+                                                                    transient: transient,
+                                                                    animation: nil)
++        // Mochi patch (kitty-image-memory)
++        if options.kittyGraphics.imageMemory != nil, var image = kittyGraphicsState.imagesById[imageId] {
++            let store = kittyGraphicsState.active
++            var kept = source
++            if case .encoded(let data) = source {
++                let used = store.imagesById.values.reduce(0) { $0 + $1.source.encodedByteCount } - image.source.encodedByteCount
++                if used + data.count > options.kittyGraphics.imageMemory!.encodedSourceLimitBytes {
++                    kept = .none
++                }
++            }
++            image.source = kept
++            if case .rgba(_, let width, let height) = payload {
++                let logical = logicalSize ?? (width, height)
++                image.logicalWidth = logical.width
++                image.logicalHeight = logical.height
++                if logical.width != width || logical.height != height {
++                    image.decodeTarget = KittyDecodeTarget(width: width, height: height)
++                }
++            }
++            image.lastVisibleNanoseconds = TerminalEventTime.now().uptimeNanoseconds
++            kittyGraphicsState.imagesById[imageId] = image
++            scheduleKittyReleaseCheck()
++        }
+         kittyGraphicsState.totalImageBytes += byteSize
+         if let number = imageNumber {
+             kittyGraphicsState.imageNumbers[number] = imageId
+@@ -2439,9 +2586,17 @@
+         let limit = clampedKittyImageCacheLimitBytes()
+         guard bytes <= limit else { return false }
+         guard kittyGraphicsState.totalImageBytes <= limit - bytes else {
++            // Mochi patch (kitty-image-memory): release off-screen pixels that can be
++            // decoded again before deleting any image.
++            if options.kittyGraphics.imageMemory != nil {
++                refreshKittyVisibleImages()
++                releaseOffscreenKittyImages(kittyGraphicsState.active, untilBytes: limit - bytes,
++                                            excluding: excludingImageId, keepVisible: true)
++                if kittyGraphicsState.totalImageBytes <= limit - bytes { return true }
++            }
+             let used = collectUsedKittyImageIds()
+             let oldestIds = kittyGraphicsState.imagesById
+-                .filter { $0.key != excludingImageId }
++                .filter { $0.key != excludingImageId && $0.value.byteSize > 0 }
+                 .sorted { lhs, rhs in
+                     if lhs.value.transient != rhs.value.transient {
+                         return lhs.value.transient
+@@ -2719,8 +2874,29 @@
+         }
+         var images: [UInt32: KittyGraphicsRenderImage] = [:]
+         images.reserveCapacity(store.imagesById.count)
++        // Mochi patch (kitty-image-memory): placements and crops refer to each
++        // image's own size; the pixels can be smaller (downscaled, or a placeholder).
++        var logicalSizes: [UInt32: (width: Int, height: Int)] = [:]
++        if options.kittyGraphics.imageMemory != nil {
++            manageKittyImageResidency(store)
++        }
+ 
+         for (imageId, image) in store.imagesById {
++            if image.logicalWidth > 0 && image.logicalHeight > 0 {
++                logicalSizes[imageId] = (image.logicalWidth, image.logicalHeight)
++            }
++            if !image.resident {
++                // Released: nothing to draw until it is decoded again, or a
++                // placeholder when its source is gone.
++                if image.unavailable, let placeholder = image.placeholder {
++                    let size = Terminal.kittyPlaceholderSize(width: image.logicalWidth, height: image.logicalHeight)
++                    images[imageId] = KittyGraphicsRenderImage(
++                        imageId: imageId, imageNumber: image.imageNumber,
++                        width: size.width, height: size.height, rgba: placeholder,
++                        contentGeneration: image.contentGeneration)
++                }
++                continue
++            }
+             let root: (bytes: [UInt8], width: Int, height: Int)
+             switch image.payload {
+             case .rgba(let bytes, let width, let height):
+@@ -2756,13 +2932,23 @@
+                 resolved: &resolved,
+                 visiting: &visiting) else { continue }
+ 
+-            let sourceX = max(0, min(record.sourceX, image.width))
+-            let sourceY = max(0, min(record.sourceY, image.height))
+-            let availableWidth = image.width - sourceX
+-            let availableHeight = image.height - sourceY
+-            let sourceWidth = max(0, min(record.sourceWidth > 0 ? record.sourceWidth : availableWidth, availableWidth))
+-            let sourceHeight = max(0, min(record.sourceHeight > 0 ? record.sourceHeight : availableHeight, availableHeight))
++            let logical = logicalSizes[record.imageId] ?? (image.width, image.height)
++            var sourceX = max(0, min(record.sourceX, logical.width))
++            var sourceY = max(0, min(record.sourceY, logical.height))
++            let availableWidth = logical.width - sourceX
++            let availableHeight = logical.height - sourceY
++            var sourceWidth = max(0, min(record.sourceWidth > 0 ? record.sourceWidth : availableWidth, availableWidth))
++            var sourceHeight = max(0, min(record.sourceHeight > 0 ? record.sourceHeight : availableHeight, availableHeight))
+             guard sourceWidth > 0, sourceHeight > 0 else { continue }
++            if logical.width != image.width || logical.height != image.height {
++                // Mochi patch (kitty-image-memory): map the crop onto the pixels held.
++                let right = (sourceX + sourceWidth) * image.width / max(1, logical.width)
++                let bottom = (sourceY + sourceHeight) * image.height / max(1, logical.height)
++                sourceX = min(image.width - 1, sourceX * image.width / max(1, logical.width))
++                sourceY = min(image.height - 1, sourceY * image.height / max(1, logical.height))
++                sourceWidth = max(1, min(image.width, right) - sourceX)
++                sourceHeight = max(1, min(image.height, bottom) - sourceY)
++            }
+ 
+             let placement = KittyGraphicsRenderPlacement(
+                 token: record.token,
+@@ -2885,6 +3071,465 @@
+             b = (b + a) % modulus
+         }
+         return (b << 16) | a
++    }
++}
++
++
++// MARK: - Mochi patch (kitty-image-memory)
++
++/// A terminal reference for work queued off its threads; the work only
++/// touches the terminal under its lock.
++final class KittyWeakTerminal: @unchecked Sendable {
++    weak var terminal: Terminal?
++    init(_ terminal: Terminal) { self.terminal = terminal }
++}
++
++/// Kitty image memory of one terminal, both screens. See
++/// ``Terminal/kittyGraphicsMemoryStats()``.
++public struct KittyGraphicsMemoryStats: Sendable, Equatable {
++    /// Stored images.
++    public var images: Int
++    /// Images whose decoded pixels are held.
++    public var residentImages: Int
++    /// Decoded pixel bytes held (animation frames included).
++    public var residentBytes: Int
++    /// Images released while off screen, to be decoded again when shown.
++    public var releasedImages: Int
++    /// Released images whose source is gone or changed; a placeholder is drawn.
++    public var unavailableImages: Int
++    /// PNG or JPEG bytes kept so direct transmissions can be decoded again.
++    public var encodedSourceBytes: Int
++}
++
++extension Terminal {
++    /// Called, outside the terminal lock and on any thread, when an image
++    /// decoded in the background is ready, or when released pixels should
++    /// leave the last frame. A view sets it to request a frame.
++    /// Set it while you hold ``terminalLock``.
++    public var kittyImageDecodeFinished: (@Sendable () -> Void)? {
++        get { kittyGraphicsState.decodeFinished }
++        set { kittyGraphicsState.decodeFinished = newValue }
++    }
++
++    /// Image memory on both screens. Call while you hold ``terminalLock``.
++    public func kittyGraphicsMemoryStats() -> KittyGraphicsMemoryStats {
++        var stats = KittyGraphicsMemoryStats(images: 0, residentImages: 0, residentBytes: 0,
++                                             releasedImages: 0, unavailableImages: 0, encodedSourceBytes: 0)
++        for store in [kittyGraphicsState.primary, kittyGraphicsState.alternate] {
++            for image in store.imagesById.values {
++                stats.images += 1
++                if image.resident {
++                    stats.residentImages += 1
++                } else {
++                    stats.releasedImages += 1
++                    if image.unavailable { stats.unavailableImages += 1 }
++                }
++                stats.residentBytes += image.byteSize
++                stats.encodedSourceBytes += image.source.encodedByteCount
++            }
++        }
++        return stats
++    }
++
++    /// Releases the decoded pixels of every image that can be decoded again:
++    /// all of them, or (`keepVisible`) all but those the last frame showed on
++    /// the active screen. Images released this way are decoded again, in the
++    /// background, when they are next drawn. Call while you hold
++    /// ``terminalLock``; for example when the view is hidden or memory is short.
++    ///
++    /// - Returns: The bytes released.
++    @discardableResult
++    public func kittyGraphicsReleaseImageMemory(keepVisible: Bool) -> Int {
++        guard options.kittyGraphics.imageMemory != nil else { return 0 }
++        if keepVisible { refreshKittyVisibleImages() }
++        let active = isCurrentBufferAlternate ? kittyGraphicsState.alternate : kittyGraphicsState.primary
++        var released = 0
++        for store in [kittyGraphicsState.primary, kittyGraphicsState.alternate] {
++            released += releaseOffscreenKittyImages(store, untilBytes: 0, excluding: nil,
++                                                    keepVisible: keepVisible && store === active)
++        }
++        if released > 0 && keepVisible == false {
++            updateFullScreen()
++        }
++        return released
++    }
++
++    /// The pixel box to decode a `t`/`T` transmission into: the cells it is
++    /// placed in (`c=`, `r=`) at the cell size in pixels. Nil when the image is
++    /// shown at its own size, cropped, or downscaling is off.
++    func kittyDecodeTarget(control: KittyGraphicsControl) -> KittyDecodeTarget? {
++        guard let policy = options.kittyGraphics.imageMemory, policy.downscaleToPlacement,
++              control.action == "t" || control.action == "T",
++              control.format == 100,
++              control.cropX == 0, control.cropY == 0, control.cropWidth == 0, control.cropHeight == 0,
++              control.columns > 0 || control.rows > 0,
++              let cell = tdel?.cellSizeInPixels(source: self), cell.width > 0, cell.height > 0 else {
++            return nil
++        }
++        return KittyDecodeTarget(
++            width: control.columns > 0 ? control.columns * cell.width : Int.max,
++            height: control.rows > 0 ? control.rows * cell.height : Int.max)
++    }
++
++    @discardableResult
++    func releaseOffscreenKittyImages(_ store: KittyGraphicsScreenState, untilBytes: Int,
++                                     excluding: UInt32?, keepVisible: Bool) -> Int {
++        let candidates = store.imagesById
++            .filter { $0.key != excluding && $0.value.canRelease
++                && !(keepVisible && store.visibleImageIds.contains($0.key)) }
++            .sorted { $0.value.lastVisibleNanoseconds < $1.value.lastVisibleNanoseconds }
++            .map(\.key)
++        var released = 0
++        for id in candidates {
++            if store.totalImageBytes <= untilBytes { break }
++            released += releaseKittyImagePixels(store, id)
++        }
++        return released
++    }
++
++    /// Drops one image's decoded pixels, keeping its size and placements.
++    @discardableResult
++    func releaseKittyImagePixels(_ store: KittyGraphicsScreenState, _ id: UInt32) -> Int {
++        guard var image = store.imagesById[id], image.canRelease,
++              case .rgba(_, let width, let height) = image.payload else { return 0 }
++        let freed = image.byteSize
++        image.payload = .rgba(bytes: [], width: width, height: height)
++        image.byteSize = 0
++        image.resident = false
++        image.decoding = false
++        store.imagesById[id] = image
++        store.totalImageBytes = max(0, store.totalImageBytes - freed)
++        bumpKittyGeneration(store)
++        return freed
++    }
++
++    func bumpKittyGeneration(_ store: KittyGraphicsScreenState) {
++        let generation = kittyGraphicsState.nextGeneration
++        kittyGraphicsState.nextGeneration &+= 1
++        if kittyGraphicsState.nextGeneration == 0 { kittyGraphicsState.nextGeneration = 1 }
++        store.generation = generation
++    }
++
++    /// Ids of the images the visible rows show: direct placements that reach
++    /// the screen, and the images named by placeholder cells on screen.
++    func kittyVisibleImageIds(_ store: KittyGraphicsScreenState) -> Set<UInt32> {
++        var ids = Set<UInt32>()
++        let display = displayBuffer
++        var hasVirtual = false
++        for record in store.placementsByKey.values {
++            if record.isVirtual {
++                hasVirtual = true
++            } else if record.parentImageId != nil {
++                ids.insert(record.imageId)
++            } else {
++                let top = record.row - display.yDisp
++                if top + max(1, record.rows) > 0 && top < rows {
++                    ids.insert(record.imageId)
++                }
++            }
++        }
++        guard hasVirtual else { return ids }
++        // Runs every frame: decode only the first cell of each run of one style (the
++        // image id is the foreground colour, so a run names one image).
++        for row in 0..<rows {
++            let index = display.yDisp + row
++            guard index >= 0, index < display.lines.count else { continue }
++            let line = display.lines[index]
++            var runKey: PackedAttributeKey?
++            for col in 0..<min(cols, line.count) {
++                let cell = line.packedView(at: col)
++                // Inside a run the style alone says it is the same picture: `code` of a
++                // placeholder cell (a grapheme) is the expensive read.
++                let key = cell.attributeKey
++                if let runKey, key == runKey { continue }
++                guard cell.code == Int32(KittyPlaceholder.baseScalar) else {
++                    runKey = nil
++                    continue
++                }
++                runKey = key
++                if let placeholder = KittyPlaceholderDecoder.decode(
++                    cell: cell, attribute: cell.attribute, row: row, col: col,
++                    previous: nil, previousAttribute: nil) {
++                    ids.insert(placeholder.imageId)
++                }
++            }
++        }
++        return ids
++    }
++
++    /// Run for each snapshot of the active screen. While an image could be released,
++    /// it keeps the release timer armed (that timer decides, from what is on screen
++    /// when it fires). While an image is released, it looks for it on screen and
++    /// starts decoding it when it is back. Nothing else runs per frame.
++    func manageKittyImageResidency(_ store: KittyGraphicsScreenState) {
++        guard options.kittyGraphics.imageMemory != nil, !store.imagesById.isEmpty else { return }
++        var releasable = false, released = false
++        for image in store.imagesById.values {
++            if image.canRelease { releasable = true }
++            if !image.resident && !image.decoding && !image.unavailable { released = true }
++        }
++        if releasable { scheduleKittyReleaseCheck() }
++        guard released else { return }
++        let now = TerminalEventTime.now().uptimeNanoseconds
++        let visible = kittyVisibleImageIds(store)
++        store.visibleImageIds = visible
++        for id in visible {
++            guard var image = store.imagesById[id] else { continue }
++            image.lastVisibleNanoseconds = now
++            store.imagesById[id] = image
++            if !image.resident && !image.decoding && !image.unavailable {
++                scheduleKittyImageDecode(store, id)
++            }
++        }
++    }
++
++    /// What the active screen shows now, for release decisions made outside a frame.
++    func refreshKittyVisibleImages() {
++        let active = isCurrentBufferAlternate ? kittyGraphicsState.alternate : kittyGraphicsState.primary
++        guard !active.imagesById.isEmpty else { return }
++        let now = TerminalEventTime.now().uptimeNanoseconds
++        active.visibleImageIds = kittyVisibleImageIds(active)
++        for id in active.visibleImageIds where active.imagesById[id] != nil {
++            active.imagesById[id]?.lastVisibleNanoseconds = now
++        }
++    }
++
++    /// One timer per terminal, so images scrolled away are released even if
++    /// no frame is drawn after the grace period.
++    func scheduleKittyReleaseCheck() {
++        guard let policy = options.kittyGraphics.imageMemory, !kittyGraphicsState.releaseCheckPending else { return }
++        kittyGraphicsState.releaseCheckPending = true
++        #if canImport(Dispatch) && !os(WASI)
++        let delay = max(1, policy.offscreenGraceSeconds) + 0.5
++        let box = KittyWeakTerminal(self)
++        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + delay) {
++            guard let self = box.terminal else { return }
++            let notify: (@Sendable () -> Void)? = self.terminalLock.withLock {
++                self.kittyGraphicsState.releaseCheckPending = false
++                let now = TerminalEventTime.now().uptimeNanoseconds
++                let grace = UInt64(max(0, policy.offscreenGraceSeconds) * 1_000_000_000)
++                var waiting = false
++                var releasedActive = false
++                // What is on screen now, not at the last frame: a covered window draws no
++                // frames, and its pictures on screen stay.
++                self.refreshKittyVisibleImages()
++                let active = self.isCurrentBufferAlternate ? self.kittyGraphicsState.alternate : self.kittyGraphicsState.primary
++                for store in [self.kittyGraphicsState.primary, self.kittyGraphicsState.alternate] {
++                    for (id, image) in store.imagesById where image.canRelease && !store.visibleImageIds.contains(id) {
++                        if now &- image.lastVisibleNanoseconds >= grace {
++                            if self.releaseKittyImagePixels(store, id) > 0 && store === active { releasedActive = true }
++                        } else {
++                            waiting = true
++                        }
++                    }
++                }
++                if waiting { self.scheduleKittyReleaseCheck() }
++                // A frame lets the view's last snapshot drop the released pixels.
++                guard releasedActive else { return nil }
++                self.updateFullScreen()
++                return self.kittyGraphicsState.decodeFinished
++            }
++            notify?()
++        }
++        #endif
++    }
++
++    /// Decodes a released image off the terminal's threads and installs it
++    /// under the lock; the frame that follows draws it.
++    func scheduleKittyImageDecode(_ store: KittyGraphicsScreenState, _ id: UInt32) {
++        guard var image = store.imagesById[id], !image.resident, image.source.isReloadable else { return }
++        let serial = kittyGraphicsState.nextDecodeSerial
++        kittyGraphicsState.nextDecodeSerial &+= 1
++        image.decoding = true
++        image.decodeSerial = serial
++        store.imagesById[id] = image
++        let source = image.source
++        let target = image.decodeTarget
++        let isAlternate = store === kittyGraphicsState.alternate
++        let limit = max(options.kittyGraphics.regularFileImageLimitBytes, 1)
++        #if canImport(Dispatch) && !os(WASI)
++        let box = KittyWeakTerminal(self)
++        DispatchQueue.global(qos: .userInitiated).async {
++            let decoded = Terminal.decodeKittySource(source, target: target, fileLimit: limit)
++            guard let self = box.terminal else { return }
++            let notify = self.terminalLock.withLock {
++                self.installKittyDecodedImage(isAlternate: isAlternate, id: id, serial: serial, decoded: decoded)
++            }
++            notify?()
++        }
++        #else
++        let decoded = Terminal.decodeKittySource(source, target: target, fileLimit: limit)
++        _ = installKittyDecodedImage(isAlternate: isAlternate, id: id, serial: serial, decoded: decoded)
++        #endif
++    }
++
++    func installKittyDecodedImage(isAlternate: Bool, id: UInt32, serial: UInt64,
++                                  decoded: (bytes: [UInt8], width: Int, height: Int)?) -> (@Sendable () -> Void)? {
++        let store = isAlternate ? kittyGraphicsState.alternate : kittyGraphicsState.primary
++        guard var image = store.imagesById[id], image.decoding, image.decodeSerial == serial,
++              case .rgba(_, let width, let height) = image.payload else { return nil }
++        image.decoding = false
++        if let decoded, decoded.width == width, decoded.height == height {
++            // Room for it: other off-screen images go first. A visible image is
++            // installed even when that is not enough.
++            let limit = clampedKittyImageCacheLimitBytes()
++            store.imagesById[id] = image
++            releaseOffscreenKittyImages(store, untilBytes: max(0, limit - decoded.bytes.count),
++                                        excluding: id, keepVisible: true)
++            image = store.imagesById[id] ?? image
++            image.payload = .rgba(bytes: decoded.bytes, width: width, height: height)
++            image.byteSize = decoded.bytes.count
++            image.resident = true
++            store.totalImageBytes += decoded.bytes.count
++        } else {
++            image.unavailable = true
++            image.source = .none
++            image.placeholder = Terminal.kittyPlaceholderPixels(width: image.logicalWidth, height: image.logicalHeight)
++        }
++        bumpKittyGeneration(store)
++        image.contentGeneration = store.generation
++        store.imagesById[id] = image
++        guard isAlternate == isCurrentBufferAlternate else { return nil }
++        updateFullScreen()
++        return kittyGraphicsState.decodeFinished
++    }
++
++    /// Before an animation command edits an image: its full-size pixels, decoded
++    /// again if they were released or downscaled. From then on the pixels are
++    /// the program's own, so they are never released.
++    func prepareKittyImageForEditing(imageId: UInt32) -> KittyGraphicsImage? {
++        let store = kittyGraphicsState.active
++        guard var image = store.imagesById[imageId] else { return nil }
++        guard options.kittyGraphics.imageMemory != nil else { return image }
++        let downscaled = image.decodeTarget != nil
++        if !image.resident || downscaled {
++            let limit = max(options.kittyGraphics.regularFileImageLimitBytes, 1)
++            guard let decoded = Terminal.decodeKittySource(image.source, target: nil, fileLimit: limit) else {
++                return nil
++            }
++            store.totalImageBytes = max(0, store.totalImageBytes - image.byteSize)
++            image.payload = .rgba(bytes: decoded.bytes, width: decoded.width, height: decoded.height)
++            image.byteSize = decoded.bytes.count
++            image.logicalWidth = decoded.width
++            image.logicalHeight = decoded.height
++            image.decodeTarget = nil
++            image.resident = true
++            image.decoding = false
++            store.totalImageBytes += decoded.bytes.count
++            image.contentGeneration = nextKittyGeneration()
++        }
++        image.source = .none
++        store.imagesById[imageId] = image
++        return image
++    }
++
++    // MARK: Decoding (any thread)
++
++    static func decodeKittySource(_ source: KittyImageSource, target: KittyDecodeTarget?,
++                                  fileLimit: Int) -> (bytes: [UInt8], width: Int, height: Int)? {
++        let data: Data
++        switch source {
++        case .none:
++            return nil
++        case .encoded(let bytes):
++            data = bytes
++        case .file(let path, _, _, _, _, let offset, let length):
++            #if os(Windows) || os(WASI)
++            return nil
++            #else
++            guard let file = readKittyRegularImageFile(path: path, offset: offset, size: length,
++                                                       limit: fileLimit, expected: source),
++                  isKittyPNGOrJPEG(file.data) else { return nil }
++            data = file.data
++            #endif
++        }
++        #if canImport(ImageIO) && canImport(CoreGraphics)
++        guard let decoded = decodeKittyImageData(data, target: target) else { return nil }
++        return (decoded.bytes, decoded.width, decoded.height)
++        #else
++        return nil
++        #endif
++    }
++
++    #if canImport(ImageIO) && canImport(CoreGraphics)
++    /// PNG or JPEG to straight-alpha RGBA, scaled down (never up) to fit
++    /// `target` when one is given and the saving is worth it.
++    static func decodeKittyImageData(_ data: Data, target: KittyDecodeTarget?)
++        -> (bytes: [UInt8], width: Int, height: Int, logicalWidth: Int, logicalHeight: Int)? {
++        let options = [kCGImageSourceShouldCache: false] as CFDictionary
++        guard let source = CGImageSourceCreateWithData(data as CFData, options),
++              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, options) as? [CFString: Any],
++              let width = props[kCGImagePropertyPixelWidth] as? Int,
++              let height = props[kCGImagePropertyPixelHeight] as? Int,
++              width > 0, height > 0, width <= kittyMaxImageDimensionValue, height <= kittyMaxImageDimensionValue,
++              Int64(width) * Int64(height) * 4 <= Int64(kittyMaxImageBytesValue) else {
++            return nil
++        }
++        var scale = 1.0
++        if let target {
++            scale = min(1, Double(target.width) / Double(width), Double(target.height) / Double(height))
++        }
++        let image: CGImage?
++        if scale < 0.9 {
++            let maxPixel = max(1, Int((Double(max(width, height)) * scale).rounded(.up)))
++            let thumbnailOptions = [
++                kCGImageSourceCreateThumbnailFromImageAlways: true,
++                kCGImageSourceCreateThumbnailWithTransform: false,
++                kCGImageSourceShouldCacheImmediately: true,
++                kCGImageSourceThumbnailMaxPixelSize: maxPixel,
++            ] as CFDictionary
++            image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions)
++        } else {
++            image = CGImageSourceCreateImageAtIndex(source, 0, options)
++        }
++        guard let image, image.width > 0, image.height > 0 else { return nil }
++        if scale >= 0.9, image.width != width || image.height != height { return nil }
++        let w = image.width, h = image.height
++        var output = [UInt8](repeating: 0, count: w * h * 4)
++        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
++        guard let context = CGContext(data: &output, width: w, height: h, bitsPerComponent: 8,
++                                      bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
++                                      bitmapInfo: bitmapInfo) else { return nil }
++        context.interpolationQuality = .high
++        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
++        for index in stride(from: 0, to: output.count, by: 4) {
++            let alpha = Int(output[index + 3])
++            if alpha == 0 {
++                output[index] = 0; output[index + 1] = 0; output[index + 2] = 0
++            } else if alpha < 255 {
++                for component in index..<(index + 3) {
++                    output[component] = UInt8(min(255, (Int(output[component]) * 255 + alpha / 2) / alpha))
++                }
++            }
++        }
++        return (output, w, h, width, height)
++    }
++    #endif
++
++    static var kittyMaxImageDimensionValue: Int { 10000 }
++    static var kittyMaxImageBytesValue: Int { 400 * 1024 * 1024 }
++
++    /// The size of the placeholder drawn for an image whose source is gone:
++    /// the image's aspect ratio, at most 64 pixels on a side.
++    static func kittyPlaceholderSize(width: Int, height: Int) -> (width: Int, height: Int) {
++        let w = max(1, width), h = max(1, height)
++        let scale = min(1, 64 / Double(max(w, h)))
++        return (max(1, Int((Double(w) * scale).rounded())), max(1, Int((Double(h) * scale).rounded())))
++    }
++
++    /// A quiet translucent grey panel with a slightly stronger edge.
++    static func kittyPlaceholderPixels(width: Int, height: Int) -> [UInt8] {
++        let size = kittyPlaceholderSize(width: width, height: height)
++        var pixels = [UInt8](repeating: 0, count: size.width * size.height * 4)
++        for y in 0..<size.height {
++            for x in 0..<size.width {
++                let edge = x == 0 || y == 0 || x == size.width - 1 || y == size.height - 1
++                let i = (y * size.width + x) * 4
++                pixels[i] = 128; pixels[i + 1] = 128; pixels[i + 2] = 128
++                pixels[i + 3] = edge ? 150 : 60
++            }
++        }
++        return pixels
+     }
+ }
+ 
+diff -ruN a/Sources/SwiftTerm/TerminalOptions.swift b/Sources/SwiftTerm/TerminalOptions.swift
+--- a/Sources/SwiftTerm/TerminalOptions.swift
++++ b/Sources/SwiftTerm/TerminalOptions.swift
+@@ -129,6 +129,14 @@
+     /// Any program that can write to the terminal can still make it show an
+     /// image file the user can read, the same as kitty.
+     public var regularFileImageLimitBytes: Int = 0
++    /// Mochi patch (kitty-image-memory): when set, decoded pixels of images
++    /// that can be decoded again (a `t=f` file that is unchanged, or the PNG
++    /// or JPEG bytes of a direct transmission, kept within a budget) are
++    /// released when off screen and decoded again, off the terminal's
++    /// threads, when they come back. `storageLimitBytesPerScreen` then caps
++    /// the decoded pixels held, and off-screen images are released before
++    /// any image is deleted. `nil` keeps upstream's behaviour.
++    public var imageMemory: KittyImageMemoryPolicy? = nil
+ 
+     /// Creates a Kitty graphics configuration.
+     ///
+@@ -142,12 +150,35 @@
+         storageLimitBytesPerScreen: UInt32 = 10_000_000,
+         localMediaPolicy: LocalMediaPolicy = [],
+         trustedTemporaryDirectory: TerminalTemporaryDirectory? = nil,
+-        regularFileImageLimitBytes: Int = 0
++        regularFileImageLimitBytes: Int = 0,
++        imageMemory: KittyImageMemoryPolicy? = nil
+     ) {
+         self.storageLimitBytesPerScreen = storageLimitBytesPerScreen
+         self.localMediaPolicy = localMediaPolicy
+         self.trustedTemporaryDirectory = trustedTemporaryDirectory
+         self.regularFileImageLimitBytes = regularFileImageLimitBytes
++        self.imageMemory = imageMemory
++    }
++}
++
++/// Mochi patch (kitty-image-memory): how a terminal keeps Kitty image memory
++/// small. See ``KittyGraphicsConfiguration/imageMemory``.
++public struct KittyImageMemoryPolicy: Sendable, Equatable {
++    /// How long an image may stay decoded while nothing shows it.
++    public var offscreenGraceSeconds: Double
++    /// PNG or JPEG bytes of direct (`t=d`) transmissions kept per screen so
++    /// those images can be decoded again. Past this, an image keeps its pixels.
++    public var encodedSourceLimitBytes: Int
++    /// Decode an image no larger than the cells it is placed in (`c=`/`r=`
++    /// at the cell size in pixels), not at its full size.
++    public var downscaleToPlacement: Bool
++
++    public init(offscreenGraceSeconds: Double = 10,
++                encodedSourceLimitBytes: Int = 8_000_000,
++                downscaleToPlacement: Bool = true) {
++        self.offscreenGraceSeconds = offscreenGraceSeconds
++        self.encodedSourceLimitBytes = encodedSourceLimitBytes
++        self.downscaleToPlacement = downscaleToPlacement
+     }
+ }
+ 
+diff -ruN a/Tests/SwiftTermTests/KittyImageMemoryTests.swift b/Tests/SwiftTermTests/KittyImageMemoryTests.swift
+--- a/Tests/SwiftTermTests/KittyImageMemoryTests.swift
++++ b/Tests/SwiftTermTests/KittyImageMemoryTests.swift
+@@ -0,0 +1,176 @@
++//
++//  KittyImageMemoryTests.swift
++//
++//  Mochi patch (kitty-image-memory): with
++//  `KittyGraphicsConfiguration.imageMemory` set, images are decoded no larger
++//  than their placement, off-screen pixels are released (before any image is
++//  deleted) and decoded again from an unchanged source, and a changed source
++//  draws a placeholder instead of the wrong picture.
++//
++#if os(macOS)
++import Foundation
++import CoreGraphics
++import ImageIO
++import Testing
++
++@testable import SwiftTerm
++
++final class KittyImageMemoryTests {
++    /// The terminal holds its delegate weakly; keep it for the cell size.
++    private var delegates: [TerminalTestDelegate] = []
++
++    private func makeTerminal(limit: UInt32 = 10_000_000) -> (Terminal, TerminalTestDelegate) {
++        let graphics = KittyGraphicsConfiguration(
++            storageLimitBytesPerScreen: limit,
++            localMediaPolicy: .regularFiles,
++            regularFileImageLimitBytes: 20 * 1024 * 1024,
++            imageMemory: KittyImageMemoryPolicy(offscreenGraceSeconds: 0, encodedSourceLimitBytes: 1_000_000))
++        let harness = TerminalTestHarness.makeTerminal(cols: 40, rows: 10, scrollback: 200, kittyGraphics: graphics)
++        harness.delegate.cellSizeInPixelsValue = (10, 20)
++        delegates.append(harness.delegate)
++        return (harness.terminal, harness.delegate)
++    }
++
++    private func png(width: Int, height: Int, red: UInt8 = 200) -> Data {
++        var pixels = [UInt8](repeating: 255, count: width * height * 4)
++        for i in stride(from: 0, to: pixels.count, by: 4) { pixels[i] = red; pixels[i + 1] = 10; pixels[i + 2] = 10 }
++        let provider = CGDataProvider(data: Data(pixels) as CFData)!
++        let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
++                            space: CGColorSpaceCreateDeviceRGB(),
++                            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
++                            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
++        let data = NSMutableData()
++        let dest = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
++        CGImageDestinationAddImage(dest, image, nil)
++        CGImageDestinationFinalize(dest)
++        return data as Data
++    }
++
++    private func tempFile(_ data: Data) throws -> URL {
++        let url = FileManager.default.temporaryDirectory.appendingPathComponent("kitty-memory-\(UUID().uuidString).png")
++        try data.write(to: url)
++        return url
++    }
++
++    /// What a host does when the view is hidden: off-screen pixels go now.
++    @discardableResult
++    private func releaseOffscreen(_ t: Terminal) -> Int {
++        t.terminalLock.withLock { t.kittyGraphicsReleaseImageMemory(keepVisible: true) }
++    }
++
++    private func waitFor(_ t: Terminal, _ condition: (KittyGraphicsMemoryStats) -> Bool) async -> Bool {
++        for _ in 0..<200 {
++            if t.terminalLock.withLock({ condition(t.kittyGraphicsMemoryStats()) }) { return true }
++            try? await Task.sleep(nanoseconds: 10_000_000)
++        }
++        return false
++    }
++
++    @Test func decodesNoLargerThanThePlacement() throws {
++        let (t, _) = makeTerminal()
++        let file = try tempFile(png(width: 400, height: 200))
++        defer { try? FileManager.default.removeItem(at: file) }
++        // 10 x 5 cells of 10 x 20 px: a 100 x 100 box, so 100 x 50 pixels.
++        t.feed(text: "\u{1b}_Ga=T,U=1,q=2,f=100,t=f,i=1,c=10,r=5;\(Data(file.path.utf8).base64EncodedString())\u{1b}\\")
++        let image = try #require(t.kittyGraphicsState.imagesById[1])
++        guard case .rgba(_, let width, let height) = image.payload else { return }
++        #expect(width == 100 && height == 50)
++        #expect(image.logicalWidth == 400 && image.logicalHeight == 200)
++        // On screen through one placeholder cell (image 1 in the foreground colour): drawn from
++        // the downscaled pixels.
++        t.feed(text: "\u{1b}[38;2;0;0;1m\u{10EEEE}\u{0305}\u{0305}\u{1b}[39m")
++        let snapshot = t.kittyGraphicsRenderSnapshot()
++        #expect(snapshot.imagesById[1]?.width == 100)
++    }
++
++    @Test func releasesOffscreenPixelsAndDecodesThemAgain() async throws {
++        let (t, _) = makeTerminal()
++        let file = try tempFile(png(width: 40, height: 40))
++        defer { try? FileManager.default.removeItem(at: file) }
++        t.feed(text: "\u{1b}_Ga=t,q=2,f=100,t=f,i=7;\(Data(file.path.utf8).base64EncodedString())\u{1b}\\")
++        // Never shown: released, but the image is kept.
++        releaseOffscreen(t)
++        var stats = t.terminalLock.withLock { t.kittyGraphicsMemoryStats() }
++        #expect(stats.images == 1 && stats.releasedImages == 1 && stats.residentBytes == 0)
++        // A placement on screen brings it back, decoded in the background.
++        t.feed(text: "\u{1b}_Ga=p,q=2,i=7,c=4,r=2\u{1b}\\")
++        _ = t.terminalLock.withLock { t.kittyGraphicsRenderSnapshot() }
++        let decoded = await waitFor(t) { $0.residentImages == 1 }
++        #expect(decoded)
++        stats = t.terminalLock.withLock { t.kittyGraphicsMemoryStats() }
++        #expect(stats.residentBytes == 40 * 40 * 4)
++    }
++
++    @Test func releasesAfterTheGracePeriodWithoutAFrame() async throws {
++        let (t, _) = makeTerminal()   // grace 0: the release timer fires about 1.5 s later
++        let file = try tempFile(png(width: 40, height: 40))
++        defer { try? FileManager.default.removeItem(at: file) }
++        t.feed(text: "\u{1b}_Ga=t,q=2,f=100,t=f,i=12;\(Data(file.path.utf8).base64EncodedString())\u{1b}\\")
++        var released = false
++        for _ in 0..<40 where !released {
++            try? await Task.sleep(nanoseconds: 100_000_000)
++            released = t.terminalLock.withLock { t.kittyGraphicsMemoryStats().releasedImages == 1 }
++        }
++        #expect(released)
++    }
++
++    @Test func changedFileDrawsPlaceholder() async throws {
++        let (t, _) = makeTerminal()
++        let file = try tempFile(png(width: 40, height: 40))
++        defer { try? FileManager.default.removeItem(at: file) }
++        t.feed(text: "\u{1b}_Ga=t,q=2,f=100,t=f,i=8;\(Data(file.path.utf8).base64EncodedString())\u{1b}\\")
++        releaseOffscreen(t)
++        try png(width: 40, height: 40, red: 20).write(to: file)
++        t.feed(text: "\u{1b}_Ga=p,q=2,i=8,c=4,r=2\u{1b}\\")
++        _ = t.terminalLock.withLock { t.kittyGraphicsRenderSnapshot() }
++        let failed = await waitFor(t) { $0.unavailableImages == 1 }
++        #expect(failed)
++        let snapshot = t.terminalLock.withLock { t.kittyGraphicsRenderSnapshot() }
++        let placeholder = try #require(snapshot.imagesById[8])
++        #expect(placeholder.width <= 64 && placeholder.rgba[0] == 128)
++    }
++
++    @Test func directPNGKeepsItsBytesWithinTheBudget() throws {
++        let (t, _) = makeTerminal()
++        let data = png(width: 20, height: 20)
++        t.feed(text: "\u{1b}_Ga=t,q=2,f=100,i=9;\(data.base64EncodedString())\u{1b}\\")
++        let stats = t.terminalLock.withLock { t.kittyGraphicsMemoryStats() }
++        #expect(stats.encodedSourceBytes == data.count)
++        let raw = Data(repeating: 9, count: 4 * 4 * 4)
++        t.feed(text: "\u{1b}_Ga=t,q=2,f=32,s=4,v=4,i=10;\(raw.base64EncodedString())\u{1b}\\")
++        releaseOffscreen(t)
++        // Raw pixels have no source: kept, never released.
++        #expect(t.kittyGraphicsState.imagesById[10]?.resident == true)
++        #expect(t.kittyGraphicsState.imagesById[9]?.resident == false)
++    }
++
++    @Test func overTheCapReleasesBeforeDeleting() throws {
++        let (t, _) = makeTerminal(limit: 40 * 40 * 4 * 2)
++        var files: [URL] = []
++        defer { for f in files { try? FileManager.default.removeItem(at: f) } }
++        for id in 1...4 {
++            let file = try tempFile(png(width: 40, height: 40))
++            files.append(file)
++            t.feed(text: "\u{1b}_Ga=t,q=2,f=100,t=f,i=\(id);\(Data(file.path.utf8).base64EncodedString())\u{1b}\\")
++        }
++        let stats = t.terminalLock.withLock { t.kittyGraphicsMemoryStats() }
++        #expect(stats.images == 4)
++        #expect(stats.residentBytes <= 40 * 40 * 4 * 2)
++    }
++
++    @Test func editingAReleasedImageRestoresFullPixels() throws {
++        let (t, _) = makeTerminal()
++        let file = try tempFile(png(width: 40, height: 40))
++        defer { try? FileManager.default.removeItem(at: file) }
++        t.feed(text: "\u{1b}_Ga=t,q=2,f=100,t=f,i=11;\(Data(file.path.utf8).base64EncodedString())\u{1b}\\")
++        releaseOffscreen(t)
++        #expect(t.kittyGraphicsState.imagesById[11]?.resident == false)
++        // An animation frame edit needs the pixels: decoded again at once, then kept.
++        let frame = Data(repeating: 255, count: 2 * 2 * 4)
++        t.feed(text: "\u{1b}_Ga=f,q=2,i=11,f=32,s=2,v=2;\(frame.base64EncodedString())\u{1b}\\")
++        let image = try #require(t.kittyGraphicsState.imagesById[11])
++        #expect(image.resident && !image.source.isReloadable)
++        #expect(image.animation?.frames.count == 2)
++    }
++}
++#endif

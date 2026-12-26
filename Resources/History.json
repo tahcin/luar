@@ -1,0 +1,198 @@
+{
+  "about": "Every version, newest first: the one source of the page What's new in Settings, of CHANGELOG.md and of the release notes. After a change: scripts/history.py --write. No version is installed or released without its entry (scripts/history.py --check). 'at' is its day; scripts/history.py --stamp writes it, and 'lines', for the newest. Plain words for whoever uses the app: no file names, nothing private.",
+  "versions": [
+    {
+      "version": "0.0.2",
+      "build": 2,
+      "at": "2026-12-26",
+      "lines": 147566,
+      "name": "The first day of real use",
+      "line": "What turned up once it was used all day.",
+      "public": {
+        "line": "The first version anybody else can use.",
+        "points": [
+          "Claude Code sessions beside each other in real terminals, by project or by what needs you",
+          "Shells in the sidebar, under their projects",
+          "Changes, files, preview, background tasks and pull requests beside a session",
+          "Sessions keep running when Luar quits, and come back after a restart",
+          "Bring in earlier sessions and continue them",
+          "Activity: when you worked and on what, with an estimated cost",
+          "Several accounts",
+          "First steps, with a tour; Claude asks before it changes files or runs commands",
+          "\"Report a problem\", and a note when a new version is out, if you ask for it"
+        ]
+      },
+      "added": [
+        "A page in Settings with every version and what it changed",
+        "After an update, one short note that leads to it",
+        "A way back when one window opened another, as from Settings to Accounts",
+        "New session and Search as rows with words, above your projects",
+        "Where new sessions start: the project’s last account, or the one with most usage left"
+      ],
+      "changed": [
+        "Usage turns redder as it fills up, and an account that is logged out is a dashed ring",
+        "The sidebar folds and opens in one movement",
+        "Pull the sidebar’s edge in far enough and it folds",
+        "Activity’s arrows say where they go, and step through 7, 30 or 90 days too",
+        "Activity’s first year begins with your first month, and Messages says whose they are"
+      ],
+      "fixed": [
+        "Pull request says what it waits for instead of staying blank",
+        "A second click on the menu bar lantern closes its card instead of opening it again",
+        "Home, Finder, Copy path and Pin act on the project whose page is open",
+        "Undo turn says what it can’t undo",
+        "Split and Close no longer lie on top of a long session name",
+        "The side panel’s empty pages always stand in its middle"
+      ]
+    },
+    {
+      "version": "0.0.1",
+      "build": 1,
+      "at": "2026-12-26",
+      "lines": 145372,
+      "name": "Ready for every day",
+      "line": "Tested through the night, then installed as the app to work in.",
+      "added": [
+        "First steps, and a tour in which you press the real things",
+        "Sessions you had elsewhere can be brought in and continued",
+        "Each account’s five hours and week: how much is used, and when they start again",
+        "New sessions can start on the account with the most usage left",
+        "Home greets you by your name, if you tell it",
+        "Shells have a line of their own under their project",
+        "Activity grew: hours, projects, models, tools and an estimated cost",
+        "A drawing for every page that has nothing on it yet",
+        "In a folder you haven’t trusted, Git waits until you say so"
+      ],
+      "changed": [
+        "Every window grows out of the button you pressed, and goes back into it",
+        "Menus open as you press",
+        "Settings turns its pages like a painted scroll",
+        "What you write on Home is sent at once",
+        "Splitting a pane asks what to put there",
+        "The number on the Dock icon counts only sessions that need you",
+        "Pinning a project is one click beside its name"
+      ],
+      "fixed": [
+        "Create project did nothing when the project had no name",
+        "New shell on a project’s page opened in another project",
+        "Files made in a session couldn’t be read by other people on the Mac",
+        "Removing a worktree or discarding changes could lose work",
+        "Opening the app twice could end running sessions",
+        "About thirty buttons that did nothing, or didn’t say why",
+        "Switching between account cards flashed"
+      ]
+    },
+    {
+      "at": "2026-12-25",
+      "lines": 115276,
+      "name": "It is called Luar",
+      "line": "For one evening it was Akari. That name was taken, the paper lantern stayed.",
+      "changed": ["The new name, everywhere you see it"]
+    },
+    {
+      "at": "2026-12-25",
+      "lines": 115238,
+      "name": "Drawn again from nothing",
+      "line": "Paper, ink, and a lantern for every session.",
+      "added": [
+        "A lantern shows how a session is: lit while Claude works, orange when it needs you",
+        "Home, with a place to write what Claude should do next",
+        "Inbox: what needs you first, across all projects",
+        "New project: a name, a place and the first task in one go",
+        "Painted backdrops"
+      ],
+      "changed": [
+        "Every page and every icon is drawn for this app",
+        "Few colours: orange is kept for what needs you",
+        "The browser inside the app is gone: links open in yours"
+      ]
+    },
+    {
+      "at": "2026-11-05",
+      "lines": 66762,
+      "name": "Answers you can read",
+      "line": "Long answers open as a page, and pictures show in the terminal.",
+      "added": [
+        "Answers with tables, math or diagrams can be read as a page beside the session",
+        "Pictures in the terminal",
+        "Pinned projects stay on top, also with nothing open"
+      ],
+      "fixed": ["Wide characters at the end of a line left traces behind"]
+    },
+    {
+      "at": "2026-10-23",
+      "lines": 64703,
+      "name": "A page for every project",
+      "line": "Start, continue and look back in one place.",
+      "added": [
+        "A project’s own page: what is running, and earlier sessions from all accounts",
+        "Continue the last session in one press"
+      ],
+      "changed": [
+        "The sidebar shows Claude’s helpers only while they work",
+        "At rest it needs almost no power: 0.02 percent of the processor instead of 0.7"
+      ],
+      "fixed": ["Hindi and other Indian scripts left broken letters behind"]
+    },
+    {
+      "at": "2026-10-22",
+      "lines": 63710,
+      "name": "Sessions that keep going",
+      "line": "Quit the app, or let it crash: Claude works on.",
+      "added": ["Sessions run on when the app quits, crashes or is updated, and are there again when it opens"],
+      "changed": [
+        "With its window closed and ten sessions running, it uses half the memory it did",
+        "In a narrow window the side panel steps aside for the terminal"
+      ],
+      "fixed": [
+        "Preview shows a file’s changes as they happen",
+        "A session that has ended keeps its name and can be resumed",
+        "Most of the 48 faults found in the first round of testing"
+      ]
+    },
+    {
+      "at": "2026-10-21",
+      "lines": 59824,
+      "name": "From change to pull request",
+      "line": "Git beside every session, and things that move instead of jump.",
+      "added": [
+        "Commit, push and open a pull request without leaving, each step on your click",
+        "A pull request’s checks, reviews and failed logs beside the session",
+        "Everything Claude changed in one turn, with Undo",
+        "A session in its own worktree, or started from a GitHub issue",
+        "Claude Code’s voice input"
+      ],
+      "changed": [
+        "Panels, lists and choices slide to their new place",
+        "Only what can be clicked lights up under the pointer"
+      ]
+    },
+    {
+      "at": "2026-10-20",
+      "lines": 46064,
+      "name": "A terminal for Claude Code",
+      "line": "The menu bar app, by now called Mochi, gets a window of its own.",
+      "added": [
+        "Claude Code in real terminals, up to four beside each other",
+        "A sidebar with your projects and what runs in them",
+        "⌘K to go anywhere or resume a session",
+        "Files, changes, preview and background tasks beside the session",
+        "A notice when Claude needs you or is done",
+        "Sessions come back after a restart",
+        "A switch that keeps the Mac awake, also with its lid closed",
+        "A year of your work at a glance"
+      ]
+    },
+    {
+      "at": "2026-10-17",
+      "lines": 1769,
+      "name": "A lantern in the menu bar",
+      "line": "It began as a small menu bar app for several Claude Code accounts.",
+      "added": [
+        "What each account has used of its five hours and its week",
+        "Which sessions are running, and the tokens they used",
+        "Numbers that couldn’t be refreshed are greyed, with the time they are from"
+      ]
+    }
+  ]
+}

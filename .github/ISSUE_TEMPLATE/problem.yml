@@ -1,0 +1,46 @@
+name: Something is wrong
+description: Luar did something it shouldn't, or didn't do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read this. Please leave out private code, what is in your sessions, keys and tokens. For a security problem, use **Report a vulnerability** on the Security page instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen?
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: false
+  - type: input
+    id: app
+    attributes:
+      label: Luar's version
+      description: In Settings, on the page What's new
+      placeholder: Luar 0.0.2, build 2
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your Mac
+      placeholder: macOS 14.5, Apple silicon
+    validations:
+      required: true
+  - type: input
+    id: claude
+    attributes:
+      label: Claude Code's version, if it could matter
+      description: "`claude --version` in a terminal"
+    validations:
+      required: false

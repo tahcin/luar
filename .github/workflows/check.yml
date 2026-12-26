@@ -1,0 +1,33 @@
+# Builds Luar and runs the quick checks on every change. It has no secrets and publishes nothing.
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: xcode-27   # Apple silicon
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: swift --version && sw_vers
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: build-${{ runner.os }}-${{ hashFiles('Package.resolved', 'Vendor/**/Package.swift') }}-${{ github.sha }}
+          restore-keys: build-${{ runner.os }}-${{ hashFiles('Package.resolved', 'Vendor/**/Package.swift') }}-
+      - name: Build
+        run: swift build
+      - name: Quick checks
+        run: scripts/check.sh --no-build
+      - name: The app
+        run: scripts/make-release.sh --app

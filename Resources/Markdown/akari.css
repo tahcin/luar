@@ -1,0 +1,124 @@
+/* The new look of the Markdown page: the document lies on the panel's paper itself, no card and no box
+   (docs/redesign/prototype/app.css, .mw-md; ui.css, .ui-code .ui-link .ui-check). Loaded after markdown.css, which it
+   overrides; nothing in here applies unless Mochi has set data-look="akari" on <html>.
+   Colours and sizes come with mochi.setTheme (MarkdownView.themeVars), the note's painted paper too. The page paints
+   the sheet's colour itself (--panel); only what WebKit hasn't painted yet is see-through. */
+
+:root[data-look=akari] {
+  --r-tile: 6px; --s2: 2px;
+  --serif: "Iowan Old Style", ui-serif, Georgia, serif;
+}
+[data-look=akari] body {
+  padding: var(--s12) var(--s24) var(--s32);
+  font: 400 var(--fs-read, 14px)/var(--lh-read, 23px) var(--sans);
+}
+/* A wide panel: the column stands in the middle. Words never run wider than 620; code and tables that need more get up to
+   960 of what there is (--column, from render.js), from the same left edge. */
+[data-look=akari] #doc { max-width: var(--column, 620px); margin-inline: auto; }
+[data-look=akari] #doc > :not(pre, .table, .math-display) { max-width: 620px; }
+/* With headings and room for them, the outline stands to its right and the two are in the middle together. */
+#rail { display: none; }
+[data-look=akari][data-rail] body { padding-left: max(var(--s24), calc((100vw - var(--column, 620px) - 248px)/2)); }
+[data-look=akari][data-rail] #doc { margin-left: 0; }
+[data-look=akari][data-rail] #doc :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: var(--s16); }
+[data-look=akari][data-rail] #rail {
+  display: block; position: fixed; top: var(--s12); width: 200px; max-height: calc(100vh - var(--s12) - var(--s32)); overflow-y: auto; scrollbar-width: none;
+  left: calc(max(var(--s24), calc((100vw - var(--column, 620px) - 248px)/2)) + var(--column, 620px) + 48px);
+  font: 400 var(--fs-body)/18px var(--sans);
+}
+#rail::-webkit-scrollbar { display: none; }
+#rail a { display: block; padding: var(--s4) 0; color: var(--muted); text-decoration: none; transition: color 120ms; }
+#rail a.sub { padding-left: var(--s12); }
+#rail a:hover, #rail a.here { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { #rail a { transition: none; } }
+/* A margin that pokes out of the last block would make a short page scroll. */
+[data-look=akari] #doc > :last-child { margin-bottom: 0; }
+
+/* Headings: one serif title, then sans. No rules under them: size and air are enough. */
+[data-look=akari] :is(h1, h2, h3, h4, h5, h6) { padding: 0; border: 0; text-wrap: balance; }
+[data-look=akari] h1 { margin: var(--s32) 0 var(--s12); font: 600 28px/34px var(--serif); letter-spacing: -.01em; }
+[data-look=akari] h2 { margin: var(--s32) 0 var(--s8); font: 600 var(--fs-sub, 17px)/var(--lh-sub, 24px) var(--sans); }
+[data-look=akari] h3 { margin: var(--s24) 0 var(--s4); font: 600 var(--fs-read, 14px)/var(--lh-read, 23px) var(--sans); }
+[data-look=akari] h4 { margin: var(--s16) 0 var(--s4); font: 500 var(--fs-read, 14px)/var(--lh-read, 23px) var(--sans); }
+[data-look=akari] :is(h5, h6) { margin: var(--s16) 0 var(--s4); font: 500 var(--fs-body)/1.4 var(--sans); color: var(--muted); }
+[data-look=akari] #doc > :first-child { margin-top: 0; }
+
+[data-look=akari] li + li { margin-top: var(--s2); }
+[data-look=akari] ::marker { color: var(--muted); }
+[data-look=akari] hr { margin: var(--s32) 0; }
+[data-look=akari] img { max-width: 100%; }
+
+[data-look=akari] a {
+  color: inherit; text-decoration: underline; text-decoration-color: var(--ink4); text-underline-offset: 3px;
+  border-radius: var(--r-tile); transition: text-decoration-color 120ms;
+}
+[data-look=akari] a:hover { text-decoration-color: currentColor; }
+[data-look=akari] a:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* A quote is told apart by its voice: the serif, slanted. */
+[data-look=akari] blockquote { padding: 0; font-family: var(--serif); font-style: italic; font-size: calc(var(--fs-read, 14px) + 1px); }
+[data-look=akari] blockquote blockquote { margin-left: var(--s24); }
+[data-look=akari] blockquote :is(em, i) { font-style: normal; }
+
+/* A note stands on a scrap of the painted paper. */
+[data-look=akari] .call {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 var(--s12); margin: 0 0 var(--s16); padding: var(--s12) var(--s16);
+  border-radius: var(--r-control); background: var(--well) var(--paper-note, none) right bottom/cover no-repeat; box-shadow: 0 0 0 1px var(--outline, transparent);
+}
+[data-look=akari] .call > * { grid-column: 2; margin: 0 0 var(--s8); }
+[data-look=akari] .call > svg { grid-column: 1; margin: calc((var(--lh-read, 23px) - 16px)/2) 0 0; }
+[data-look=akari] .call > .title { margin: 0; font-weight: 600; }
+[data-look=akari] .call > :last-child { margin-bottom: 0; }
+
+/* ==Marked words==: one stroke of pale peach, a little lower than the line is high. */
+[data-look=akari] mark:not(.mochi-find) {
+  background: linear-gradient(transparent 8%, var(--sun) 8% 90%, transparent 90%); color: inherit; border-radius: var(--r-tile); padding: 0 2px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+
+/* Code: ink on a quieter paper. Long lines scroll, so a drawing made of characters stays one. */
+[data-look=akari] :is(code, pre, samp) { font: 400 var(--fs-mono)/var(--lh-mono, 18px) var(--mono); }
+[data-look=akari] :not(pre) > code { padding: 0 var(--s4); border: 0; border-radius: var(--r-tile); background: var(--well); box-shadow: 0 0 0 1px var(--outline, transparent); }
+[data-look=akari] .call code { background: var(--hover); }
+[data-look=akari] pre { margin: 0 0 var(--s16); padding: var(--s8) var(--s12); border: 0; border-radius: var(--r-control); background: var(--well); color: var(--text2); box-shadow: 0 0 0 1px var(--outline, transparent); }
+[data-look=akari] [class*=hljs-] { color: inherit; background: none; }
+[data-look=akari] :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-section, .hljs-name) { font-weight: 600; }
+[data-look=akari] :is(.hljs-comment, .hljs-quote) { color: var(--muted); font-style: italic; }
+/* What a change takes and gives keeps its two inks, as on Changes. */
+[data-look=akari] :is(.hljs-addition, .hljs-deletion) { display: inline-block; min-width: 100%; }
+[data-look=akari] .hljs-addition { color: var(--ink); background: var(--add-soft); }
+[data-look=akari] .hljs-deletion { color: var(--ink); background: var(--cut-soft); }
+
+[data-look=akari] .table {
+  margin: 0 0 var(--s16); overflow-x: auto; border-radius: var(--r-control); box-shadow: 0 0 0 1px var(--line);
+}
+[data-look=akari] table { display: table; width: 100%; max-width: none; margin: 0; border-collapse: separate; border-spacing: 0; font: 400 var(--fs-body)/var(--lh-body, 18px) var(--sans); }
+[data-look=akari] :is(th, td) { padding: var(--s8) var(--s12); border: 0; border-top: 1px solid var(--line); vertical-align: top; font-variant-numeric: tabular-nums; }
+[data-look=akari] th { font: 500 var(--fs-caption)/14px var(--sans); color: var(--muted); background: var(--well); }
+[data-look=akari] table > :first-child > tr:first-child > * { border-top: 0; }
+[data-look=akari] tr:nth-child(2n) td { background: none; }
+
+/* Tick boxes as MCheckbox draws them. */
+[data-look=akari] .contains-task-list { padding-left: 0; }
+[data-look=akari] .contains-task-list .contains-task-list { padding-left: var(--s24); }
+[data-look=akari] .task-list-item + .task-list-item { margin-top: var(--s4); }
+[data-look=akari] .task-list-item > label, [data-look=akari] .task-list-item > p > label { display: block; position: relative; padding-left: var(--s24); }
+[data-look=akari] .task-list-item input {
+  position: absolute; left: 0; top: calc((var(--lh-read, 23px) - 16px)/2); margin: 0; border: 0; border-radius: var(--r-tile); background: none; box-shadow: inset 0 0 0 1.25px var(--muted);
+}
+/* :root, because markdown.css draws its dark tick that strongly. */
+:root[data-look=akari] .task-list-item input:checked { background: var(--tick); box-shadow: 0 0 0 1px var(--outline, transparent); }
+[data-look=akari] .task-list-item input:checked::after {
+  content: ""; position: absolute; inset: 2.5px; background: var(--ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.21 8.2l1.89 1.89 1.41 1.51 .15 .24 .05 .27-.06 .27-.15 .23-.24 .15-.27 .05-.27-.06-.23-.15-1.06-1.04-2.24-2.36-.15-.24-.05-.27 .06-.27 .15-.23 .24-.15 .27-.05 .27 .06zM5.36 11.55l.69-.96 5.96-6.85 .91-.79 .32-.09 .33 .04 .28 .16 .2 .26 .09 .32-.04 .33-.66 1.01-6.15 7.08-.91 .79-.32 .09-.33-.04-.28-.16-.2-.26-.09-.32 .04-.33z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+[data-look=akari] label:has(> input:checked) { color: var(--muted); }
+
+[data-look=akari] kbd { border: 0; border-radius: var(--r-tile); background: var(--well); color: var(--muted); line-height: var(--keycap); box-shadow: 0 0 0 1px var(--outline, transparent); }
+[data-look=akari] .mochi-img { border: 0; border-radius: var(--r-tile); background: var(--well); line-height: var(--keycap); }
+
+/* Found words: a wash, and the one you are at in ink. */
+[data-look=akari] mark.mochi-find { background: var(--press); border-radius: var(--r-mark); }
+[data-look=akari] mark.mochi-find.current { background: var(--ink); color: var(--paper); }
+
+[data-look=akari] .math-display { margin: 0 0 var(--s12); }

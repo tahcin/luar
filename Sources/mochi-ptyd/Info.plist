@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>app.luar.mac.ptyd</string>
+  <key>CFBundleName</key><string>Luar Sessions</string>
+  <key>CFBundleDisplayName</key><string>Luar Sessions</string>
+  <key>CFBundleExecutable</key><string>luar-ptyd</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSMicrophoneUsageDescription</key><string>Claude Code sessions in Luar use the microphone for voice input.</string>
+</dict>
+</plist>
