@@ -36,7 +36,8 @@ check("without a status line: only a colour reset, exit 0", (r.stdout, r.stderr,
 rec = json.load(open(out + "/" + fs[0])) if fs else {}
 check("the numbers are noted", len(fs) == 1 and rec.get("five") == {"used": 23.5, "resets": now + 7200} and rec["week"]["used"] == 41.2 and rec["account"] == conf and abs(rec["at"] - now) < 5, rec)
 text = open(out + "/" + fs[0]).read()
-check("nothing else of the input is kept", "SECRET" not in text and "s1" not in text and "odd" not in text and set(rec) == {"v", "account", "at", "claude", "worked", "five", "week"} and rec["claude"] == os.getpid(), text)
+# with their quotes: the name of a temporary folder can hold any two letters
+check("nothing else of the input is kept", "SECRET" not in text and '"s1"' not in text and "'odd'" not in text and set(rec) == {"v", "account", "at", "claude", "worked", "five", "week"} and rec["claude"] == os.getpid(), text)
 check("only the owner can read it", stat.S_IMODE(os.stat(out + "/" + fs[0]).st_mode) == 0o600)
 
 # when numbers are new

@@ -27,6 +27,8 @@ jobs:
           restore-keys: build-${{ runner.os }}-${{ hashFiles('Package.resolved', 'Vendor/**/Package.swift') }}-
       - name: Build
         run: swift build
+      - name: zsh, as on most Macs
+        run: sudo dscl . -create "/Users/$USER" UserShell /bin/zsh
       - name: Quick checks
         run: scripts/check.sh --no-build
       - name: The app
