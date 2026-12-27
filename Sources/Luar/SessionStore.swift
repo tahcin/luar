@@ -329,9 +329,13 @@ final class SessionStore: ObservableObject {
         worktreeObserver = NotificationCenter.default.addObserver(forName: GitWorktree.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.markDirty() }
         }
+        // A session without a title goes by its project's name.
+        namesObserver = NotificationCenter.default.addObserver(forName: ProjectNames.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.markDirty() }
+        }
     }
 
-    private var worktreeObserver: NSObjectProtocol?
+    private var worktreeObserver: NSObjectProtocol?, namesObserver: NSObjectProtocol?
 
     // MARK: accounts
 
@@ -1006,9 +1010,7 @@ final class SessionStore: ObservableObject {
     }
 
     nonisolated static func projectName(_ cwd: String) -> String {
-        if let own = ProjectNames.name(cwd) { return own }
-        let n = (cwd as NSString).lastPathComponent
-        return n.isEmpty ? cwd : n
+        ProjectNames.name(cwd) ?? ProjectNames.folder(cwd)
     }
 
     /// Read once: `ProcessInfo.environment` builds a new dictionary on every call, and this is asked

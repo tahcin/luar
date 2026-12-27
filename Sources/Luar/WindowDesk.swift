@@ -71,9 +71,10 @@ final class WindowDesk {
 
     private func watch() {
         let nc = NotificationCenter.default
-        for n in [DataSpine.didChange, ProjectOrderBook.didChange, ProjectFaces.didChange, AccountPrefs.didChange, PinnedProjects.didChange, EarlierBook.didChange] {
+        for n in [DataSpine.didChange, ProjectOrderBook.didChange, ProjectFaces.didChange, ProjectNames.didChange, AccountPrefs.didChange, PinnedProjects.didChange, EarlierBook.didChange] {
             observers.append(nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSoon() } })
         }
+        observers.append(nc.addObserver(forName: ProjectNames.didChange, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.wc.scheduleTitle() } })
         // another app is in front: what has been quiet for a day may go now
         observers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSoon() } })
         observers.append(nc.addObserver(forName: .settingsChanged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.wc.attention?.badgeMoved(); self?.paint() } })
@@ -407,6 +408,11 @@ final class WindowDesk {
             guard let live = self?.wc.sessions.snapshot.session(id) else { return }
             SidebarNames.set(name.isEmpty || name == live.name ? nil : name, tabId: id, claudeSessionId: live.claudeSessionId)
         }
+        s.onProjectRenamed = { [weak self] p, name in
+            ProjectNames.named(name, p)
+            // the row has it as the field goes, not a moment later
+            self?.arranged()
+        }
         s.onNewSession = { p, from in Commands.run(.newSession, on: .init(project: p, from: from)) }
         s.onNewProject = { from in Commands.run(.newProject, on: .init(from: from)) }
         s.onBringIn = { from in Commands.run(.bringIn, on: .init(from: from)) }
@@ -479,6 +485,15 @@ final class WindowDesk {
             // in the header of its pane, where its name is
             if !self.wc.stage.shownTabIDs.contains(id) { self.wc.select(id) }
             self.wc.stage.beginRename(id)
+        }
+        Commands.hooks.renameProject = { [weak self] p, from in
+            guard let self else { return }
+            // On its page the name stands large, and is written there. Elsewhere in its row; where it has none in sight (the
+            // rail, the Inbox) on its page all the same.
+            let there = self.page?.place == .project(p), onPage = there && (from.map { v in self.page.map { v.isDescendant(of: $0.view) } ?? false } ?? true)
+            if !onPage, self.sidebar.rename(project: p) { return }
+            if !there { self.show(.project(p)) }
+            (self.page as? ProjectPage)?.beginRename()
         }
         Commands.hooks.seen = (isSeen: { [weak self] id in self?.wc.sessions.snapshot.session(id)?.attention != true }, set: { [weak self] id, seen in
             if seen { self?.wc.sessions.clearAttention(tabId: id) } else { self?.wc.sessions.markUnseen(tabId: id) }

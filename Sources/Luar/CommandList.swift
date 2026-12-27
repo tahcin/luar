@@ -77,13 +77,16 @@ extension Commands {
         Command(id: .newShell, name: "New shell", icon: "terminal", key: Key("⌘T"), words: "terminal command line zsh tab",
                 opensWindow: true, does: .act { $0.wc.startShell(in: $0.scope.project ?? ($0.scope.session == nil ? nil : $0.facts.session?.cwd)) },
                 why: gone),
-        Command(id: .rename, name: "Rename", icon: "pencil", key: Key("⇧⌘R"), asks: true, words: "name title session", needs: [.open, .clear, .session],
+        Command(id: .rename, name: "Rename", icon: "pencil", key: Key("⇧⌘R"), asks: true, words: "name title session project", needs: [.open, .clear],
                 does: .act { r in
+                    // chosen on a project, or with its page in front
+                    if r.scope.session == nil, r.facts.onProject, let p = r.facts.project?.path { hooks.renameProject?(p, r.scope.from); return }
                     guard let id = r.facts.session?.id else { return }
                     if let rename = hooks.rename { rename(id); return }
                     if r.wc.tabs.selectedID != id { r.wc.select(id) }
                     r.wc.renameSession(nil)
-                }),
+                },
+                why: { f in f.session != nil || f.onProject ? nil : f.sessions == 0 ? "No session is open" : "Go to a session or a project first" }),
         Command(id: .reopen, name: "Reopen the last one", icon: "back", key: Key("⇧⌘T"), words: "undo close restore closed session", needs: [.clear],
                 opensWindow: true, does: .act { ClosedSessions.reopen(in: $0.wc) },
                 why: { $0.closed == nil ? "Nothing was closed since \(AppName.shown) was opened" : nil }),

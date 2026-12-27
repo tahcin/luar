@@ -388,6 +388,21 @@ enum WindowFilms {
             f.take("the field opens", for: 0.35) { _ = s.bar.rename(a) }
             f.take("and closes", for: 0.35) { s.f.window.makeFirstResponder(s.bar.list) }
         },
+        scene("side-rename-project", "A project is renamed in its row, and on its page") { f, s in
+            s.session(harbor, "Queue uploads")
+            f.crop = NSRect(x: 0, y: 0, width: s.bar.frame.width, height: 400)
+            f.follow("the project's row", changes: true) { s.project(harbor) }   // a field comes and goes on it
+            f.settle()
+            f.take("the field opens in its row", for: 0.35) { _ = s.bar.rename(project: harbor) }
+            f.expect("the row has the keyboard", s.bar.hasKeyboard)
+            f.take("and closes", for: 0.35) { s.f.window.makeFirstResponder(s.bar.list) }
+            s.desk.show(.project(harbor)); f.wait(1)
+            guard let page = s.desk.page as? ProjectPage else { return }
+            f.look(at: page.nameForFilm, by: 40)
+            f.take("the name on its page", for: 0.35) { Commands.run(.rename) }
+            f.expect("it is a field", page.isRenaming)
+            f.take("and closes again", for: 0.35) { f.window.makeFirstResponder(page.box.box.text) }
+        },
     ]
 
     // MARK: For `sample`

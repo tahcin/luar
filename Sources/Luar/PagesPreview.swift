@@ -155,6 +155,11 @@ final class SampleWorld: PageWorld {
         said.append((on ? "pin project " : "unpin project ") + project)
         onChange?()
     }
+    func rename(project: String, _ name: String) {
+        if let i = day.projects.firstIndex(where: { $0.path == project }) { day.projects[i].name = name.isEmpty ? ProjectNames.folder(project) : name }
+        said.append("rename project \(project) \(name)")
+        onChange?()
+    }
     func shell(in project: String) { said.append("shell " + project) }
     func stop(_ s: Served, done: @escaping (String?) -> Void) { said.append("stop " + s.id); done(nil) }
     func restart(_ s: Served, done: @escaping (String?) -> Void) { said.append("restart " + s.id); done(nil) }

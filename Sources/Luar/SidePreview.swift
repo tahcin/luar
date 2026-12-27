@@ -194,6 +194,14 @@ enum SideChecks {
         if case .empty(true, _)? = SideList.entries(few, .projects).first?.kind { emptied = true } else { emptied = false }
         check(emptied, "with a prompt box on the sheet the empty list points to it")
 
+        // Inside a project the latest change is on top; the projects stay where they are
+        var turn = day
+        let two = day.sessions.filter { $0.project == "/demo/harbor" }, last = SideList.latest(two).last!
+        turn.sessions[turn.sessions.firstIndex { $0.id == last.id }!].face.since = Date()
+        let moved = SideList.entries(turn, .projects)
+        check(two.count > 1 && moved.compactMap { $0.session }.first { $0.project == "/demo/harbor" }?.id == last.id, "a session that begins a turn goes to the top of its project")
+        check(moved.compactMap { $0.project?.path } == p.compactMap { $0.project?.path }, "and no project moves for it")
+
         // Nothing moves under a hand
         var held = HeldList(p.map(\.key))
         _ = held.hold(.pointer, true)

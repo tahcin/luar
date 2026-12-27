@@ -92,6 +92,12 @@ final class StayBook {
 
     var paths: [String] { Array(stays.last.keys) }
     func has(_ path: String) -> Bool { stays.has(path) }
+    /// Each once, in the order they came to the sidebar; ones it never had follow as given.
+    func inOrder(_ keys: [String]) -> [String] {
+        let there = Set(keys)
+        var seen = Set<String>()
+        return (stays.order.filter(there.contains) + keys).filter { seen.insert($0).inserted }
+    }
 
     /// The sidebar asks at every look. `unseen`: nobody can see one go.
     func rows(open list: [String], page: String?, held: [String], stamps: [String: Double], unseen: Bool, now: Date = Date()) -> [String] {

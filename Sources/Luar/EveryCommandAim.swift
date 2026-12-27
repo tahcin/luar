@@ -166,7 +166,7 @@ enum EveryAim {
     private static func pages() {
         func real(_ p: String) -> String { let r = URL(fileURLWithPath: p).resolvingSymlinksInPath().path; return r.hasPrefix("/private/") ? String(r.dropFirst(8)) : r }
         /// What is only about a session, a pane or a terminal.
-        let sessions: [Commands.ID] = [.rename, .commit, .commitAndPush, .push, .stop, .splitRight, .splitDown, .closePane, .equalize, .previousPane, .nextPane, .clear, .find, .findNext, .findPrevious,
+        let sessions: [Commands.ID] = [.commit, .commitAndPush, .push, .stop, .splitRight, .splitDown, .closePane, .equalize, .previousPane, .nextPane, .clear, .find, .findNext, .findPrevious,
                                        .otherAccount, .resume, .fullSpeed, .markSeen, .copyBranch, .allowOnce, .deny, .panel, .focusPanel] + Commands.pages.map(\.command)
         func facts() -> Commands.Facts { Commands.forget(); return Commands.facts() }
         func run(_ id: Commands.ID) { Commands.forget(); Commands.run(id); C.wait(0.3) }
@@ -189,9 +189,12 @@ enum EveryAim {
                 let was = PinnedProjects.isPinned(project)
                 run(.pin); C.check("\(what): Pin pins it", PinnedProjects.isPinned(project) != was)
                 run(.pin); C.check("\(what): and unpins it", PinnedProjects.isPinned(project) == was)
+                run(.rename); C.check("\(what): Rename is about its name", (wc.desk?.page as? ProjectPage)?.isRenaming == true && wc.stage.panes.allSatisfy { !$0.chrome.head.isRenaming })
+                (C.window.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:))); C.wait(0.2)
+                C.check("\(what): and esc leaves it", (wc.desk?.page as? ProjectPage)?.isRenaming == false)
                 C.check("\(what): Finder, Continue last and Past sessions are for it", [Commands.ID.showInFinder, .continueLast, .pastSessions].allSatisfy { Commands.why($0, facts()) == nil })
             } else {
-                C.check("\(what): nothing that needs a project can be asked for", [Commands.ID.showInFinder, .copyPath, .continueLast, .pastSessions, .pin].allSatisfy { Commands.why($0, f) != nil })
+                C.check("\(what): nothing that needs a project can be asked for", [Commands.ID.showInFinder, .copyPath, .continueLast, .pastSessions, .pin, .rename].allSatisfy { Commands.why($0, f) != nil })
             }
             run(.newShell); C.wait(8) { wc.tabs.tabs.count == were.count + 1 && folder(wc.tabs.selectedID) != nil }
             let new = wc.tabs.tabs.first { !were.contains($0.id) }, want = project ?? Paths.home.path

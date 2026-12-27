@@ -132,6 +132,8 @@ enum PagesLive {
         Commands.run(.back); wait(0.5)
         check("Back", desk.page == nil && wc.tabs.selectedID != nil)
 
+        renamed(wc, desk, harbor, check, wait)
+
         // A project that is only pinned: unpinned it goes under Projects, and stays
         let kiln = base + "/kiln"
         try? fm.createDirectory(atPath: kiln, withIntermediateDirectories: true)
@@ -154,6 +156,70 @@ enum PagesLive {
         check("which takes it away", there() == nil)
         desk.sidebar.pointer(false)
         leave()
+    }
+
+    /// A project gets another name: in its row, on its page, and nowhere on the disk.
+    private static func renamed(_ wc: MainWindowController, _ desk: WindowDesk, _ path: String, _ check: (String, Bool, Any) -> Void, _ wait: (Double, () -> Bool) -> Void) {
+        guard let w = wc.window else { return }
+        let bar = desk.sidebar
+        func pause(_ s: Double) { wait(s) { false } }
+        func row() -> SideProjectRow? { bar.list.rows[SideList.project(path)] as? SideProjectRow }
+        func name() -> String { SessionStore.projectName(path) }
+        var field: NSTextView? { w.firstResponder as? NSTextView }
+        func write(_ s: String, _ end: Selector = #selector(NSResponder.insertNewline(_:))) {
+            field?.selectAll(nil)
+            if s.isEmpty { field?.deleteBackward(nil) } else { field?.insertText(s, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+            field?.doCommand(by: end); pause(0.3)
+        }
+        func click(_ v: NSView, _ clicks: Int) {
+            for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: t, location: v.convert(NSPoint(x: 90, y: v.bounds.midY), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) { t == .leftMouseDown ? v.mouseDown(with: e) : v.mouseUp(with: e) }
+            }
+        }
+        guard let first = row() else { check("the project has a row", false, bar.data.projects.map(\.path)); return }
+        check("its row's menu has Rename", Commands.forProject(path).contains { $0.row?.id == .rename && $0.row?.isEnabled == true }, "")
+
+        Commands.run(.rename, on: .init(project: path, from: first)); pause(0.2)
+        check("from its row: a field there, all of it chosen, and the sheet stays", row()?.isNamed == true && field?.string == name() && field?.selectedRange().length == name().utf16.count && desk.page == nil, field?.string ?? "no field")
+        bar.pointer(true)
+        write("  Quay   side ")
+        check("Return keeps it, with the pointer on the list too", name() == "Quay side" && row()?.title == "Quay side" && row()?.isNamed == false, [name(), row()?.title ?? "no row"])
+        bar.pointer(false)
+        check("the keyboard is back in the terminal", w.firstResponder is LuarTerminalView, w.firstResponder ?? "none")
+        check("the folder keeps its name, and its sessions their project", FileManager.default.fileExists(atPath: path) && wc.sessions.snapshot.live.allSatisfy { $0.projectKey == path } && wc.sessions.snapshot.live.count >= 3, wc.sessions.snapshot.live.map(\.projectKey))
+        check("kept in the settings", (UserDefaults.standard.dictionary(forKey: ProjectNames.key) as? [String: String])?[path] == "Quay side", "")
+
+        if let r = row() { click(r, 1); pause(0.3); click(r, 2); pause(0.3) }
+        check("a double click opens its page and the field in the row", desk.page?.place == .project(path) && row()?.isNamed == true && field?.string == "Quay side", field?.string ?? "no field")
+        write("Never", #selector(NSResponder.cancelOperation(_:)))
+        check("esc leaves it", name() == "Quay side" && row()?.isNamed == false, name())
+
+        guard let page = desk.page as? ProjectPage else { check("its page is there", false, ""); return }
+        check("the page says it", page.title == "Quay side" && (page.nameForFilm as? MWords)?.text == "Quay side", page.title)
+        Commands.run(.rename); pause(0.2)
+        check("⇧⌘R on its page: the large name is a field", page.isRenaming && field === page.fieldForChecks && row()?.isNamed == false && page.nameForFilm.isHidden, w.firstResponder ?? "none")
+        write("Pier")
+        check("and Return keeps it, on the page and in its row", name() == "Pier" && page.title == "Pier" && row()?.title == "Pier" && !page.isRenaming && !page.nameForFilm.isHidden, [name(), page.title, row()?.title ?? "no row"])
+        wait(1) { w.title == "Pier" }
+        check("and the window's title", w.title == "Pier", w.title)
+        check("the box has the keyboard again", field === page.box.box.text, w.firstResponder ?? "none")
+        Commands.run(.rename); pause(0.2)
+        field?.selectAll(nil); field?.insertText("Jetty", replacementRange: NSRange(location: NSNotFound, length: 0))
+        w.makeFirstResponder(page.box.box.text); pause(0.3)
+        check("a click elsewhere keeps it too", name() == "Jetty" && !page.isRenaming && field === page.box.box.text, name())
+        Commands.run(.rename); pause(0.2)
+        field?.selectAll(nil); field?.insertText("Mole", replacementRange: NSRange(location: NSNotFound, length: 0))
+        Commands.run(.home); pause(0.4)
+        check("and so does going away", name() == "Mole" && !page.isRenaming, name())
+        check("Home has nothing to rename", { Commands.forget(); return Commands.why(.rename, Commands.facts()) != nil }(), "")
+
+        wc.setSidebarOpen(false); pause(0.6)
+        Commands.run(.rename, on: .init(project: path, from: row())); pause(0.3)
+        check("where the sidebar is folded: on its page", (desk.page as? ProjectPage)?.isRenaming == true, desk.page?.place ?? "no page")
+        write("")
+        check("empty: its folder's name again", name() == "harbor" && ProjectNames.name(path) == nil && desk.page?.title == "harbor", [name(), desk.page?.title ?? ""])
+        wc.setSidebarOpen(true); pause(0.6)
     }
 }
 #endif

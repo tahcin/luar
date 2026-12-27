@@ -144,6 +144,8 @@ final class SideLine: NSView {
 class SideRow: MRow {
     fileprivate(set) var key = ""
     var onMenu: ((SideRow, _ from: NSView, _ trailing: Bool) -> Void)?
+    /// A double click on it.
+    var onRename: ((SideRow) -> Void)?
     /// The list's cursor while the keyboard is in it.
     var cursor = false { didSet { if cursor != oldValue { keyboardFocusRing = cursor; syncActs() } } }
     /// Only the drawing or the lantern is there.
@@ -328,10 +330,24 @@ class SideRow: MRow {
         super.mouseDragged(with: event)
     }
     override func mouseUp(with event: NSEvent) {
+        if namedBy(event) { return }
         let was = pressed
         pressed = nil
         guard was != nil else { isPressed = false; return }
         super.mouseUp(with: event)
+    }
+    /// The end of a double click: its name is written now. Both clicks were for this one: after the first the list may have
+    /// scrolled another row under the pointer.
+    fileprivate func namedBy(_ event: NSEvent) -> Bool {
+        guard event.clickCount == 2, pressed != nil, !folded, let onRename, bounds.contains(convert(event.locationInWindow, from: nil)) else { return false }
+        pressed = nil; isPressed = false
+        onRename(self)
+        return true
+    }
+    /// Where the name is written while it is being changed.
+    var fieldFrame: NSRect {
+        let h = DT.Size.controlInRow
+        return NSRect(x: Self.words - DT.Space.s8, y: style == .double ? DT.Space.s4 : ((bounds.height - h) / 2).rounded(), width: max(0, bounds.width - Self.words), height: h)
     }
     fileprivate func lifted(_ event: NSEvent) {}
     /// It can be carried away; else a hand that slips on it still presses it.
@@ -394,7 +410,6 @@ class SideHungRow: SideRow, NSDraggingSource {
 
     var onSplit: ((UUID) -> Void)?
     var onClose: ((UUID, NSView) -> Void)?
-    var onRename: ((SideHungRow) -> Void)?
     var onDrag: ((_ began: Bool) -> Void)?
 
     fileprivate init(_ title: String, hung: NSView, air: CGFloat) {
@@ -434,15 +449,8 @@ class SideHungRow: SideRow, NSDraggingSource {
         return SideActs([split, close])
     }
 
-    /// Where the name is written while it is being changed.
-    var fieldFrame: NSRect {
-        let h = DT.Size.controlInRow
-        return NSRect(x: Self.words - DT.Space.s8, y: style == .double ? DT.Space.s4 : ((bounds.height - h) / 2).rounded(), width: max(0, bounds.width - Self.words), height: h)
-    }
-
     override func mouseUp(with event: NSEvent) {
-        // both clicks were for this one: after the first the list may have scrolled another row under the pointer
-        if event.clickCount == 2, pressed != nil, !folded, hungID != nil, bounds.contains(convert(event.locationInWindow, from: nil)) { pressed = nil; isPressed = false; onRename?(self); return }
+        if namedBy(event) { return }
         if event.modifierFlags.contains(.option), let id = hungID, pressed != nil { pressed = nil; isPressed = false; onSplit?(id); return }
         super.mouseUp(with: event)
     }

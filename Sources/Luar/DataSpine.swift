@@ -80,6 +80,7 @@ final class DataSpine {
         on(AccountLogin.didChange) { $0.changed() }
         on(UsageLook.didChange) { $0.stepsMoved = true; $0.changed() }
         on(SidebarNames.didChange) { $0.changed() }
+        on(ProjectNames.didChange) { $0.changed() }
         on(PinnedProjects.didChange) { $0.pinsChanged() }
         // "tomorrow" is today now
         on(.NSCalendarDayChanged) { $0.stepsMoved = true; $0.changed() }

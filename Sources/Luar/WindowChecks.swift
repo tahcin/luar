@@ -70,7 +70,11 @@ enum WindowChecks {
         wait(3) { bar.order.count == 3 }
         check("a row for each", Set(bar.order) == [a, b, c], bar.order.count)
         check("the one you are in lies on paper", (bar.list.rows[SideList.session(c)] as? SideRow)?.isSelected == true)
-        check("projects by recency", bar.data.projects.first?.path.hasSuffix("orchard") == true, bar.data.projects.map(\.name))
+        check("projects stay in the order they came, the sessions in one are the latest first", bar.data.projects.map(\.name) == ["harbor", "orchard"] && bar.order == [b, a, c], [bar.data.projects.map(\.name), bar.order.map { $0 == a ? "a" : $0 == b ? "b" : "c" }])
+        LuarSettings.sort = .recent; wait(0.3)
+        check("projects by recency, for who chose that", bar.data.projects.first?.name == "orchard", bar.data.projects.map(\.name))
+        LuarSettings.sort = .own; wait(0.3)
+        check("and back where they were", bar.data.projects.map(\.name) == ["harbor", "orchard"], bar.data.projects.map(\.name))
         func core(_ id: UUID) -> SwiftTermCore? { wc.tabs.tab(id)?.core as? SwiftTermCore }
         check("the terminal has the keyboard", (w.firstResponder as? NSView).map { v in core(c)?.view.isDescendant(of: v) == true || v.isDescendant(of: core(c)!.view) } ?? false, w.firstResponder ?? "nil")
 
@@ -244,9 +248,10 @@ enum WindowChecks {
 
         wc.focusSidebar(nil); wait(0.2)
         check("the sidebar by key", bar.list.isFocused)
-        let at = bar.order.firstIndex(of: a) ?? 0
-        key(at + 1 < bar.order.count ? 125 : 126)
-        check("arrows look and stay", bar.list.isFocused && wc.tabs.selectedID == bar.order[at + 1 < bar.order.count ? at + 1 : at - 1], wc.tabs.selectedID as Any)
+        // to the other session of the same project: beyond it stands the next project's row
+        let at = bar.order.firstIndex(of: a) ?? 0, other = bar.order.firstIndex(of: b) ?? 0
+        key(other > at ? 125 : 126)
+        check("arrows look and stay", bar.list.isFocused && wc.tabs.selectedID == b, [at, other])
         let looked = wc.tabs.selectedID
         key(51)
         check("a bare delete closes nothing", wc.tabs.tabs.count == 3 && wc.tabs.parked.isEmpty)

@@ -18,7 +18,7 @@ Today it knows one agent through and through: [Claude Code](https://code.claude.
 
 It is small: 10 MB to download, 22 MB on disk, and next to nothing for the processor while your agents are quiet. After a working day it took about 130 MB of memory here. The agents' own processes come on top. [How that was measured](#how-it-is-built).
 
-I made Luar for my own work and share it in case it is useful to you. It is early (0.0.3) and few people have used it. If something breaks, [tell me](https://github.com/tahcin/luar/issues).
+I made Luar for my own work and share it in case it is useful to you. It is early (0.0.4) and few people have used it. If something breaks, [tell me](https://github.com/tahcin/luar/issues).
 
 ## Several accounts
 
@@ -149,7 +149,7 @@ This is what the projects' own pages said on 26 December 2026; I didn't try them
 
 You need a Mac with Apple silicon and macOS 14 or later (I made and tried it on 27; nobody has run it on 14 to 26 yet). For Claude Code sessions you also need an account it can use; if Claude Code itself is missing, Luar can start Anthropic's installer for you.
 
-1. Download `Luar-0.0.3.dmg` from the [releases](https://github.com/tahcin/luar/releases), open it and drag Luar into Applications.
+1. Download `Luar-0.0.4.dmg` from the [releases](https://github.com/tahcin/luar/releases), open it and drag Luar into Applications.
 2. Open Luar. **macOS will refuse the first time**, because Apple hasn't checked this app: that takes a paid developer account, which I don't have. macOS can't tell you whether the app is safe.
 3. If you want to open it anyway, close the message, open System Settings, Privacy & Security, scroll down to Security and choose **Open Anyway**. The button is there for about an hour.
 

@@ -200,10 +200,11 @@ enum LuarSettings {
 
     /// Read and set through ProjectOrderBook, which keeps the order itself.
     static func projectSort(_ store: UserDefaults = .standard) -> ProjectOrder.Sort {
-        ProjectOrder.Sort(rawValue: store.string(forKey: Key.projectSort.rawValue) ?? "") ?? .recent
+        ProjectOrder.Sort(rawValue: store.string(forKey: Key.projectSort.rawValue) ?? "") ?? .own
     }
+    static func choseProjectSort(_ store: UserDefaults) -> Bool { store.string(forKey: Key.projectSort.rawValue) != nil }
     static func setProjectSort(_ sort: ProjectOrder.Sort, _ store: UserDefaults = .standard) {
-        if sort == .recent { store.removeObject(forKey: Key.projectSort.rawValue) } else { store.set(sort.rawValue, forKey: Key.projectSort.rawValue) }
+        if sort == .own { store.removeObject(forKey: Key.projectSort.rawValue) } else { store.set(sort.rawValue, forKey: Key.projectSort.rawValue) }
         changed(Key.projectSort.rawValue)
     }
 

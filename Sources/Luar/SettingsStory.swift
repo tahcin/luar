@@ -157,7 +157,7 @@ final class SettingsStoryRow: SettingsRowView {
         }
     }
 
-    /// Its sentence, then what was added, changed and fixed: the word once at the left, the lines beside it.
+    /// Its sentence, then what was added, changed and fixed: the word once at the left, the lines beside it, each with a dot.
     fileprivate final class Text: SettingsFlat {
         private let line: MWords, parts: [(name: MWords, lines: [MWords])]
         init(_ v: StoryVersion) {
@@ -172,7 +172,7 @@ final class SettingsStoryRow: SettingsRowView {
             super.init(frame: .zero)
             wantsLayer = true
             addSubview(line)
-            rest = parts.map { p in { [unowned self] in p.name.setAccessibilityElement(false); addSubview(p.name); p.lines.forEach(addSubview) } }
+            rest = parts.map { p in { [unowned self] in p.name.setAccessibilityElement(false); addSubview(p.name); p.lines.forEach(addSubview); needsDisplay = true } }
         }
         private var rest: [() -> Void] = []
         /// Its groups of lines, still to be put on it.
@@ -201,6 +201,8 @@ final class SettingsStoryRow: SettingsRowView {
         private var ways = 0
         /// The words at the left, all as wide as the widest.
         private static var column: CGFloat { ceil(["Added", "Changed", "Fixed"].map { MType.width($0, DT.font(.body)) }.max()!) + DT.Space.s24 }
+        /// From where a line's dot begins to its first letter; a line that wraps goes on under that letter.
+        private static let dot: CGFloat = 4, indent: CGFloat = DT.Space.s16
         private func walk(_ width: CGFloat, _ put: (NSView, NSRect) -> Void) -> CGFloat {
             var y: CGFloat = 0
             let high = DT.line(line.font.pointSize)
@@ -209,12 +211,19 @@ final class SettingsStoryRow: SettingsRowView {
                 if i > 0 { y += DT.Space.s16 }
                 put(p.name, NSRect(x: 0, y: y, width: Self.column, height: high))
                 for (n, v) in p.lines.enumerated() {
-                    let h = v.size(within: width - Self.column).height
-                    put(v, NSRect(x: Self.column, y: y, width: width - Self.column, height: h))
+                    let h = v.size(within: width - Self.column - Self.indent).height
+                    put(v, NSRect(x: Self.column + Self.indent, y: y, width: width - Self.column - Self.indent, height: h))
                     y += h + (n == p.lines.count - 1 ? 0 : DT.Space.s6)
                 }
             }
             return y
+        }
+        /// In the middle of the line's first row.
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            DT.ink3.setFill()
+            let high = DT.line(line.font.pointSize), z = Self.dot
+            for w in parts.flatMap(\.lines) where w.superview === self { NSBezierPath(ovalIn: NSRect(x: w.frame.minX - Self.indent, y: w.frame.minY + (high - z) / 2, width: z, height: z)).fill() }
         }
         func height(_ width: CGFloat) -> CGFloat { walk(width) { _, _ in } }
         override func layout() {

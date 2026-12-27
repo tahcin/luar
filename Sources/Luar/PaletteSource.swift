@@ -136,7 +136,7 @@ struct PaletteSetting {
         pins.forEach { seen.insert($0) }
         for p in data.projects.map(GitWorktree.projectKey(for:)) where !p.isEmpty && seen.insert(p).inserted { rest.append(p) }
         guard let order = DataSpine.shared?.order.order else { return pins + open.filter { !pins.contains($0) } + rest }
-        let a = order.arrange(pinned: pins, others: open)
+        let a = order.arrange(pinned: pins, others: StayBook.shared.inOrder(open))
         return a.pinned + a.others + rest
     }
     var here: String? {
@@ -291,7 +291,7 @@ struct PaletteSetting {
         tokens.forEach(NotificationCenter.default.removeObserver)
         tokens = []
         guard on else { attend(nil); return }
-        for name in [DataSpine.didChange, SessionTurns.didChange, AccountLogin.didChange, PinnedProjects.didChange, ProjectFaces.didChange] {
+        for name in [DataSpine.didChange, SessionTurns.didChange, AccountLogin.didChange, PinnedProjects.didChange, ProjectFaces.didChange, ProjectNames.didChange] {
             tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.onChange?() } })
         }
     }

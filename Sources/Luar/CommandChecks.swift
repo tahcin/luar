@@ -407,11 +407,11 @@ enum CommandChecks {
                 && r.key == Commands.key(r.id) && r.icon == Commands[r.id].icon
         }, [:])
         let p = Commands.project(.init(project: "/demo/harbor"), f, onPage: false)
-        check("project-menu", tidy(p) && ids(p) == [.open, .newSession, .continueLast, .pastSessions, .newShell, .pin, .sortProjects, .showInFinder, .copyPath], ["got": ids(p).map(\.rawValue)])
+        check("project-menu", tidy(p) && ids(p) == [.open, .newSession, .continueLast, .pastSessions, .newShell, .pin, .rename, .sortProjects, .showInFinder, .copyPath], ["got": ids(p).map(\.rawValue)])
         check("page-menu", tidy(Commands.project(.init(project: "/demo/harbor"), f, onPage: true)) && !ids(Commands.project(.init(project: "/demo/harbor"), f, onPage: true)).contains(.pin), [:])
         f.project?.missing = true
         f.onProject = true
-        check("project-menu-missing", ids(Commands.project(.init(project: "/demo/harbor"), f, onPage: false)) == [.locate, .copyPath, .pin]
+        check("project-menu-missing", ids(Commands.project(.init(project: "/demo/harbor"), f, onPage: false)) == [.locate, .copyPath, .pin, .rename]
             && Commands.why(.newSession, f) != nil, [:])
         f.onProject = false
         check("missing-project-never-blocks-the-key", Commands.why(.newSession, f) == nil, [:])

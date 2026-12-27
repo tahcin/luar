@@ -99,15 +99,19 @@ enum SideList {
         f.wantsYou ? "needs" : f.state == .working ? "working" : f.state == .done || f.state == .seen ? "done" : "idle"
     }
 
+    /// The last one to change is on top; the others keep the order of their tabs. A change is a turn that begins or ends, or a
+    /// question: never output streaming by, so two busy ones don't swap back and forth.
+    static func latest(_ list: [SideSession]) -> [SideSession] {
+        list.enumerated().sorted { $0.element.face.since != $1.element.face.since ? $0.element.face.since > $1.element.face.since : $0.offset < $1.offset }.map(\.element)
+    }
+
     static func entries(_ d: SideData, _ style: SideStyle, shut: Set<String> = []) -> [SideEntry] {
         let box = d.box != .none, empty = [SideEntry(key: box ? "empty.box" : "empty", kind: .empty(box: box, old: d.hasOld))]
         guard !d.projects.isEmpty else { return empty }
         var out: [SideEntry] = []
         if style == .inbox {
             for g in groups {
-                // the last one to change is on top; the others keep the order of their tabs
-                let list = d.sessions.enumerated().filter { group(of: $0.element.face) == g.id }
-                    .sorted { $0.element.face.since != $1.element.face.since ? $0.element.face.since > $1.element.face.since : $0.offset < $1.offset }.map(\.element)
+                let list = latest(d.sessions.filter { group(of: $0.face) == g.id })
                 // a group with nothing in it says nothing
                 if list.isEmpty { continue }
                 out.append(SideEntry(key: "g:" + g.id, kind: .group(g.id, name: g.name, count: list.count), group: g.id))
@@ -121,7 +125,7 @@ enum SideList {
         for (name, list) in [("Pinned", pins), ("Projects", others)] where !list.isEmpty {
             out.append(SideEntry(key: "h:" + name, kind: .section(name, menu: name == "Projects" || others.isEmpty)))
             for p in list {
-                let mine = d.sessions.filter { $0.project == p.path }, shells = d.shells.filter { $0.project == p.path }, open = !shut.contains(p.path)
+                let mine = latest(d.sessions.filter { $0.project == p.path }), shells = d.shells.filter { $0.project == p.path }, open = !shut.contains(p.path)
                 let holds: SideEntry.Holds = p.broken ? .broken : mine.isEmpty && shells.isEmpty ? .none : mine.contains { $0.face.wantsYou } ? .wants : mine.contains { $0.face.state == .working } ? .working
                     : shells.contains { $0.runs || $0.news } ? .shell : .quiet
                 out.append(SideEntry(key: project(p.path), kind: .project(p, open: open, holds: holds)))

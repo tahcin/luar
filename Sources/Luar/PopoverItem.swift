@@ -105,7 +105,7 @@ final class StatusLantern {
         self.button = button
         self.store = store
         button.imagePosition = .imageLeading
-        for n in [DataSpine.didChange, .settingsChanged, AccountPrefs.didChange] {
+        for n in [DataSpine.didChange, .settingsChanged, AccountPrefs.didChange, ProjectNames.didChange] {
             observers.append(NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lookSoon() } })
         }
         store.awake.objectWillChange.sink { [weak self] in self?.lookSoon() }.store(in: &bag)

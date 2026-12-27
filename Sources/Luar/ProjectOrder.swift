@@ -1,7 +1,9 @@
 import Foundation
 
-// The order projects are listed in (REDESIGN, "Project order"): the one worked on most recently first, pinned ones as
-// their own group above the rest. The sidebar, Home and ⌘K use the same one.
+// The order projects are listed in (REDESIGN, "Project order"): they stay where they are, a new one comes last, and only a
+// drag moves one. Whoever wants it has the one worked on most
+// recently first ("Most recent"). Pinned ones are their own group above the rest. The sidebar, Home and ⌘K use the same one.
+// The sessions inside a project do move, the latest first (`SideList.latest`).
 //
 // "Worked on" is something that happened, never output streaming by, so two busy projects don't swap back and forth.
 // Costs nothing at rest: a small dictionary in Luar's settings, written a couple of seconds after an event.
@@ -47,6 +49,9 @@ struct ProjectOrder: Equatable {
         }
         return keys.enumerated().sorted(by: before).map(\.element)
     }
+
+    /// The one worked on last first, however the list is sorted: for a short choice, where nothing stands that could move.
+    func latest(_ keys: [String]) -> [String] { var o = self; o.sort = .recent; return o.arrange(keys) }
 
     func arrange(pinned: [String], others: [String]) -> (pinned: [String], others: [String]) {
         let pins = Set(pinned)
@@ -152,6 +157,8 @@ final class ProjectOrderBook {
     private static let stampsKey = "projects.recency"
     /// The sidebar's own key, so today's drag order carries over.
     private static let ownKey = "sidebarProjectOrder"
+    /// Projects stand still since then.
+    private static let stillKey = "projects.stand"
 
     private(set) var order: ProjectOrder
     private let store: UserDefaults
@@ -161,6 +168,13 @@ final class ProjectOrderBook {
         self.store = store
         order = ProjectOrder(sort: LuarSettings.projectSort(store), stamps: store.dictionary(forKey: Self.stampsKey) as? [String: Double] ?? [:],
                              own: store.stringArray(forKey: Self.ownKey) ?? [])
+        guard !store.bool(forKey: Self.stillKey) else { return }
+        store.set(true, forKey: Self.stillKey)
+        // They moved by themselves until now: they stay as they stood last, so nothing jumps.
+        guard !LuarSettings.choseProjectSort(store), !order.stamps.isEmpty else { return }
+        let ranked = Set(order.own)
+        order.own = order.latest(order.own + order.stamps.keys.filter { !ranked.contains($0) }.sorted())
+        store.set(order.own, forKey: Self.ownKey)
     }
 
     func happened(_ event: ProjectOrder.Event, in key: String, at: Date = Date()) {

@@ -226,7 +226,7 @@ enum SettingsList {
             .init(rows: [
                 E(id: "side", name: "Sidebar", help: { "By project, or what needs you first across all of them." }, words: "inbox projects layout list",
                   kind: .segments(["Projects", "Inbox"], get: { page.now.sideIsInbox ? 1 : 0 }, set: { LuarSettings.sidebarIsInbox = $0 == 1 })),
-                E(id: "sort", name: "Sort projects", help: { "Most recent moves a project up when you work in it. Pinned ones stay on top." }, words: "order recent",
+                E(id: "sort", name: "Sort projects", help: { "In your own order they stay where you drag them. Most recent moves one up when you work in it." }, words: "order recent",
                   kind: .pick({ [.init(title: "Most recent", on: LuarSettings.sort == .recent), .init(title: "My own order", on: LuarSettings.sort == .own)] },
                               set: { LuarSettings.sort = $0 == 0 ? .recent : .own })),
             ]),

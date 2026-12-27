@@ -28,6 +28,8 @@ final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
     var onClose: ((UUID, _ from: NSView?) -> Void)?
     /// nil: back to Claude's own name.
     var onRenamed: ((UUID, String) -> Void)?
+    /// Empty: back to its folder's name. nil: a project can't be renamed here.
+    var onProjectRenamed: ((String, String) -> Void)?
     var onNewSession: ((String?, _ from: NSView) -> Void)?
     var onNewProject: ((NSView) -> Void)?
     var onBringIn: ((NSView) -> Void)?
@@ -70,7 +72,7 @@ final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
     private var shown: [SideEntry] { held.shown.compactMap { entries[$0] } }
     private var pointedAccount: String?
     private var cursor: String?
-    private var renaming: (id: UUID, field: MTextField, watch: NSObjectProtocol)?
+    private var renaming: (field: MTextField, watch: NSObjectProtocol, keep: (String) -> Void)?
     private var ages: DispatchWorkItem?
     /// The window shows it (nothing is watched or timed otherwise).
     var onScreen = false { didSet { if onScreen != oldValue { onScreen ? repaint() : ages?.cancel() } } }
@@ -399,6 +401,7 @@ final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
             r.onClick = { [weak self, weak r] in if let r, let p = r.project?.path { self?.onProject?(p, r, false) } }
             if !isSample { r.onMenu = { [weak self] r, from, trailing in self?.menu(r, from: from, trailing: trailing) } }
             r.onToggle = { [weak self] p in self?.toggle(p) }
+            if onProjectRenamed != nil { r.onRename = { [weak self] r in self?.rename(r) } }
             r.onNew = { [weak self, weak r] p in if let r { self?.onNewSession?(p, r) } }
             r.onDrag = { [weak self] r, e in self?.carry(r, e) }
             return r
@@ -472,12 +475,20 @@ final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
 
     // MARK: A name of your own
 
-    private weak var named: SideHungRow?
+    private weak var named: SideRow?
     /// In the row itself: a double click on it.
-    private func rename(_ r: SideHungRow) {
-        guard let id = r.hungID else { return }
+    private func rename(_ r: SideRow) {
+        if let id = (r as? SideHungRow)?.hungID {
+            // left as it was, a shell goes on being called by what it does
+            write(on: r, empty: r.title) { [weak self, weak r] text in if !(r is SideShellRow && text == r?.title) { self?.onRenamed?(id, text) } }
+        } else if let p = (r as? SideProjectRow)?.project, onProjectRenamed != nil {
+            write(on: r, empty: ProjectNames.folder(p.path)) { [weak self] text in if text != p.name { self?.onProjectRenamed?(p.path, text) } }
+        }
+    }
+    /// `empty`: what stands there when nothing is written.
+    private func write(on r: SideRow, empty: String, keep: @escaping (String) -> Void) {
         endRename(commit: false)
-        let f = MTextField(placeholder: r.title, text: r.title)
+        let f = MTextField(placeholder: empty, text: r.title)
         f.frame = r.fieldFrame
         r.isNamed = true
         named = r
@@ -487,7 +498,7 @@ final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
         let w = NotificationCenter.default.addObserver(forName: NSControl.textDidEndEditingNotification, object: f.field, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.endRename(commit: true) }
         }
-        renaming = (id, f, w)
+        renaming = (f, w, keep)
         _ = held.hold(.keyboard, true)
         f.focus()
         f.field.currentEditor()?.selectAll(nil)
@@ -499,6 +510,14 @@ final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
         rename(r)
         return true
     }
+    /// The same for a project's row.
+    func rename(project path: String) -> Bool {
+        let key = SideList.project(path)
+        guard !folded, onProjectRenamed != nil, let r = list.rows[key] as? SideProjectRow, !r.isGap else { return false }
+        reveal(key: key)
+        rename(r)
+        return true
+    }
     private func endRename(commit: Bool) {
         guard let r = renaming else { return }
         renaming = nil
@@ -506,8 +525,7 @@ final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
         let text = r.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         r.field.removeFromSuperview()
         named?.isNamed = false
-        // left as it was, a shell goes on being called by what it does
-        if commit, !(named is SideShellRow && text == named?.title) { onRenamed?(r.id, text) }
+        if commit { r.keep(text) }
         if !list.isFocused { hold(.keyboard, false) }
     }
 
@@ -595,6 +613,7 @@ final class SideColumn: NSView, MGrounded, MTipSide, MHoverAware {
 
     #if DEBUG
     var cursorForChecks: String? { cursor }
+    var isRenaming: Bool { renaming != nil }
     #endif
     /// An arrow opens the row it comes to, which gives the keyboard to the terminal for a moment: the list still has it, and
     /// must not move meanwhile.

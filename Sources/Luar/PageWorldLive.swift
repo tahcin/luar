@@ -36,7 +36,7 @@ final class LiveWorld: PageWorld {
     init(_ wc: MainWindowController) {
         self.wc = wc
         let nc = NotificationCenter.default
-        for n in [DataSpine.didChange, PinnedProjects.didChange, ProjectFaces.didChange, AccountPrefs.didChange, GitWorktree.didChange, SidebarNames.didChange, You.didChange] {
+        for n in [DataSpine.didChange, PinnedProjects.didChange, ProjectFaces.didChange, AccountPrefs.didChange, GitWorktree.didChange, SidebarNames.didChange, ProjectNames.didChange, You.didChange] {
             observers.append(nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.moved() } })
         }
         observers.append(nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: wc.window, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.front() } })
@@ -92,7 +92,7 @@ final class LiveWorld: PageWorld {
         h.wants = spine.wantsYou
         h.working = listed.filter { $0.state == .working }.count
         let live = Dictionary(wc.sessions.snapshot.live.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let order = spine.order.order.arrange(Array(Set(live.values.map(\.projectKey))))
+        let order = spine.order.order.latest(Set(live.values.map(\.projectKey)).sorted())
         let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         func rank(_ f: SessionFace) -> (Int, Int, TimeInterval) { (Self.urgency(f), live[f.id].flatMap { place[$0.projectKey] } ?? .max, -f.since.timeIntervalSince1970) }
         h.recent = listed.filter { !$0.wantsYou && !$0.ended }.sorted { rank($0) < rank($1) }.prefix(3).map { session($0, live[$0.id]) }
@@ -273,7 +273,7 @@ final class LiveWorld: PageWorld {
     var projects: [PageProject] {
         var out: [String] = []
         if let spine {
-            let known = Array(Set(wc.sessions.snapshot.live.map(\.projectKey) + EarlierBook.shared.paths + StayBook.shared.paths)), a = spine.order.order.arrange(pinned: PinnedProjects.paths, others: known)
+            let known = StayBook.shared.inOrder(wc.sessions.snapshot.live.map(\.projectKey) + EarlierBook.shared.paths + StayBook.shared.paths.sorted()), a = spine.order.order.arrange(pinned: PinnedProjects.paths, others: known)
             out = a.pinned + a.others
         }
         for p in data.projects.map(ProjectHome.project(forCwd:)) where !out.contains(p) && p != Paths.home.path && !LauncherRecents.isScratch(p) { out.append(p) }
@@ -393,6 +393,7 @@ final class LiveWorld: PageWorld {
         changed()
     }
     func pin(project: String, _ on: Bool) { PinnedProjects.byHand(project, on, wc) }
+    func rename(project: String, _ name: String) { ProjectNames.named(name, project) }
     func shell(in project: String) { wc.startShell(in: project) }
     func sheet(_ id: String, from: NSView) { wc.presentSheet(id, from: from) }
 

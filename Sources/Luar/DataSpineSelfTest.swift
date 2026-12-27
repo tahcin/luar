@@ -731,6 +731,18 @@ enum DataSpineSelfTest {
 
         let domain = "luar.spine.\(getpid())", store = UserDefaults(suiteName: domain)!
         defer { store.removePersistentDomain(forName: domain) }
+        store.set(["a": 1.0, "b": 3.0, "c": 2.0], forKey: "projects.recency"); store.set(["a"], forKey: "sidebarProjectOrder")
+        var still = ProjectOrderBook(store: store)
+        check("book: projects that moved until now stay as they stood", still.sort == .own && still.order.arrange(["a", "b", "c"]) == ["b", "c", "a"], still.order)
+        still.happened(.sent, in: "a", at: t0); still.save()
+        same("book: and work in one moves none", still.order.arrange(["a", "b", "c", "new"]), ["b", "c", "a", "new"])
+        still = ProjectOrderBook(store: store)
+        same("book: nor does the next start", still.order.arrange(["a", "b", "c"]), ["b", "c", "a"])
+        same("book: a short choice still begins with the latest", still.order.latest(["b", "c", "a"]), ["a", "b", "c"])
+        still.sort = .recent
+        check("book: who wants the latest first chooses it, for good", ProjectOrderBook(store: store).order.arrange(["a", "b", "c"]) == ["a", "b", "c"], still.order)
+        store.removePersistentDomain(forName: domain)
+        LuarSettings.setProjectSort(.recent, store)
         let book = ProjectOrderBook(store: store)
         book.happened(.sent, in: "a", at: t0); book.happened(.sent, in: "b", at: t0.addingTimeInterval(1))
         let before = book.drag(group: ["a", "b"], shown: ["b", "a"])

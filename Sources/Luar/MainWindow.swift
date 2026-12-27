@@ -578,7 +578,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     /// when it changed.
     private var titlePending = false
     private var titleSetAt: CFTimeInterval = 0
-    private func scheduleTitle() {
+    func scheduleTitle() {
         guard !titlePending else { return }
         titlePending = true
         let wait = max(0, 0.25 - (CACurrentMediaTime() - titleSetAt))

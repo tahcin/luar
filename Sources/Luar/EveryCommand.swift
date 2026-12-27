@@ -62,7 +62,7 @@ enum EveryCommand {
         p[.newSession] = Proof("a box to write in has the caret") { was, now in now["page"] != "" && now["keyboard"] == "the start box" && (was["page"] != now["page"] || answered(was, now)) }
         p[.newProject] = becomes("sheet", "newproject", "the New project sheet is open")
         p[.newShell] = Proof("one more shell, and it is the one on screen") { was, now in number(now, "tabs") == number(was, "tabs") + 1 && was["selected"] != now["selected"] && now["selected.kind"] == "shell" }
-        p[.rename] = Proof("the session's name in its header is a field with the caret") { _, now in now["renaming"] != "" && now["keyboard"]!.contains("field") }
+        p[.rename] = Proof("the session's name in its header, or the project's on its page or in its row, is a field with the caret") { _, now in now["renaming"] != "" && (now["keyboard"]!.contains("field") || now["renaming"] == "row" && now["keyboard"] == "the sidebar") }
         p[.reopen] = Proof("the closed one is back and on screen") { was, now in number(now, "tabs") == number(was, "tabs") + 1 && (now["selected"] != "" || was["order"] != now["order"]) }
         p[.splitRight] = Proof("it asks what goes beside, or one more pane stands there") { was, now in was["menu"] != now["menu"] && now["menu"] != "" || number(now, "panes") > number(was, "panes") }
         p[.splitDown] = Proof("it asks what goes below, or one more pane stands there") { was, now in was["menu"] != now["menu"] && now["menu"] != "" || number(now, "panes") > number(was, "panes") }
@@ -182,6 +182,7 @@ enum EveryCommand {
         l["scrollback"] = core.map { $0.debugScroll(nil).contains("knob=true") ? "some" : "0" } ?? "0"
         let chrome = wc.stage.panes.indices.contains(wc.stage.focusedIndex) ? wc.stage.panes[wc.stage.focusedIndex].chrome : nil
         l["renaming"] = wc.stage.panes.filter(\.chrome.head.isRenaming).compactMap { $0.tabID?.uuidString }.joined(separator: ",")
+            + ((wc.desk?.page as? ProjectPage)?.isRenaming == true ? "page" : "") + (wc.desk?.sidebar.isRenaming == true ? "row" : "")
         l["find"] = chrome?.find.map { "open " + $0.text } ?? ""
         l["match"] = core?.terminalView.searchMatchSummary(chrome?.find?.text ?? "Line").index.description ?? ""
         l["toast"] = Toasts.debug(press: false) == "none" ? "" : Toasts.debug(press: false)

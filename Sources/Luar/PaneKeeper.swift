@@ -20,7 +20,7 @@ final class PaneKeeper {
         self.stage = stage
         let nc = NotificationCenter.default
         func on(_ n: Notification.Name) { observers.append(nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.soon() } }) }
-        for n in [DataSpine.didChange, SessionTurns.didChange, SidebarNames.didChange, AccountLogin.didChange, NSWindow.didBecomeKeyNotification,
+        for n in [DataSpine.didChange, SessionTurns.didChange, SidebarNames.didChange, ProjectNames.didChange, AccountLogin.didChange, NSWindow.didBecomeKeyNotification,
                   NSWindow.didResignKeyNotification, NSWindow.didChangeOcclusionStateNotification] { on(n) }
         GitStatusCenter.shared.observe(self) { [weak self] in self?.soon() }
         Commands.hooks.split = { [weak stage] axis, from in stage?.choose(axis == .columns ? .right : .below, from: from) }

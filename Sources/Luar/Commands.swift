@@ -297,6 +297,8 @@ enum Commands {
         var steps: (() -> [UUID])?
         /// Renaming in the header. Until then in the sidebar.
         var rename: ((UUID) -> Void)?
+        /// A project's name: in its row when it was chosen there, else on its page.
+        var renameProject: ((_ path: String, _ from: NSView?) -> Void)?
         /// Closing with the question at the control it was chosen from.
         var close: ((UUID, NSView?) -> Void)?
         /// Choosing what goes into a new pane.

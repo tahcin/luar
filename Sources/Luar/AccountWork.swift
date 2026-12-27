@@ -52,7 +52,7 @@ struct AccountWork {
     func projects(_ most: Int = 8) -> [String] {
         var out: [String] = []
         let spine = DataSpine.shared, live = env.sessions?.snapshot.live.filter { $0.status != .exited }.map(\.projectKey) ?? []
-        let known = spine?.order.order.arrange(pinned: PinnedProjects.paths, others: live + env.store.recentFolders)
+        let known = spine.map { s in (pinned: s.order.order.arrange(PinnedProjects.paths), others: s.order.order.latest(live + env.store.recentFolders)) }
         for p in known.map({ $0.pinned + $0.others }) ?? PinnedProjects.paths + live + env.store.recentFolders where !out.contains(p) && FileManager.default.fileExists(atPath: p) {
             out.append(p)
             if out.count == most { break }

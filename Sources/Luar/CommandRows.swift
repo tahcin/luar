@@ -89,8 +89,8 @@ extension Commands {
     /// Its page has the pin beside the name: once is enough.
     static func project(_ scope: Scope, _ f: Facts, onPage: Bool) -> [Entry] {
         guard let p = f.project else { return [] }
-        if p.missing { return entries([[.locate, .copyPath], onPage ? [] : [.pin], [.removeProject]], scope, f) }
-        return entries([(onPage ? [] : [.open]) + [.newSession, .continueLast, .pastSessions, .newShell], (onPage ? [] : [.pin]) + [.sortProjects], [.showInFinder, .copyPath], [.removeProject]], scope, f)
+        if p.missing { return entries([[.locate, .copyPath], (onPage ? [] : [.pin]) + [.rename], [.removeProject]], scope, f) }
+        return entries([(onPage ? [] : [.open]) + [.newSession, .continueLast, .pastSessions, .newShell], (onPage ? [] : [.pin]) + [.rename, .sortProjects], [.showInFinder, .copyPath], [.removeProject]], scope, f)
     }
 
     /// Right-click in a session's terminal.
@@ -115,12 +115,12 @@ extension Commands {
         // Not in there: ⌘K itself, what only works on the text you are in, and going to a session (they are rows).
         let mine: Set<ID> = [.rename, .close, .splitRight, .splitDown, .closePane, .stop, .otherAccount, .commit, .commitAndPush, .push, .clear, .find,
                              .resume, .copyBranch, .fullSpeed, .markSeen, .removeWorktree]
-        let project: Set<ID> = [.project, .continueLast, .pastSessions, .pin, .showInFinder, .copyPath, .newShell]
+        let project: Set<ID> = [.rename, .project, .continueLast, .pastSessions, .pin, .showInFinder, .copyPath, .newShell]
         let left: Set<ID> = [.removeProject, .palette, .findNext, .findPrevious, .open, .allowOnce, .deny, .locate, .minimize, .zoom, .bringAllToFront, .hide, .hideOthers,
                              .showAll, .closeWindow]
         let rows = all.compactMap { c -> Row? in
             if left.contains(c.id) || c.id.jump != nil || typed.contains(c.id) { return nil }
-            let about = mine.contains(c.id) ? f.session?.title : project.contains(c.id) ? f.project.map { SessionStore.projectName($0.path) }
+            let about = mine.contains(c.id) && (f.session != nil || c.id != .rename) ? f.session?.title : project.contains(c.id) ? f.project.map { SessionStore.projectName($0.path) }
                 : c.id.page != nil ? "Side panel" : nil
             return row(c.id, scope, f, detail: about)
         }

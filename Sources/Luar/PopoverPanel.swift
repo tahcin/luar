@@ -188,7 +188,7 @@ final class PopoverPanel: NSObject, NSWindowDelegate {
         observers.append(nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated { if let w = note.object as? NSWindow, w === MainWindowController.existing?.window { self?.hide() } }
         })
-        for n in [DataSpine.didChange, AccountPrefs.didChange, AccountLogin.didChange, UsageLook.didChange] {
+        for n in [DataSpine.didChange, AccountPrefs.didChange, ProjectNames.didChange, AccountLogin.didChange, UsageLook.didChange] {
             observers.append(nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lookSoon() } })
         }
         store.objectWillChange.sink { [weak self] _ in self?.lookSoon() }.store(in: &bag)

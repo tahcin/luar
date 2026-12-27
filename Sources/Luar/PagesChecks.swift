@@ -198,6 +198,35 @@ enum PagesChecks {
             long.setVisible(false)
         }
         put(page.view, NSSize(width: 1148, height: 884))
+        // Its name, written where it stands
+        page.beginRename()
+        if let f = page.fieldForChecks {
+            check("the field lies on the name", abs(f.frame.minY - page.nameForFilm.frame.minY) <= 4 && f.frame.minX == page.nameForFilm.frame.minX && f.frame.size == page.nameForFilm.frame.size && f.string == page.title && page.pin.isHidden, (f.frame, page.nameForFilm.frame))
+            /// The highest and the lowest row of pixels its letters touch, in points from the top of the page.
+            func ink(_ v: NSView) -> [CGFloat] {
+                guard let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return [] }
+                v.cacheDisplay(in: v.bounds, to: r)
+                let k = CGFloat(r.pixelsHigh) / v.bounds.height, rows = (0..<r.pixelsHigh).filter { y in (0..<r.pixelsWide).contains { (r.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.5 } }
+                return [rows.first, rows.last].compactMap { $0.map { v.frame.minY + CGFloat($0) / k } }
+            }
+            f.setSelectedRange(NSRange(location: 0, length: 0)); f.insertionPointColor = .clear
+            page.nameForFilm.isHidden = false
+            let letters = (ink(f), ink(page.nameForFilm))
+            page.nameForFilm.isHidden = true; f.insertionPointColor = DT.ink
+            check("its letters stay where they were", letters.0.count == 2 && letters.1.count == 2 && zip(letters.0, letters.1).allSatisfy { abs($0 - $1) <= 0.5 }, letters)
+            let line = page.box.frame.minY
+            f.selectAll(nil); f.insertText(String(repeating: "A name that goes on and on ", count: 5), replacementRange: NSRange(location: NSNotFound, length: 0)); wait(0.05)
+            check("a long one has the room it needs", f.frame.height >= f.used && f.frame.height > 40 && page.box.frame.minY >= f.frame.maxY && page.box.frame.minY != line, (f.frame, f.used, page.box.frame))
+            f.selectAll(nil); f.insertText("Two\nlines", replacementRange: NSRange(location: NSNotFound, length: 0)); wait(0.05)
+            check("it is one line, whatever was pasted", f.string == "Two lines", f.string)
+            f.selectAll(nil); f.deleteBackward(nil); wait(0.05)
+            check("empty, it says what the folder is called", f.placeholder == "harbor" && f.frame.width < page.nameForFilm.frame.width && abs(f.frame.midX - page.nameForFilm.frame.midX) <= 1, f.frame)
+            world.onChange?(); wait(0.05)
+            check("news doesn't take it away", page.isRenaming && f.superview != nil)
+            f.insertText("Quay", replacementRange: NSRange(location: NSNotFound, length: 0)); f.doCommand(by: #selector(NSResponder.insertNewline(_:))); wait(0.05)
+            check("Return keeps it", world.said.contains("rename project /demo/harbor Quay") && page.title == "Quay" && !page.isRenaming && !page.pin.isHidden && beside(), page.title)
+            world.rename(project: "/demo/harbor", "Harbor"); wait(0.05)
+        } else { check("the name can be written", false) }
 
         page.openForPicture("early"); wait(0.3)
         check("all from before, and a field to find one", rows(page.view).count == 9 && all(page.view).contains { $0 is MSearchField && !$0.isHiddenOrHasHiddenAncestor }, rows(page.view).count)

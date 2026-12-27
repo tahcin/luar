@@ -19,6 +19,8 @@ import AppKit
     let column = PageColumn(fades: true)
     private let lamp: ProjectLantern, hook = Hook()
     private let name = MWords("", font: DT.display(), color: DT.ink, align: .center, line: 40, balanced: true)
+    /// It is being written, where it stands.
+    private var writes: MWritingView?
     private let stand = PageSentence(font: DT.lead(), align: .center, line: 22)
     let box: StartBox
     /// Pinned to the top of the sidebar or not, beside the name.
@@ -132,6 +134,7 @@ import AppKit
     private(set) var isVisible = false
     func setVisible(_ on: Bool) {
         guard on != isVisible else { return }
+        if !on { endRename(keep: true) }
         isVisible = on
         world.onChange = on ? { [weak self] in self?.refresh() } : nil
         if !on { world.left(path) }
@@ -141,6 +144,7 @@ import AppKit
     func show(_ place: StagePlace) {
         guard case .project(let p) = place else { return }
         guard p != path else { refresh(); return }
+        endRename(keep: true)
         // from one project to the next in place: never an empty page between them
         if isVisible { MMotion.crossfade(column, duration: DT.Motion.quick) }
         if isVisible { world.left(path) }
@@ -191,7 +195,7 @@ import AppKit
         let moved = !first && f.sessions.map(\.id) != facts.sessions.map(\.id) || f.servers.map(\.id) != facts.servers.map(\.id)
         facts = f
         root.setAccessibilityLabel("\(f.name), project")
-        name.text = f.name
+        if writes == nil { name.text = f.name }
         lamp.icon = f.drawing
         lamp.name = f.name
         if first { settle { lamp.set(f.lamp); sayPin() } } else { lamp.set(f.lamp); sayPin() }
@@ -290,7 +294,7 @@ import AppKit
         let now = Set((alive + early + ideas + rest).map(ObjectIdentifier.init))
         let s = column.sheet
         for v in alive + early + ideas + rest where v.superview !== s { s.addSubview(v) }
-        let fixed: [NSView] = [lamp, hook, name, pin, stand, box, shell, more]
+        let fixed: [NSView] = [lamp, hook, name, pin, stand, box, shell, more] + (writes.map { [$0] } ?? [])
         for v in s.subviews where !now.contains(ObjectIdentifier(v)) && !fixed.contains(where: { $0 === v }) { v.removeFromSuperview() }
         kept = kept.filter { now.contains(ObjectIdentifier($0.value.view)) }
     }
@@ -590,6 +594,7 @@ import AppKit
 
     #if DEBUG
     var nameForFilm: NSView { name }
+    var fieldForChecks: MWritingView? { writes }
     func openForPicture(_ what: String) {
         switch what {
         case "ran": toggle(.ran)
@@ -601,6 +606,67 @@ import AppKit
     /// For the checks.
     var rowsForChecks: [NSView] { alive + early + rest + ideas }
     #endif
+
+    // MARK: A name of your own
+
+    /// The name turns into a field where it stands. Return or a click elsewhere keeps it, esc doesn't; empty, it is called
+    /// what its folder is.
+    func beginRename() {
+        guard writes == nil, let window = root.window else { return }
+        column.toTop()
+        let f = MWritingView.make(font: DT.display(), line: 40)
+        f.placeholder = ProjectNames.folder(path)
+        f.setAccessibilityLabel("Project name")
+        f.setAccessibilityPlaceholderValue(f.placeholder)
+        f.words = facts.name
+        f.onChange = { [weak self, weak f] s in
+            guard let self, let f else { return }
+            if s.contains(where: \.isNewline) { f.words = s.split(whereSeparator: \.isNewline).joined(separator: " ") }
+            self.name.text = f.words
+            self.column.again()
+        }
+        f.onReturn = { [weak self] in self?.endRename(keep: true); return true }
+        f.onCancel = { [weak self] in self?.endRename(keep: false); return true }
+        // not while the window is still handing the keyboard on
+        f.onFocus = { [weak self, weak f] on in
+            if !on { DispatchQueue.main.async { MainActor.assumeIsolated { if let self, let f, self.writes === f { self.endRename(keep: true) } } } }
+        }
+        writes = f
+        name.isHidden = true
+        pin.isHidden = true
+        name.maxLines = 0   // while it is written all of it is to be seen
+        column.sheet.addSubview(f)
+        column.again()
+        window.makeFirstResponder(f)
+        f.selectAll(nil)
+    }
+    var isRenaming: Bool { writes != nil }
+    private func endRename(keep: Bool) {
+        guard let f = writes else { return }
+        writes = nil
+        let typed = f.words.trimmingCharacters(in: .whitespacesAndNewlines), had = root.window?.firstResponder === f
+        f.removeFromSuperview()
+        name.isHidden = false
+        pin.isHidden = false
+        name.maxLines = 2
+        name.text = facts.name
+        if keep, typed != facts.name { world.rename(project: path, typed) }
+        refresh()
+        if had { _ = focusFirst() }
+    }
+    /// Over the name, as high as that. Empty it is only as wide as the folder's name, so the caret stands before its first letter.
+    private func layName(_ f: MWritingView) {
+        let r = name.frame, empty = f.string.isEmpty, wide = min(r.width, ceil(MType.line(f.placeholder, DT.display()).width) + 2)
+        f.alignment = empty ? .left : .center
+        f.frame = empty ? NSRect(x: (r.midX - wide / 2).rounded(), y: r.minY, width: wide, height: 40) : r
+        f.textContainer?.size = NSSize(width: f.frame.width, height: .greatestFiniteMagnitude)
+        // A text view sets this type a little higher than words are drawn: its letters come to stand where the name's do.
+        guard !empty, let l = f.layoutManager, let c = f.textContainer else { return }
+        l.ensureLayout(for: c)
+        let there = l.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).minY + l.location(forGlyphAt: 0).y
+        let want = MType.baseline(MType.line("x", DT.display()), top: 0, height: 40)
+        f.frame.origin.y = r.minY + (want - there).rounded()
+    }
 
     // MARK: Menu and keys
 
@@ -662,6 +728,7 @@ import AppKit
         for i in c { i.view.setFrameOrigin(NSPoint(x: i.view.frame.minX, y: (i.view.frame.minY + cord + gap).rounded())) }
         let end = name.end, k = DT.Size.iconButton
         pin.frame = NSRect(x: (name.frame.midX + end.wide / 2 + DT.Space.s6).rounded(), y: (name.frame.minY + end.middle - k / 2).rounded(), width: k, height: k)
+        writes.map(layName)
         // pulled down past its end, the page still hangs from above
         let over: CGFloat = 400
         lamp.frame = NSRect(x: x, y: -over, width: w, height: over + cord + high)

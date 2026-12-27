@@ -164,6 +164,8 @@ struct PageStart {
     func pin(_ p: PastSession, in project: String)
     /// The project itself, to the top of the sidebar.
     func pin(project: String, _ on: Bool)
+    /// What it is called in Luar; its folder keeps its name. An empty one: the folder's again.
+    func rename(project: String, _ name: String)
     /// Ours alone: Claude's files stay as they are. An empty name: its own again.
     func rename(_ p: PastSession, _ name: String)
     func hide(_ p: PastSession, _ on: Bool)
@@ -185,6 +187,7 @@ struct PageStart {
 extension PageWorld {
     func resume(_ p: PastSession, from: NSView?) { resume(p) }
     func rename(_ p: PastSession, _ name: String) {}
+    func rename(project: String, _ name: String) {}
     func hide(_ p: PastSession, _ on: Bool) {}
     func left(_ project: String) {}
     func picked(_ a: PageAccount, for project: String) {}
